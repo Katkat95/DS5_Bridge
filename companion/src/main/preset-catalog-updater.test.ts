@@ -14,6 +14,7 @@ import {
 import type { GameProfile } from '../shared/types';
 import {
   PresetCatalogUpdater,
+  reconcileAutoDetectedProfiles,
   validateRemotePresetEntry
 } from './preset-catalog-updater';
 
@@ -271,5 +272,93 @@ describe('preset-catalog-updater', () => {
     expect(status.presetCount).toBe(GAME_PRESET_CATALOG.length);
     expect(status.lastError).toContain('timed out');
     expect(status.checking).toBe(false);
+  });
+
+  it('auto-upgrades non-customized autoDetected profiles on catalog update while preserving linked exe and userCustomized profiles', async () => {
+    const cacheDir = createTempDir();
+    const newlyAddedRemote = makeValidRemotePreset({
+      presetId: 'new-native-title',
+      name: 'New Native Title',
+      supportTier: 'native',
+      steamAppId: '777888999',
+      executables: ['NewNativeTitle.exe'],
+      speakerVolumePercent: 85,
+      quietMode: false,
+      triggerEffectIntensityPercent: 100,
+      leftStickRadialDeadzonePercent: 3,
+      rightStickRadialDeadzonePercent: 3,
+      hostPersonaMode: 'dualsense'
+    });
+    const catalogJson = JSON.stringify([newlyAddedRemote]);
+    const manifest = {
+      schemaVersion: 1,
+      catalogVersion: '2099.04.01',
+      generatedAt: '2099-04-01T00:00:00.000Z',
+      presetCount: 1,
+      sha256: sha256(catalogJson),
+      catalogUrl: 'presets-catalog.json'
+    };
+
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      fetchImpl: async (input) => {
+        if (String(input).endsWith('presets-manifest.json')) {
+          return new Response(JSON.stringify(manifest), { status: 200 });
+        }
+        return new Response(catalogJson, { status: 200 });
+      }
+    });
+    updater.initialize();
+    await updater.checkForUpdates();
+
+    const genericAutoProfile: GameProfile = {
+      id: 'game-777888999',
+      name: 'New Native Title',
+      presetId: null,
+      supportTier: 'calibrated',
+      steamAppId: '777888999',
+      executableName: 'CustomLinked.exe',
+      bannerPath: 'C:/banners/777888999.jpg',
+      autoDetected: true,
+      userCustomized: false,
+      lightbarColor: '#3b82f6',
+      lightbarBrightnessPercent: 80,
+      speakerVolumePercent: 0,
+      quietMode: true,
+      hapticsGainPercent: 100,
+      triggerEffectIntensityPercent: 0,
+      leftStickRadialDeadzonePercent: 4,
+      rightStickRadialDeadzonePercent: 4,
+      pollingRateMode: '1000',
+      hostPersonaMode: null
+    };
+
+    const customizedAutoProfile: GameProfile = {
+      ...genericAutoProfile,
+      id: 'game-custom-auto',
+      userCustomized: true,
+      leftStickRadialDeadzonePercent: 2,
+      rightStickRadialDeadzonePercent: 2
+    };
+
+    const { profiles, upgradedCount } = reconcileAutoDetectedProfiles([
+      genericAutoProfile,
+      customizedAutoProfile
+    ]);
+
+    expect(upgradedCount).toBe(1);
+    expect(profiles[0]?.presetId).toBe('new-native-title');
+    expect(profiles[0]?.supportTier).toBe('native');
+    expect(profiles[0]?.quietMode).toBe(false);
+    expect(profiles[0]?.speakerVolumePercent).toBe(85);
+    expect(profiles[0]?.triggerEffectIntensityPercent).toBe(100);
+    expect(profiles[0]?.executableName).toBe('CustomLinked.exe');
+    expect(profiles[0]?.bannerPath).toBe('C:/banners/777888999.jpg');
+
+    // User-customized profile must remain untouched
+    expect(profiles[1]?.presetId).toBeNull();
+    expect(profiles[1]?.leftStickRadialDeadzonePercent).toBe(2);
+    expect(profiles[1]?.quietMode).toBe(true);
   });
 });

@@ -5,6 +5,9 @@ import {
   EMBEDDED_CATALOG_VERSION,
   GAME_PRESET_CATALOG,
   type GamePresetDefinition,
+  matchGamePresetByAppId,
+  matchGamePresetByExecutable,
+  matchGamePresetByTitle,
   setActiveGamePresetCatalog
 } from '../shared/game-presets';
 import type { HostPersonaMode, PollingRateMode } from '../shared/protocol';
@@ -160,7 +163,7 @@ export function compareCatalogVersions(a: string, b: string): number {
  * so it takes precedence over both remote cached presets and the embedded catalog.
  */
 export function gameProfileToUserOverridePreset(profile: GameProfile): GamePresetDefinition | null {
-  if (profile.autoDetected) {
+  if (profile.autoDetected && !profile.userCustomized) {
     return null;
   }
   const executables = profile.executableAliases && profile.executableAliases.length > 0
@@ -218,6 +221,88 @@ export function mergePresetCatalogs(options: {
     mergedById.set(override.presetId, override);
   }
   return [...mergedById.values()];
+}
+
+/**
+ * Upgrades auto-detected profiles that were not customized by the user
+ * whenever the active catalog gains a matching preset (by Steam AppID,
+ * executable name/aliases, or normalized title), while keeping linked
+ * executables and banners intact.
+ */
+export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]): {
+  profiles: GameProfile[];
+  upgradedCount: number;
+} {
+  let upgradedCount = 0;
+  const next = profiles.map((profile) => {
+    if (!profile.autoDetected || profile.userCustomized) {
+      return profile;
+    }
+
+    let match: GamePresetDefinition | undefined;
+    if (profile.steamAppId) {
+      match = matchGamePresetByAppId(profile.steamAppId);
+    }
+    if (!match && profile.executableName) {
+      match = matchGamePresetByExecutable(profile.executableName);
+    }
+    if (!match && profile.executableAliases) {
+      for (const alias of profile.executableAliases) {
+        match = matchGamePresetByExecutable(alias);
+        if (match) break;
+      }
+    }
+    if (!match) {
+      match = matchGamePresetByTitle(profile.name);
+    }
+    if (!match) {
+      return profile;
+    }
+
+    const nextAliases = match.executables.length > 1
+      ? [...new Set([...(profile.executableAliases ?? []), ...match.executables])]
+      : profile.executableAliases;
+
+    const changed =
+      profile.presetId !== match.presetId
+      || profile.supportTier !== match.supportTier
+      || profile.lightbarColor !== match.lightbarColor
+      || profile.lightbarBrightnessPercent !== match.lightbarBrightnessPercent
+      || profile.speakerVolumePercent !== match.speakerVolumePercent
+      || profile.quietMode !== match.quietMode
+      || profile.hapticsGainPercent !== match.hapticsGainPercent
+      || profile.triggerEffectIntensityPercent !== match.triggerEffectIntensityPercent
+      || profile.leftStickRadialDeadzonePercent !== match.leftStickRadialDeadzonePercent
+      || profile.rightStickRadialDeadzonePercent !== match.rightStickRadialDeadzonePercent
+      || profile.pollingRateMode !== match.pollingRateMode
+      || profile.hostPersonaMode !== match.hostPersonaMode;
+
+    if (!changed) {
+      return profile;
+    }
+
+    upgradedCount += 1;
+    return {
+      ...profile,
+      presetId: match.presetId,
+      supportTier: match.supportTier,
+      steamAppId: profile.steamAppId ?? match.steamAppId,
+      executableName: profile.executableName ?? match.executables[0] ?? null,
+      ...(nextAliases && nextAliases.length > 0 ? { executableAliases: nextAliases } : {}),
+      lightbarColor: match.lightbarColor,
+      lightbarBrightnessPercent: match.lightbarBrightnessPercent,
+      speakerVolumePercent: match.speakerVolumePercent,
+      quietMode: match.quietMode,
+      hapticsGainPercent: match.hapticsGainPercent,
+      triggerEffectIntensityPercent: match.triggerEffectIntensityPercent,
+      leftStickRadialDeadzonePercent: match.leftStickRadialDeadzonePercent,
+      rightStickRadialDeadzonePercent: match.rightStickRadialDeadzonePercent,
+      pollingRateMode: match.pollingRateMode,
+      hostPersonaMode: match.hostPersonaMode
+    };
+  });
+
+  return { profiles: next, upgradedCount };
 }
 
 function writeFileAtomic(targetPath: string, content: string): void {

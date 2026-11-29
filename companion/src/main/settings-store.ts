@@ -1197,6 +1197,7 @@ function normalizeGameProfile(value: unknown, index: number): GameProfile | null
     ...(executableAliases && executableAliases.length > 0 ? { executableAliases } : {}),
     bannerPath,
     autoDetected: Boolean(candidate.autoDetected),
+    ...(candidate.userCustomized ? { userCustomized: true } : {}),
     lightbarColor: normalizeColor(candidate.lightbarColor),
     lightbarBrightnessPercent: clampInt(candidate.lightbarBrightnessPercent, 0, 100, DEFAULT_SETTINGS.lightbarBrightnessPercent),
     speakerVolumePercent: clampInt(candidate.speakerVolumePercent, 0, 100, DEFAULT_SETTINGS.speakerVolumePercent),

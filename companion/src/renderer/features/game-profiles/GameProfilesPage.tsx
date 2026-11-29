@@ -52,6 +52,7 @@ function createDraftFromSettings(snapshot: BridgeSnapshot): GameProfile {
     executableName: null,
     bannerPath: null,
     autoDetected: false,
+    userCustomized: true,
     lightbarColor: s.lightbarColor,
     lightbarBrightnessPercent: s.lightbarBrightnessPercent,
     speakerVolumePercent: s.speakerVolumePercent,
@@ -63,6 +64,22 @@ function createDraftFromSettings(snapshot: BridgeSnapshot): GameProfile {
     pollingRateMode: s.pollingRateMode,
     hostPersonaMode: null
   };
+}
+
+function hasCalibrationChanges(original: GameProfile | null, edited: GameProfile): boolean {
+  if (!original) return true;
+  return (
+    original.lightbarColor !== edited.lightbarColor
+    || original.lightbarBrightnessPercent !== edited.lightbarBrightnessPercent
+    || original.speakerVolumePercent !== edited.speakerVolumePercent
+    || original.quietMode !== edited.quietMode
+    || original.hapticsGainPercent !== edited.hapticsGainPercent
+    || original.triggerEffectIntensityPercent !== edited.triggerEffectIntensityPercent
+    || original.leftStickRadialDeadzonePercent !== edited.leftStickRadialDeadzonePercent
+    || original.rightStickRadialDeadzonePercent !== edited.rightStickRadialDeadzonePercent
+    || original.pollingRateMode !== edited.pollingRateMode
+    || original.hostPersonaMode !== edited.hostPersonaMode
+  );
 }
 
 export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPageProps) {
@@ -79,6 +96,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
   const [profileDriveMessage, setProfileDriveMessage] = useState<string | null>(null);
   const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [editingProfile, setEditingProfile] = useState<GameProfile | null>(null);
+  const [editingBaseline, setEditingBaseline] = useState<GameProfile | null>(null);
   const [bannerUrls, setBannerUrls] = useState<Record<string, string>>({});
   const autoScannedRef = useRef(false);
 
@@ -211,13 +229,21 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
 
   async function handleSaveEditor() {
     if (!editingProfile) return;
+    const calibrationModified = hasCalibrationChanges(editingBaseline, editingProfile);
+    const nextUserCustomized = Boolean(
+      editingProfile.userCustomized
+      || !editingProfile.autoDetected
+      || calibrationModified
+    );
     await window.bridge.upsertGameProfile({
       ...editingProfile,
+      userCustomized: nextUserCustomized,
       name: editingProfile.name.trim() || 'Game Profile',
       executableName: editingProfile.executableName?.trim() || null,
       steamAppId: editingProfile.steamAppId?.trim() || null
     });
     setEditingProfile(null);
+    setEditingBaseline(null);
   }
 
   async function handleBrowseExe() {
@@ -345,7 +371,11 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
               type="button"
               className="heading-action game-profiles-primary-action"
               disabled={busy}
-              onClick={() => setEditingProfile(createDraftFromSettings(snapshot))}
+              onClick={() => {
+                const draft = createDraftFromSettings(snapshot);
+                setEditingBaseline(null);
+                setEditingProfile(draft);
+              }}
             >
               <IconPlus size={15} />
               New Profile
@@ -492,7 +522,10 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                   <button
                     type="button"
                     className="heading-action"
-                    onClick={() => setEditingProfile({ ...heroProfile })}
+                    onClick={() => {
+                      setEditingBaseline({ ...heroProfile });
+                      setEditingProfile({ ...heroProfile });
+                    }}
                   >
                     <IconEdit size={14} />
                     Edit
@@ -568,7 +601,10 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                       type="button"
                       className="heading-action game-profile-icon-btn"
                       aria-label={`Edit ${profile.name}`}
-                      onClick={() => setEditingProfile({ ...profile })}
+                      onClick={() => {
+                        setEditingBaseline({ ...profile });
+                        setEditingProfile({ ...profile });
+                      }}
                     >
                       <IconEdit size={14} />
                     </button>

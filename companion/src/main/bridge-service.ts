@@ -94,7 +94,7 @@ import type {
   PresetCatalogStatus
 } from '../shared/types';
 import { createGameProfileFromPreset } from '../shared/game-presets';
-import { PresetCatalogUpdater } from './preset-catalog-updater';
+import { PresetCatalogUpdater, reconcileAutoDetectedProfiles } from './preset-catalog-updater';
 import {
   detectNewUserExecutable,
   ensureGameBanner,
@@ -1430,11 +1430,15 @@ export class BridgeService extends EventEmitter {
       cacheDir: this.settingsStore.userDataPath,
       getAutoCheckEnabled: () => this.settingsStore.get().presetCatalogAutoCheckEnabled,
       getUserProfiles: () => this.settingsStore.get().gameProfiles,
-      onCatalogUpdated: () => {
+      onCatalogUpdated: (status) => {
+        if (!status.checking) {
+          this.reconcileAutoDetectedGameProfiles();
+        }
         this.emitSnapshot();
       }
     });
     this.presetCatalogUpdater.initialize();
+    this.reconcileAutoDetectedGameProfiles();
     this.systemAudioHapticsEngine.on('error', (error: Error) => {
       this.appendAudioDebugLines([`[SystemHaptics] error: ${error.message}`]);
       this.emitSnapshot();
@@ -3475,6 +3479,15 @@ export class BridgeService extends EventEmitter {
     }
   }
 
+  private reconcileAutoDetectedGameProfiles(): void {
+    const current = this.settingsStore.get();
+    if (current.gameProfiles.length === 0) return;
+    const { profiles, upgradedCount } = reconcileAutoDetectedProfiles(current.gameProfiles);
+    if (upgradedCount > 0) {
+      this.snapshot.settings = this.settingsStore.update({ gameProfiles: profiles });
+    }
+  }
+
   private createAutoDetectedGenericGameProfile(input: {
     id: string;
     name: string;
@@ -3486,18 +3499,20 @@ export class BridgeService extends EventEmitter {
       id: input.id,
       name: input.name,
       presetId: null,
+      supportTier: 'calibrated',
       steamAppId: input.steamAppId,
       executableName: input.executableName,
       bannerPath: input.bannerPath,
       autoDetected: true,
+      userCustomized: false,
       lightbarColor: '#3b82f6',
       lightbarBrightnessPercent: 80,
-      speakerVolumePercent: 80,
-      quietMode: false,
+      speakerVolumePercent: 0,
+      quietMode: true,
       hapticsGainPercent: 100,
-      triggerEffectIntensityPercent: 100,
-      leftStickRadialDeadzonePercent: 5,
-      rightStickRadialDeadzonePercent: 5,
+      triggerEffectIntensityPercent: 0,
+      leftStickRadialDeadzonePercent: 4,
+      rightStickRadialDeadzonePercent: 4,
       pollingRateMode: '1000',
       hostPersonaMode: null
     };

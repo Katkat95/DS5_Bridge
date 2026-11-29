@@ -59,6 +59,7 @@ export interface GameProfile {
   executableAliases?: string[];
   bannerPath?: string | null;
   autoDetected?: boolean;
+  userCustomized?: boolean;
   lightbarColor: string;
   lightbarBrightnessPercent: number;
   speakerVolumePercent: number;

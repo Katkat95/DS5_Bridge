@@ -37330,12 +37330,25 @@ let activeGamePresetCatalog: readonly GamePresetDefinition[] = GAME_PRESET_CATAL
 const PRESET_BY_ID_MAP = new Map<string, GamePresetDefinition>();
 const PRESET_BY_APP_ID_MAP = new Map<string, GamePresetDefinition>();
 const PRESET_BY_EXECUTABLE_MAP = new Map<string, GamePresetDefinition>();
+const PRESET_BY_NORMALIZED_NAME_MAP = new Map<string, GamePresetDefinition>();
+
+function normalizePresetTitle(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[™®©:'’\-–—.,!&+()/\\[\]{}]/g, ' ')
+    .replace(/\b(edition|definitive|enhanced|complete|goty|game of the year|remastered|remake|hd|directors cut|director s cut)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function rebuildPresetIndexes(catalog: readonly GamePresetDefinition[]): void {
   activeGamePresetCatalog = catalog;
   PRESET_BY_ID_MAP.clear();
   PRESET_BY_APP_ID_MAP.clear();
   PRESET_BY_EXECUTABLE_MAP.clear();
+  PRESET_BY_NORMALIZED_NAME_MAP.clear();
 
   for (const template of GAME_PROFILE_TEMPLATES) {
     PRESET_BY_ID_MAP.set(template.presetId, template);
@@ -37344,6 +37357,10 @@ function rebuildPresetIndexes(catalog: readonly GamePresetDefinition[]): void {
     PRESET_BY_ID_MAP.set(preset.presetId, preset);
     if (preset.steamAppId !== null) {
       PRESET_BY_APP_ID_MAP.set(preset.steamAppId, preset);
+    }
+    const normName = normalizePresetTitle(preset.name);
+    if (normName && !PRESET_BY_NORMALIZED_NAME_MAP.has(normName)) {
+      PRESET_BY_NORMALIZED_NAME_MAP.set(normName, preset);
     }
     for (const executable of preset.executables) {
       const key = executable.toLowerCase();
@@ -37385,6 +37402,12 @@ export function matchGamePresetByExecutable(executableName: string): GamePresetD
   const normalized = executableName.trim().toLowerCase();
   if (!normalized) return undefined;
   return PRESET_BY_EXECUTABLE_MAP.get(normalized);
+}
+
+export function matchGamePresetByTitle(title: string): GamePresetDefinition | undefined {
+  const normalized = normalizePresetTitle(title);
+  if (!normalized) return undefined;
+  return PRESET_BY_NORMALIZED_NAME_MAP.get(normalized);
 }
 
 export function createGameProfileFromPreset(
