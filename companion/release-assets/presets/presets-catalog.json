@@ -41051,5 +41051,285 @@
     "rightStickRadialDeadzonePercent": 4,
     "pollingRateMode": "1000",
     "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "slay-the-spire-2",
+    "name": "Slay the Spire 2",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "2868840",
+    "executables": [
+      "SlayTheSpire2.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "battlefieldtm-6",
+    "name": "Battlefield™ 6",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "2807960",
+    "executables": [
+      "BattlefieldTM6.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "ea-sports-fctm-27",
+    "name": "EA SPORTS FC™ 27",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "4080220",
+    "executables": [
+      "EASPORTSFCTM27.exe"
+    ],
+    "lightbarColor": "#ec4899",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 110,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 2,
+    "rightStickRadialDeadzonePercent": 3,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "arc-raiders",
+    "name": "ARC Raiders",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "1808500",
+    "executables": [
+      "ARCRaiders.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "the-elder-scrolls-v-skyrim-special-edition",
+    "name": "The Elder Scrolls V: Skyrim Special Edition",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "489830",
+    "executables": [
+      "TheElderScrollsVSkyrimSpecialEdition.exe"
+    ],
+    "lightbarColor": "#6366f1",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 95,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 6,
+    "rightStickRadialDeadzonePercent": 6,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "xbox"
+  },
+  {
+    "presetId": "ea-sports-fctm-26",
+    "name": "EA SPORTS FC™ 26",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "3405690",
+    "executables": [
+      "EASPORTSFCTM26.exe"
+    ],
+    "lightbarColor": "#ec4899",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 110,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 2,
+    "rightStickRadialDeadzonePercent": 3,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "forza-horizon-6",
+    "name": "Forza Horizon 6",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "2483190",
+    "executables": [
+      "ForzaHorizon6.exe"
+    ],
+    "lightbarColor": "#ec4899",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 110,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 2,
+    "rightStickRadialDeadzonePercent": 3,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "xbox"
+  },
+  {
+    "presetId": "peak",
+    "name": "PEAK",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "3527290",
+    "executables": [
+      "PEAK.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "aniimo",
+    "name": "Aniimo",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "4126040",
+    "executables": [
+      "Aniimo.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "football-manager-27",
+    "name": "Football Manager 27",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "4530370",
+    "executables": [
+      "FootballManager27.exe"
+    ],
+    "lightbarColor": "#ec4899",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 110,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 2,
+    "rightStickRadialDeadzonePercent": 3,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "bongo-cat",
+    "name": "Bongo Cat",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "3419430",
+    "executables": [
+      "BongoCat.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "crosshair-x",
+    "name": "Crosshair X",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "1366800",
+    "executables": [
+      "CrosshairX.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "hollow-knight-silksong",
+    "name": "Hollow Knight: Silksong",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "1030300",
+    "executables": [
+      "HollowKnightSilksong.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
+  },
+  {
+    "presetId": "aimlabs",
+    "name": "Aimlabs",
+    "category": "game",
+    "supportTier": "calibrated",
+    "steamAppId": "714010",
+    "executables": [
+      "Aimlabs.exe"
+    ],
+    "lightbarColor": "#3b82f6",
+    "lightbarBrightnessPercent": 80,
+    "speakerVolumePercent": 0,
+    "quietMode": true,
+    "hapticsGainPercent": 105,
+    "triggerEffectIntensityPercent": 0,
+    "leftStickRadialDeadzonePercent": 4,
+    "rightStickRadialDeadzonePercent": 4,
+    "pollingRateMode": "1000",
+    "hostPersonaMode": "dualsense"
   }
 ]

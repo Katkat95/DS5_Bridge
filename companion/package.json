@@ -16,6 +16,7 @@
     "localize:extract": "node scripts/generate-localization-master.mjs",
     "localize:check": "node scripts/generate-localization-master.mjs --check",
     "presets:export": "node scripts/export-presets-release.mjs",
+    "presets:sync": "node scripts/sync-new-games.mjs",
     "build": "npm run build:audio-helper && npm run build:app",
     "package:win": "npm run build:firmware-tools && npm run build && node scripts/package-win.mjs",
     "installer:win": "npm run build:firmware-tools && npm run build && electron-builder --win nsis --x64",

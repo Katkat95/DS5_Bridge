@@ -1,0 +1,55 @@
+name: Update Game Presets Catalog
+
+on:
+  schedule:
+    - cron: '0 3 * * 0' # Every Sunday at 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-presets:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: companion
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: companion/package-lock.json
+
+      - name: Install companion dependencies
+        run: npm ci
+
+      - name: Sync new games from Steam & PCGamingWiki APIs
+        run: npm run presets:sync
+
+      - name: Export remote preset manifest & catalog
+        run: npm run presets:export
+
+      - name: Validate TypeScript, localization, and tests
+        run: |
+          npm run typecheck
+          npm run localize:check
+          npm run test:companion
+
+      - name: Commit & push updated catalog if changed
+        working-directory: .
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add companion/src/shared/game-presets.ts companion/release-assets/presets/
+            git commit -m "chore(presets): auto-sync new calibrated game profiles"
+            git push
+          else
+            echo "No new game presets to commit."
+          fi
