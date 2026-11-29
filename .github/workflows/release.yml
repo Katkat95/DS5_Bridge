@@ -1,0 +1,348 @@
+name: Build release artifacts
+
+on:
+  release:
+    types:
+      - published
+  workflow_call:
+    inputs:
+      tag_name:
+        description: Existing release tag to build and upload assets for
+        required: true
+        type: string
+      build_version:
+        description: Optional prerelease version embedded in companion and artifact names
+        required: false
+        default: ''
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Release tag to build and upload assets for
+        required: true
+        type: string
+      build_version:
+        description: Optional prerelease version, for example 1.7.0-beta.1
+        required: false
+        default: ''
+        type: string
+
+env:
+  PICO_SDK_REF: 2.3.0
+  TINYUSB_REF: 2d56dc533e45e4e91b15e93fdab5e22e964f328d
+  PICO_SDK_PATH: ${{ github.workspace }}/pico-sdk
+  ARM_TOOLCHAIN_VERSION: 15.2.rel1
+  ARM_TOOLCHAIN_URL: https://developer.arm.com/-/media/Files/downloads/gnu/15.2.rel1/binrel/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi.tar.xz
+  ARM_TOOLCHAIN_PATH: ${{ github.workspace }}/arm-toolchain
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag_name }}
+  # workflow_call/dispatch supplies the version directly. A published
+  # prerelease has no inputs, so preserve its tag-derived beta version too.
+  RELEASE_BUILD_VERSION: ${{ inputs.build_version || (github.event.release.prerelease && github.event.release.tag_name) || '' }}
+
+permissions:
+  contents: write
+
+jobs:
+  firmware:
+    name: Build and upload firmware UF2
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y cmake python3 build-essential ninja-build
+
+      # The Ubuntu apt-packaged gcc-arm-none-eabi 13.2 (15:13.2.rel1-2)
+      # produces Waveshare RP2350B-Plus-W binaries with audible audio static
+      # that ARM's official toolchains do not exhibit. Use ARM's 15.2.Rel1
+      # tarball instead of the apt package, matching the CI build workflow.
+      - name: Cache ARM toolchain
+        id: cache-arm-toolchain
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.ARM_TOOLCHAIN_PATH }}
+          key: ${{ runner.os }}-${{ runner.arch }}-arm-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}
+
+      - name: Download ARM toolchain
+        if: steps.cache-arm-toolchain.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$ARM_TOOLCHAIN_PATH"
+          curl -fsSL "$ARM_TOOLCHAIN_URL" | sudo tar -xJ -C "$ARM_TOOLCHAIN_PATH" --strip-components=1
+          sudo chmod -R a+rX "$ARM_TOOLCHAIN_PATH"
+
+      - name: Add ARM toolchain to PATH
+        run: |
+          echo "$ARM_TOOLCHAIN_PATH/bin" >> "$GITHUB_PATH"
+
+      - name: Verify ARM toolchain
+        run: |
+          which arm-none-eabi-gcc
+          arm-none-eabi-gcc --version
+
+      - name: Download Pico SDK
+        run: |
+          git clone --depth 1 --branch "$PICO_SDK_REF" https://github.com/raspberrypi/pico-sdk.git "$PICO_SDK_PATH"
+          git -C "$PICO_SDK_PATH" submodule update --init --recursive
+
+      - name: Switch TinyUSB to configured revision
+        run: |
+          if ! git -C "$PICO_SDK_PATH/lib/tinyusb" rev-parse -q --verify "${TINYUSB_REF}^{commit}" >/dev/null; then
+            git -C "$PICO_SDK_PATH/lib/tinyusb" fetch --depth 1 origin "$TINYUSB_REF"
+          fi
+          git -C "$PICO_SDK_PATH/lib/tinyusb" checkout --detach "$TINYUSB_REF"
+          test "$(git -C "$PICO_SDK_PATH/lib/tinyusb" rev-parse HEAD)" = "$TINYUSB_REF"
+
+      - name: Read firmware version
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ env.RELEASE_BUILD_VERSION }}
+        run: |
+          $firmwareVersion = (Get-Content firmware-version.txt -Raw).Trim()
+          if ($firmwareVersion -notmatch '^\d+\.\d+\.\d+$') {
+            throw 'firmware-version.txt must contain one MAJOR.MINOR.PATCH version'
+          }
+          $assetVersion = $firmwareVersion
+          $buildVersion = $env:BUILD_VERSION -replace '^v', ''
+          if (-not [string]::IsNullOrWhiteSpace($buildVersion)) {
+            if ($buildVersion -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
+              throw 'build_version must use MAJOR.MINOR.PATCH-beta.NUMBER format'
+            }
+            if (-not $buildVersion.StartsWith("$firmwareVersion-beta.")) {
+              throw "build_version must be based on firmware version $firmwareVersion"
+            }
+            $assetVersion = $buildVersion
+          }
+          "FIRMWARE_VERSION=$firmwareVersion" >> $env:GITHUB_ENV
+          "RELEASE_ASSET_VERSION=$assetVersion" >> $env:GITHUB_ENV
+
+      - name: Build companion firmware
+        run: |
+          cmake -S . -B build/companion -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPICO_SDK_PATH="$PICO_SDK_PATH" \
+            -DENABLE_COMPANION=ON
+          cmake --build build/companion --target ds5-bridge
+          mkdir -p artifacts
+          cp build/companion/ds5-bridge.uf2 "artifacts/DS5-Bridge-Firmware-v${RELEASE_ASSET_VERSION}.uf2"
+
+      - name: Build companion firmware (Waveshare RP2350B-Plus-W)
+        run: |
+          cmake -S . -B build/waveshare -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPICO_SDK_PATH="$PICO_SDK_PATH" \
+            -DENABLE_COMPANION=ON \
+            -DWAVESHARE_RP2350B_PLUS_W_BUILD=ON
+          cmake --build build/waveshare --target ds5-bridge
+          cp build/waveshare/ds5-bridge.uf2 "artifacts/DS5-Bridge-Firmware-Waveshare-v${RELEASE_ASSET_VERSION}.uf2"
+
+      - name: Upload firmware to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" artifacts/*.uf2 --clobber
+
+  companion:
+    name: Build and upload Windows companion
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          submodules: recursive
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Set up Arm GNU Toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@v1.12.3
+        with:
+          release: '15.2.Rel1'
+
+      - name: Install firmware build dependencies
+        shell: pwsh
+        run: |
+          choco install ninja -y --no-progress
+          arm-none-eabi-gcc --version
+          ninja --version
+
+      - name: Download Pico SDK
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch "$env:PICO_SDK_REF" https://github.com/raspberrypi/pico-sdk.git "$env:PICO_SDK_PATH"
+          git -C "$env:PICO_SDK_PATH" submodule update --init --recursive
+
+      - name: Switch TinyUSB to configured revision
+        shell: pwsh
+        run: |
+          $tinyUsbPath = Join-Path $env:PICO_SDK_PATH 'lib/tinyusb'
+          git -C "$tinyUsbPath" rev-parse -q --verify "$env:TINYUSB_REF^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git -C "$tinyUsbPath" fetch --depth 1 origin "$env:TINYUSB_REF"
+          }
+          git -C "$tinyUsbPath" checkout --detach "$env:TINYUSB_REF"
+          if ((git -C "$tinyUsbPath" rev-parse HEAD).Trim() -ne $env:TINYUSB_REF) {
+            throw 'TinyUSB revision mismatch.'
+          }
+
+      - name: Install companion dependencies
+        working-directory: companion
+        run: npm ci
+
+      - name: Apply companion prerelease version
+        if: env.RELEASE_BUILD_VERSION != ''
+        working-directory: companion
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ env.RELEASE_BUILD_VERSION }}
+        run: |
+          $packageVersion = [string] (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $buildVersion = $env:BUILD_VERSION -replace '^v', ''
+          if ($buildVersion -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
+            throw 'build_version must use MAJOR.MINOR.PATCH-beta.NUMBER format'
+          }
+          if (-not $buildVersion.StartsWith("$packageVersion-beta.")) {
+            throw "build_version must be based on companion version $packageVersion"
+          }
+          npm version $buildVersion --no-git-tag-version --allow-same-version
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Unable to apply companion prerelease version.'
+          }
+
+      - name: Build portable companion package
+        working-directory: companion
+        run: npm run package:win
+
+      - name: Build Windows companion installer
+        working-directory: companion
+        run: npm run installer:win
+
+      - name: Stage companion release assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = [string] (Get-Content companion/package.json -Raw | ConvertFrom-Json).version
+          $artifactDir = Join-Path $PWD 'artifacts'
+          New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+
+          $installer = Get-ChildItem companion/artifacts/installer/DS5-Bridge-Companion-Setup-*.exe |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $installer) {
+            throw 'Missing companion installer.'
+          }
+
+          $portable = Get-ChildItem companion/artifacts -Directory |
+            Where-Object { $_.Name -like 'DS5 Bridge-win32-x64-*' } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $portable) {
+            throw 'Missing portable companion package.'
+          }
+
+          $installerName = "DS5-Bridge-Companion-Setup-v$version.exe"
+          $portableName = "DS5-Bridge-Companion-Portable-v$version-win32-x64.zip"
+
+          Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $artifactDir $installerName) -Force
+          Compress-Archive -LiteralPath $portable.FullName -DestinationPath (Join-Path $artifactDir $portableName) -Force
+
+      - name: Upload companion assets to release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = Get-ChildItem artifacts -File | ForEach-Object { $_.FullName }
+          gh release upload $env:RELEASE_TAG @assets --clobber
+
+  metadata:
+    name: Upload release metadata
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout release ref
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          submodules: recursive
+
+      - name: Stage release metadata
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ env.RELEASE_BUILD_VERSION }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $companionVersion = [string] (Get-Content companion/package.json -Raw | ConvertFrom-Json).version
+          $firmwareVersion = (Get-Content firmware-version.txt -Raw).Trim()
+          if ($firmwareVersion -notmatch '^\d+\.\d+\.\d+$') {
+            throw 'firmware-version.txt must contain one MAJOR.MINOR.PATCH version'
+          }
+          $assetVersion = $firmwareVersion
+          $buildVersion = $env:BUILD_VERSION -replace '^v', ''
+          if (-not [string]::IsNullOrWhiteSpace($buildVersion)) {
+            if ($buildVersion -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') {
+              throw 'build_version must use MAJOR.MINOR.PATCH-beta.NUMBER format'
+            }
+            if (-not $buildVersion.StartsWith("$firmwareVersion-beta.")) {
+              throw "build_version must be based on firmware version $firmwareVersion"
+            }
+            $assetVersion = $buildVersion
+            $companionVersion = $buildVersion
+          }
+          $commit = (git rev-parse HEAD).Trim()
+          $dirty = -not [string]::IsNullOrWhiteSpace((git status --porcelain | Out-String).Trim())
+          $artifactDir = Join-Path $PWD 'artifacts'
+          New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+
+          Copy-Item -LiteralPath LICENSE -Destination (Join-Path $artifactDir 'LICENSE.txt') -Force
+          Copy-Item -LiteralPath NOTICE -Destination (Join-Path $artifactDir 'NOTICE.txt') -Force
+
+          @(
+            'DS5 Bridge source code:',
+            'https://github.com/SundayMoments/DS5_Bridge',
+            '',
+            "This binary release corresponds to commit: $commit",
+            "Working tree dirty at build time: $(if ($dirty) { 'yes' } else { 'no' })",
+            '',
+            'License:',
+            'GNU Affero General Public License v3.0 only',
+            'See LICENSE and NOTICE.'
+          ) | Set-Content -LiteralPath (Join-Path $artifactDir 'SOURCE.txt') -Encoding UTF8
+
+          $manifest = [ordered]@{
+            createdAt = (Get-Date).ToUniversalTime().ToString('o')
+            firmwareVersion = $firmwareVersion
+            companionVersion = $companionVersion
+            artifacts = @(
+              "DS5-Bridge-Firmware-v$assetVersion.uf2",
+              "DS5-Bridge-Firmware-Waveshare-v$assetVersion.uf2",
+              "DS5-Bridge-Companion-Setup-v$companionVersion.exe",
+              "DS5-Bridge-Companion-Portable-v$companionVersion-win32-x64.zip"
+            )
+            sourceUrl = 'https://github.com/SundayMoments/DS5_Bridge'
+            sourceCommit = $commit
+            dirty = $dirty
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $artifactDir 'manifest.json') -Encoding UTF8
+
+      - name: Upload metadata to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" artifacts/LICENSE.txt artifacts/NOTICE.txt artifacts/SOURCE.txt artifacts/manifest.json --clobber

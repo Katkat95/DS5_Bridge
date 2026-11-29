@@ -1,0 +1,471 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  EMBEDDED_CATALOG_VERSION,
+  GAME_PRESET_CATALOG,
+  type GamePresetDefinition,
+  setActiveGamePresetCatalog
+} from '../shared/game-presets';
+import type { HostPersonaMode, PollingRateMode } from '../shared/protocol';
+import type { GameProfile, PresetCatalogSource, PresetCatalogStatus } from '../shared/types';
+
+export const DEFAULT_PRESETS_MANIFEST_URL =
+  'https://raw.githubusercontent.com/Katkat95/DS5_Bridge/main/companion/release-assets/presets/presets-manifest.json';
+
+export const PRESET_CATALOG_FETCH_TIMEOUT_MS = 8000;
+export const PRESET_CATALOG_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB
+
+export interface RemotePresetsManifest {
+  schemaVersion: number;
+  catalogVersion: string;
+  generatedAt: string;
+  presetCount: number;
+  sha256: string;
+  catalogUrl: string;
+}
+
+interface PresetCacheMeta {
+  catalogVersion: string;
+  sha256: string;
+  etag: string | null;
+  updatedAt: string;
+  presetCount: number;
+}
+
+export interface PresetCatalogUpdaterOptions {
+  cacheDir: string;
+  manifestUrl?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  maxBytes?: number;
+  getAutoCheckEnabled?: () => boolean;
+  getUserProfiles?: () => readonly GameProfile[];
+  onCatalogUpdated?: (status: PresetCatalogStatus) => void;
+}
+
+const VALID_POLLING_RATES = new Set<PollingRateMode>(['250', '500', '1000']);
+const VALID_PERSONAS = new Set<HostPersonaMode>(['dualsense', 'dualsense-edge', 'ds4', 'xbox']);
+
+function isFiniteIntInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
+function normalizePollingRate(raw: Record<string, unknown>): PollingRateMode | null {
+  if (typeof raw.pollingRateMode === 'string' && VALID_POLLING_RATES.has(raw.pollingRateMode as PollingRateMode)) {
+    return raw.pollingRateMode as PollingRateMode;
+  }
+  if (raw.pollingRateHz === 250 || raw.pollingRateHz === 500 || raw.pollingRateHz === 1000) {
+    return String(raw.pollingRateHz) as PollingRateMode;
+  }
+  return null;
+}
+
+export function validateRemotePresetEntry(raw: unknown): GamePresetDefinition | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as Record<string, unknown>;
+
+  if (typeof candidate.presetId !== 'string' || candidate.presetId.trim().length === 0) return null;
+  if (typeof candidate.name !== 'string' || candidate.name.trim().length === 0) return null;
+  if (candidate.category !== 'game') return null;
+  if (candidate.supportTier !== 'native' && candidate.supportTier !== 'calibrated') return null;
+
+  const steamAppId = candidate.steamAppId === null || candidate.steamAppId === undefined
+    ? null
+    : (typeof candidate.steamAppId === 'string' && /^\d+$/.test(candidate.steamAppId.trim())
+      ? candidate.steamAppId.trim()
+      : undefined);
+  if (steamAppId === undefined) return null;
+
+  if (!Array.isArray(candidate.executables) || candidate.executables.length === 0) return null;
+  const executables: string[] = [];
+  for (const exe of candidate.executables) {
+    if (typeof exe !== 'string' || exe.trim().length === 0) return null;
+    executables.push(exe.trim());
+  }
+
+  if (typeof candidate.lightbarColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(candidate.lightbarColor)) return null;
+  if (!isFiniteIntInRange(candidate.lightbarBrightnessPercent, 0, 100)) return null;
+  if (!isFiniteIntInRange(candidate.speakerVolumePercent, 0, 100)) return null;
+  if (typeof candidate.quietMode !== 'boolean') return null;
+  if (!isFiniteIntInRange(candidate.hapticsGainPercent, 0, 200)) return null;
+  if (!isFiniteIntInRange(candidate.triggerEffectIntensityPercent, 0, 100)) return null;
+  if (!isFiniteIntInRange(candidate.leftStickRadialDeadzonePercent, 0, 50)) return null;
+  if (!isFiniteIntInRange(candidate.rightStickRadialDeadzonePercent, 0, 50)) return null;
+
+  const pollingRateMode = normalizePollingRate(candidate);
+  if (!pollingRateMode) return null;
+
+  const hostPersonaMode = candidate.hostPersonaMode === null || candidate.hostPersonaMode === undefined
+    ? null
+    : (typeof candidate.hostPersonaMode === 'string' && VALID_PERSONAS.has(candidate.hostPersonaMode as HostPersonaMode)
+      ? (candidate.hostPersonaMode as HostPersonaMode)
+      : undefined);
+  if (hostPersonaMode === undefined) return null;
+
+  return {
+    presetId: candidate.presetId.trim(),
+    name: candidate.name.trim(),
+    category: 'game',
+    supportTier: candidate.supportTier,
+    steamAppId,
+    executables,
+    lightbarColor: candidate.lightbarColor.toLowerCase(),
+    lightbarBrightnessPercent: candidate.lightbarBrightnessPercent,
+    speakerVolumePercent: candidate.speakerVolumePercent,
+    quietMode: candidate.quietMode,
+    hapticsGainPercent: candidate.hapticsGainPercent,
+    triggerEffectIntensityPercent: candidate.triggerEffectIntensityPercent,
+    leftStickRadialDeadzonePercent: candidate.leftStickRadialDeadzonePercent,
+    rightStickRadialDeadzonePercent: candidate.rightStickRadialDeadzonePercent,
+    pollingRateMode,
+    hostPersonaMode
+  };
+}
+
+export function validateRemoteManifest(raw: unknown): RemotePresetsManifest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  if (m.schemaVersion !== 1) return null;
+  if (typeof m.catalogVersion !== 'string' || m.catalogVersion.trim().length === 0) return null;
+  if (typeof m.generatedAt !== 'string' || m.generatedAt.trim().length === 0) return null;
+  if (!isFiniteIntInRange(m.presetCount, 1, 100000)) return null;
+  if (typeof m.sha256 !== 'string' || !/^[0-9a-fA-F]{64}$/.test(m.sha256.trim())) return null;
+  if (typeof m.catalogUrl !== 'string' || m.catalogUrl.trim().length === 0) return null;
+
+  return {
+    schemaVersion: 1,
+    catalogVersion: m.catalogVersion.trim(),
+    generatedAt: m.generatedAt.trim(),
+    presetCount: m.presetCount,
+    sha256: m.sha256.trim().toLowerCase(),
+    catalogUrl: m.catalogUrl.trim()
+  };
+}
+
+export function compareCatalogVersions(a: string, b: string): number {
+  const partsA = a.split(/[.\-]/).map((n) => Number.parseInt(n, 10));
+  const partsB = b.split(/[.\-]/).map((n) => Number.parseInt(n, 10));
+  const len = Math.max(partsA.length, partsB.length);
+  for (let i = 0; i < len; i += 1) {
+    const numA = Number.isFinite(partsA[i]) ? partsA[i]! : 0;
+    const numB = Number.isFinite(partsB[i]) ? partsB[i]! : 0;
+    if (numA !== numB) return numA - numB;
+  }
+  return a.localeCompare(b);
+}
+
+/**
+ * Converts a user-created or user-modified GameProfile into a Level-1 preset override
+ * so it takes precedence over both remote cached presets and the embedded catalog.
+ */
+export function gameProfileToUserOverridePreset(profile: GameProfile): GamePresetDefinition | null {
+  if (profile.autoDetected) {
+    return null;
+  }
+  const executables = profile.executableAliases && profile.executableAliases.length > 0
+    ? profile.executableAliases
+    : (profile.executableName ? [profile.executableName] : []);
+  if (executables.length === 0) {
+    return null;
+  }
+  const presetId = profile.presetId?.trim() || profile.id.trim();
+  if (!presetId) return null;
+
+  return {
+    presetId,
+    name: profile.name,
+    category: 'game',
+    supportTier: profile.supportTier ?? 'calibrated',
+    steamAppId: profile.steamAppId ?? null,
+    executables,
+    lightbarColor: profile.lightbarColor,
+    lightbarBrightnessPercent: profile.lightbarBrightnessPercent,
+    speakerVolumePercent: profile.speakerVolumePercent,
+    quietMode: profile.quietMode,
+    hapticsGainPercent: profile.hapticsGainPercent,
+    triggerEffectIntensityPercent: profile.triggerEffectIntensityPercent,
+    leftStickRadialDeadzonePercent: profile.leftStickRadialDeadzonePercent,
+    rightStickRadialDeadzonePercent: profile.rightStickRadialDeadzonePercent,
+    pollingRateMode: profile.pollingRateMode,
+    hostPersonaMode: profile.hostPersonaMode
+  };
+}
+
+/**
+ * Hierarchical 3-level merge:
+ * Level 1: userOverrides (custom / user-modified profiles — highest priority, never overwritten)
+ * Level 2: remotePresets (cached remote catalog, if valid & newer than embedded)
+ * Level 3: embeddedPresets (compiled-in GAME_PRESET_CATALOG — offline fallback)
+ */
+export function mergePresetCatalogs(options: {
+  embeddedPresets?: readonly GamePresetDefinition[];
+  remotePresets?: readonly GamePresetDefinition[] | null;
+  userOverrides?: readonly GamePresetDefinition[];
+}): GamePresetDefinition[] {
+  const embedded = options.embeddedPresets ?? GAME_PRESET_CATALOG;
+  const remote = options.remotePresets ?? [];
+  const overrides = options.userOverrides ?? [];
+
+  const mergedById = new Map<string, GamePresetDefinition>();
+  for (const preset of embedded) {
+    mergedById.set(preset.presetId, preset);
+  }
+  for (const preset of remote) {
+    mergedById.set(preset.presetId, preset);
+  }
+  for (const override of overrides) {
+    mergedById.set(override.presetId, override);
+  }
+  return [...mergedById.values()];
+}
+
+function writeFileAtomic(targetPath: string, content: string): void {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, content, 'utf8');
+  fs.renameSync(tmpPath, targetPath);
+}
+
+export class PresetCatalogUpdater {
+  private readonly cachePath: string;
+  private readonly metaPath: string;
+  private readonly manifestUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
+  private readonly maxBytes: number;
+  private readonly getAutoCheckEnabled: () => boolean;
+  private readonly getUserProfiles: () => readonly GameProfile[];
+  private readonly onCatalogUpdated?: (status: PresetCatalogStatus) => void;
+
+  private activeRemotePresets: GamePresetDefinition[] | null = null;
+  private activeVersion: string = EMBEDDED_CATALOG_VERSION;
+  private activeSource: PresetCatalogSource = 'embedded';
+  private activeCount: number = GAME_PRESET_CATALOG.length;
+  private cachedMeta: PresetCacheMeta | null = null;
+  private checking = false;
+  private lastCheckedAt: string | null = null;
+  private lastError: string | null = null;
+  private availableVersion: string | null = null;
+
+  constructor(options: PresetCatalogUpdaterOptions) {
+    this.cachePath = path.join(options.cacheDir, 'presets-cache.json');
+    this.metaPath = path.join(options.cacheDir, 'presets-cache-meta.json');
+    this.manifestUrl = options.manifestUrl
+      || process.env.DS5_PRESETS_MANIFEST_URL
+      || DEFAULT_PRESETS_MANIFEST_URL;
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? PRESET_CATALOG_FETCH_TIMEOUT_MS;
+    this.maxBytes = options.maxBytes ?? PRESET_CATALOG_MAX_BYTES;
+    this.getAutoCheckEnabled = options.getAutoCheckEnabled ?? (() => true);
+    this.getUserProfiles = options.getUserProfiles ?? (() => []);
+    this.onCatalogUpdated = options.onCatalogUpdated;
+  }
+
+  getStatus(): PresetCatalogStatus {
+    return {
+      activeVersion: this.activeVersion,
+      presetCount: this.activeCount,
+      source: this.activeSource,
+      autoCheckEnabled: this.getAutoCheckEnabled(),
+      checking: this.checking,
+      lastCheckedAt: this.lastCheckedAt,
+      lastError: this.lastError,
+      availableVersion: this.availableVersion
+    };
+  }
+
+  initialize(): PresetCatalogStatus {
+    try {
+      if (fs.existsSync(this.metaPath) && fs.existsSync(this.cachePath)) {
+        const metaRaw = JSON.parse(fs.readFileSync(this.metaPath, 'utf8')) as Partial<PresetCacheMeta>;
+        const catalogRaw = fs.readFileSync(this.cachePath, 'utf8');
+        const actualHash = crypto.createHash('sha256').update(catalogRaw, 'utf8').digest('hex');
+
+        if (
+          typeof metaRaw.catalogVersion === 'string'
+          && typeof metaRaw.sha256 === 'string'
+          && actualHash === metaRaw.sha256.toLowerCase()
+          && compareCatalogVersions(metaRaw.catalogVersion, EMBEDDED_CATALOG_VERSION) > 0
+        ) {
+          const parsed = this.parseAndValidateCatalog(catalogRaw);
+          if (parsed && parsed.length > 0) {
+            this.activeRemotePresets = parsed;
+            this.activeVersion = metaRaw.catalogVersion;
+            this.activeSource = 'cache-up-to-date';
+            this.cachedMeta = {
+              catalogVersion: metaRaw.catalogVersion,
+              sha256: metaRaw.sha256.toLowerCase(),
+              etag: typeof metaRaw.etag === 'string' ? metaRaw.etag : null,
+              updatedAt: typeof metaRaw.updatedAt === 'string' ? metaRaw.updatedAt : new Date().toISOString(),
+              presetCount: parsed.length
+            };
+            this.applyMergedCatalog();
+            return this.getStatus();
+          }
+        }
+      }
+    } catch {
+      // Corrupt or unreadable cache falls back cleanly to embedded catalog.
+    }
+
+    this.activeRemotePresets = null;
+    this.activeVersion = EMBEDDED_CATALOG_VERSION;
+    this.activeSource = 'embedded';
+    this.applyMergedCatalog();
+    return this.getStatus();
+  }
+
+  applyMergedCatalog(): void {
+    const userOverrides = this.getUserProfiles()
+      .map(gameProfileToUserOverridePreset)
+      .filter((p): p is GamePresetDefinition => p !== null);
+
+    const merged = mergePresetCatalogs({
+      embeddedPresets: GAME_PRESET_CATALOG,
+      remotePresets: this.activeRemotePresets,
+      userOverrides
+    });
+    this.activeCount = merged.length;
+    setActiveGamePresetCatalog(merged);
+  }
+
+  async checkForUpdates(): Promise<PresetCatalogStatus> {
+    if (this.checking) {
+      return this.getStatus();
+    }
+    this.checking = true;
+    this.lastError = null;
+    this.emitStatus();
+
+    try {
+      const headers: Record<string, string> = {};
+      if (this.cachedMeta?.etag) {
+        headers['If-None-Match'] = this.cachedMeta.etag;
+      }
+
+      const manifestResp = await this.fetchWithTimeout(this.manifestUrl, headers);
+      this.lastCheckedAt = new Date().toISOString();
+
+      if (manifestResp.status === 304) {
+        this.availableVersion = null;
+        if (this.activeRemotePresets) {
+          this.activeSource = 'cache-up-to-date';
+        }
+      } else {
+        const manifestText = await this.readResponseTextWithLimit(manifestResp);
+        const manifest = validateRemoteManifest(JSON.parse(manifestText));
+        if (!manifest) {
+          throw new Error('Invalid remote presets manifest format.');
+        }
+
+        const isSameVersion = compareCatalogVersions(manifest.catalogVersion, this.activeVersion) <= 0;
+        const isSameHash = this.cachedMeta?.sha256 === manifest.sha256;
+        if (isSameVersion && (this.activeSource === 'embedded' || isSameHash)) {
+          this.availableVersion = null;
+        } else {
+          this.availableVersion = manifest.catalogVersion;
+          const catalogUrl = new URL(manifest.catalogUrl, this.manifestUrl).toString();
+          const catalogResp = await this.fetchWithTimeout(catalogUrl);
+          const catalogText = await this.readResponseTextWithLimit(catalogResp);
+
+          const actualHash = crypto.createHash('sha256').update(catalogText, 'utf8').digest('hex');
+          if (actualHash !== manifest.sha256) {
+            throw new Error('Remote presets catalog SHA-256 verification failed.');
+          }
+
+          const validatedPresets = this.parseAndValidateCatalog(catalogText);
+          if (!validatedPresets || validatedPresets.length === 0) {
+            throw new Error('Remote presets catalog contained no valid entries.');
+          }
+
+          const etag = manifestResp.headers?.get('etag') ?? null;
+          const meta: PresetCacheMeta = {
+            catalogVersion: manifest.catalogVersion,
+            sha256: manifest.sha256,
+            etag,
+            updatedAt: new Date().toISOString(),
+            presetCount: validatedPresets.length
+          };
+
+          writeFileAtomic(this.cachePath, catalogText);
+          writeFileAtomic(this.metaPath, JSON.stringify(meta, null, 2) + '\n');
+
+          this.activeRemotePresets = validatedPresets;
+          this.activeVersion = manifest.catalogVersion;
+          this.activeSource = 'cache-up-to-date';
+          this.availableVersion = null;
+          this.cachedMeta = meta;
+          this.applyMergedCatalog();
+        }
+      }
+    } catch (error) {
+      this.lastError = error instanceof Error ? error.message : String(error);
+    } finally {
+      this.checking = false;
+      this.emitStatus();
+    }
+    return this.getStatus();
+  }
+
+  private parseAndValidateCatalog(rawText: string): GamePresetDefinition[] | null {
+    const parsed = JSON.parse(rawText);
+    const list = Array.isArray(parsed)
+      ? parsed
+      : (parsed && typeof parsed === 'object' && Array.isArray((parsed as { presets?: unknown }).presets)
+        ? (parsed as { presets: unknown[] }).presets
+        : null);
+    if (!list) return null;
+
+    const validated: GamePresetDefinition[] = [];
+    for (const item of list) {
+      const entry = validateRemotePresetEntry(item);
+      if (!entry) {
+        return null;
+      }
+      validated.push(entry);
+    }
+    return validated;
+  }
+
+  private async fetchWithTimeout(url: string, headers: Record<string, string> = {}): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const response = await this.fetchImpl(url, {
+        headers,
+        signal: controller.signal
+      });
+      if (!response.ok && response.status !== 304) {
+        throw new Error(`HTTP ${response.status} while fetching ${url}`);
+      }
+      return response;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new Error(`Request timed out after ${this.timeoutMs} ms`);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async readResponseTextWithLimit(response: Response): Promise<string> {
+    const contentLengthHeader = response.headers?.get('content-length');
+    if (contentLengthHeader) {
+      const declaredBytes = Number.parseInt(contentLengthHeader, 10);
+      if (Number.isFinite(declaredBytes) && declaredBytes > this.maxBytes) {
+        throw new Error(`Remote payload exceeds maximum size of ${this.maxBytes} bytes`);
+      }
+    }
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.byteLength > this.maxBytes) {
+      throw new Error(`Remote payload exceeds maximum size of ${this.maxBytes} bytes`);
+    }
+    return buffer.toString('utf8');
+  }
+
+  private emitStatus(): void {
+    this.onCatalogUpdated?.(this.getStatus());
+  }
+}

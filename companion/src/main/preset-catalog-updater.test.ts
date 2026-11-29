@@ -1,0 +1,275 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  EMBEDDED_CATALOG_VERSION,
+  GAME_PRESET_CATALOG,
+  type GamePresetDefinition,
+  matchGamePresetByAppId,
+  matchGamePresetByExecutable,
+  resetActiveGamePresetCatalog
+} from '../shared/game-presets';
+import type { GameProfile } from '../shared/types';
+import {
+  PresetCatalogUpdater,
+  validateRemotePresetEntry
+} from './preset-catalog-updater';
+
+const tempDirs: string[] = [];
+
+function createTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds5-preset-updater-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function sha256(text: string): string {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function makeValidRemotePreset(overrides: Partial<GamePresetDefinition> = {}): GamePresetDefinition {
+  return {
+    presetId: 'remote-test-game',
+    name: 'Remote Test Game',
+    category: 'game',
+    supportTier: 'native',
+    steamAppId: '987654321',
+    executables: ['RemoteTestGame.exe'],
+    lightbarColor: '#38bdf8',
+    lightbarBrightnessPercent: 85,
+    speakerVolumePercent: 85,
+    quietMode: false,
+    hapticsGainPercent: 115,
+    triggerEffectIntensityPercent: 100,
+    leftStickRadialDeadzonePercent: 3,
+    rightStickRadialDeadzonePercent: 3,
+    pollingRateMode: '1000',
+    hostPersonaMode: 'dualsense',
+    ...overrides
+  };
+}
+
+afterEach(() => {
+  resetActiveGamePresetCatalog();
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('preset-catalog-updater', () => {
+  it('skips download when remote catalogVersion matches or is older than active version', async () => {
+    const cacheDir = createTempDir();
+    const manifest = {
+      schemaVersion: 1,
+      catalogVersion: EMBEDDED_CATALOG_VERSION,
+      generatedAt: new Date().toISOString(),
+      presetCount: GAME_PRESET_CATALOG.length,
+      sha256: 'a'.repeat(64),
+      catalogUrl: 'presets-catalog.json'
+    };
+
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(JSON.stringify(manifest), { status: 200 });
+    });
+
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      fetchImpl: fetchMock
+    });
+    updater.initialize();
+
+    const status = await updater.checkForUpdates();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(status.source).toBe('embedded');
+    expect(status.activeVersion).toBe(EMBEDDED_CATALOG_VERSION);
+    expect(status.lastError).toBeNull();
+  });
+
+  it('downloads, verifies SHA-256, caches atomically, and hot-reloads a newer remote catalog', async () => {
+    const cacheDir = createTempDir();
+    const remotePreset = makeValidRemotePreset();
+    const catalogJson = JSON.stringify([remotePreset]);
+    const manifest = {
+      schemaVersion: 1,
+      catalogVersion: '2099.01.01',
+      generatedAt: '2099-01-01T00:00:00.000Z',
+      presetCount: 1,
+      sha256: sha256(catalogJson),
+      catalogUrl: 'presets-catalog.json'
+    };
+
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.endsWith('presets-manifest.json')) {
+        return new Response(JSON.stringify(manifest), {
+          status: 200,
+          headers: { etag: '"v2099"' }
+        });
+      }
+      return new Response(catalogJson, { status: 200 });
+    });
+
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      fetchImpl: fetchMock
+    });
+    updater.initialize();
+
+    const status = await updater.checkForUpdates();
+    expect(status.source).toBe('cache-up-to-date');
+    expect(status.activeVersion).toBe('2099.01.01');
+    expect(status.lastError).toBeNull();
+    expect(matchGamePresetByAppId('987654321')?.presetId).toBe('remote-test-game');
+    expect(matchGamePresetByExecutable('RemoteTestGame.exe')?.name).toBe('Remote Test Game');
+
+    // Verify atomic cache files exist and survive restart
+    expect(fs.existsSync(path.join(cacheDir, 'presets-cache.json'))).toBe(true);
+    expect(fs.existsSync(path.join(cacheDir, 'presets-cache-meta.json'))).toBe(true);
+
+    resetActiveGamePresetCatalog();
+    expect(matchGamePresetByAppId('987654321')).toBeUndefined();
+
+    const restartedUpdater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      fetchImpl: fetchMock
+    });
+    const restoredStatus = restartedUpdater.initialize();
+    expect(restoredStatus.source).toBe('cache-up-to-date');
+    expect(restoredStatus.activeVersion).toBe('2099.01.01');
+    expect(matchGamePresetByAppId('987654321')?.presetId).toBe('remote-test-game');
+  });
+
+  it('rejects corrupted SHA-256 hash and out-of-bounds entries, falling back to embedded catalog', async () => {
+    const cacheDir = createTempDir();
+
+    // Unit validation checks for out-of-bounds hardware values
+    expect(validateRemotePresetEntry(makeValidRemotePreset({ speakerVolumePercent: 101 }))).toBeNull();
+    expect(validateRemotePresetEntry(makeValidRemotePreset({ triggerEffectIntensityPercent: -1 }))).toBeNull();
+    expect(validateRemotePresetEntry(makeValidRemotePreset({ leftStickRadialDeadzonePercent: 51 }))).toBeNull();
+    expect(validateRemotePresetEntry({ ...makeValidRemotePreset(), pollingRateMode: '2000' })).toBeNull();
+    expect(validateRemotePresetEntry({ ...makeValidRemotePreset(), hostPersonaMode: 'switch' })).toBeNull();
+
+    const badHashCatalog = JSON.stringify([makeValidRemotePreset()]);
+    const manifestBadHash = {
+      schemaVersion: 1,
+      catalogVersion: '2099.02.01',
+      generatedAt: '2099-02-01T00:00:00.000Z',
+      presetCount: 1,
+      sha256: '0'.repeat(64),
+      catalogUrl: 'presets-catalog.json'
+    };
+
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      if (String(input).endsWith('presets-manifest.json')) {
+        return new Response(JSON.stringify(manifestBadHash), { status: 200 });
+      }
+      return new Response(badHashCatalog, { status: 200 });
+    });
+
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      fetchImpl: fetchMock
+    });
+    updater.initialize();
+
+    const status = await updater.checkForUpdates();
+    expect(status.source).toBe('embedded');
+    expect(status.activeVersion).toBe(EMBEDDED_CATALOG_VERSION);
+    expect(status.lastError).toContain('SHA-256');
+    expect(matchGamePresetByAppId('987654321')).toBeUndefined();
+  });
+
+  it('preserves user custom/modified profiles over remote updates (Level 1 priority)', async () => {
+    const cacheDir = createTempDir();
+    const remotePreset = makeValidRemotePreset({
+      presetId: 'elden-ring',
+      name: 'Elden Ring',
+      steamAppId: '1245620',
+      executables: ['eldenring.exe'],
+      leftStickRadialDeadzonePercent: 8,
+      hapticsGainPercent: 90
+    });
+    const catalogJson = JSON.stringify([remotePreset]);
+    const manifest = {
+      schemaVersion: 1,
+      catalogVersion: '2099.03.01',
+      generatedAt: '2099-03-01T00:00:00.000Z',
+      presetCount: 1,
+      sha256: sha256(catalogJson),
+      catalogUrl: 'presets-catalog.json'
+    };
+
+    const userCustomProfile: GameProfile = {
+      id: 'game-elden-ring',
+      presetId: 'elden-ring',
+      name: 'Elden Ring (User Tuned)',
+      steamAppId: '1245620',
+      executableName: 'eldenring.exe',
+      autoDetected: false,
+      lightbarColor: '#ffffff',
+      lightbarBrightnessPercent: 50,
+      speakerVolumePercent: 0,
+      quietMode: true,
+      hapticsGainPercent: 145,
+      triggerEffectIntensityPercent: 0,
+      leftStickRadialDeadzonePercent: 2,
+      rightStickRadialDeadzonePercent: 2,
+      pollingRateMode: '1000',
+      hostPersonaMode: 'dualsense'
+    };
+
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      getUserProfiles: () => [userCustomProfile],
+      fetchImpl: async (input) => {
+        if (String(input).endsWith('presets-manifest.json')) {
+          return new Response(JSON.stringify(manifest), { status: 200 });
+        }
+        return new Response(catalogJson, { status: 200 });
+      }
+    });
+    updater.initialize();
+    await updater.checkForUpdates();
+
+    const active = matchGamePresetByAppId('1245620');
+    expect(active?.name).toBe('Elden Ring (User Tuned)');
+    expect(active?.hapticsGainPercent).toBe(145);
+    expect(active?.leftStickRadialDeadzonePercent).toBe(2);
+  });
+
+  it('handles offline / timeout network errors gracefully without crashing', async () => {
+    const cacheDir = createTempDir();
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      timeoutMs: 25,
+      fetchImpl: async (_input, init) => {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('The operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        });
+      }
+    });
+    updater.initialize();
+
+    const status = await updater.checkForUpdates();
+    expect(status.source).toBe('embedded');
+    expect(status.activeVersion).toBe(EMBEDDED_CATALOG_VERSION);
+    expect(status.presetCount).toBe(GAME_PRESET_CATALOG.length);
+    expect(status.lastError).toContain('timed out');
+    expect(status.checking).toBe(false);
+  });
+});
