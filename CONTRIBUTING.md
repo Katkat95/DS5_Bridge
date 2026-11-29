@@ -15,3 +15,15 @@ Use short, prefixed commit messages so the purpose is clear at a glance:
 
 Keep the summary in the imperative mood when it reads naturally, for example
 `docs: update PC firmware notes`.
+
+## Checks Before Committing
+
+Run these validation commands inside `companion/` before committing or opening a pull request:
+
+- `npm run typecheck` — verify TypeScript types for both main and renderer processes.
+- `npm run localize:check` — ensure `master.en.json` and all 8 translation catalogs are in sync.
+- `npm run test:companion` — run the full Vitest unit and rendered test suite.
+- `npm run presets:export` — regenerate `companion/release-assets/presets/presets-manifest.json` and `presets-catalog.json` if any game presets were added or modified.
+
+Do not include personal information (real names, private emails, local `C:\Users\...` paths), secrets, API tokens, or large build binaries (`.exe`, `.uf2`, `.elf`) in commits.
+
