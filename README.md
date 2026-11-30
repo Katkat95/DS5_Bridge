@@ -1,155 +1,152 @@
+<div align="center">
+
+<img src="assets/controllers/ds5-bridge_mark.png" width="140" alt="DS5 Bridge" />
+
 # DS5 Bridge
 
-<p align="center">
-  <img src="assets/controllers/ds5-bridge_mark.png" width="160" alt="DS5 Bridge">
+**Pont matériel sans fil DualSense & DualSense Edge sur Raspberry Pi Pico 2 W (RP2350)**
+
+*Gâchettes adaptatives USB natives, audio 48 kHz & haptique sans câble, double profil matériel en flash et catalogue de 90 profils calibrés — 100 % open source et hors-ligne.*
+
+<p>
+  <img src="https://img.shields.io/badge/Mat%C3%A9riel-RP2350%20%2F%20Pico%202%20W-2563eb?style=flat-square" alt="Matériel : RP2350 / Pico 2 W" />
+  <img src="https://img.shields.io/badge/Plateformes-Windows%20%C2%B7%20SteamOS%20%C2%B7%20Linux-0ea5e9?style=flat-square" alt="Plateformes : Windows, SteamOS, Linux" />
+  <img src="https://img.shields.io/badge/Profils-90%20Calibr%C3%A9s-7c3aed?style=flat-square" alt="Profils : 90 Calibrés" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Licence-AGPL--3.0-10b981?style=flat-square" alt="Licence : AGPL-3.0" /></a>
 </p>
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg" alt="License: AGPL-3.0-only"></a>
-  <img src="https://img.shields.io/badge/hardware-RP2350%20%7C%20Pico%202%20W%20%26%20Waveshare-287cff" alt="Hardware: RP2350 Pico 2 W and Waveshare">
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0ea5e9" alt="Platform: Windows 10/11 x64">
-  <img src="https://img.shields.io/badge/game%20presets-2%2C050%20calibrated-7c3aed" alt="2,050 Calibrated Game Presets">
-  <img src="https://img.shields.io/badge/polling-1000%20Hz%20wireless-10b981" alt="1000 Hz Wireless Polling">
-</p>
+[Présentation](#présentation) · [Comparatif](#pourquoi-ds5-bridge-) · [Démarrage rapide](#démarrage-rapide) · [Fonctionnalités](#fonctionnalités-clés) · [FAQ complète](./FAQ.md)
 
-<p align="center">
-  <strong>Wireless DualSense &amp; DualSense Edge USB Bridge for Windows PCs on RP2350</strong><br>
-  Full adaptive triggers, USB audio &amp; HD haptics passthrough, multi-persona emulation, automatic per-game profiles (2,050 titles), and offline-first remote preset updates — 100% free and open source.
-</p>
+</div>
 
 ---
 
-**DS5 Bridge** lets you use a Sony **DualSense** or **DualSense Edge** controller wirelessly on Windows via a **Raspberry Pi Pico 2 W** or **Waveshare RP2350B-Plus-W**. The controller pairs to the RP2350 board over Bluetooth, and the board enumerates on your PC over USB as a native DualSense, DualSense Edge, DualShock 4, or Xbox 360 controller — complete with USB speaker/headset audio, microphone, HD haptics, and adaptive triggers.
+## Présentation
 
-## Why This Edition
+**DS5 Bridge** transforme un **Raspberry Pi Pico 2 W** (ou une carte **Waveshare RP2350B-Plus-W**) en un **récepteur USB matériel dédié** pour votre manette Sony **DualSense** ou **DualSense Edge**.
 
-| Feature | Upstream `SundayMoments/DS5_Bridge` | **`Katkat95/DS5_Bridge`** |
-| :--- | :---: | :---: |
-| **Per-Game Auto-Switching Profiles** | Optional external companion | **Built-in &amp; Free** (real-time process monitor + instant apply/restore) |
-| **Calibrated Game Preset Catalog** | — | **2,050 unique PC games** (`O(1)` indexed) + **6 genre templates** |
-| **DualSense Native vs. Genre Calibration** | Global controller settings | **Category A** (124 native DualSense) &amp; **Category B** (1,926 genre-calibrated) |
-| **Steam &amp; Multi-Drive Library Scanner** | — | **Automatic `libraryfolders.vdf` &amp; multi-drive `.exe` scanner** with banner cache |
-| **Remote Preset Catalog Updates** | — | **Offline-first updater** (`presets-manifest.json` + SHA-256 + atomic cache + hot-reload) |
-| **User Override Protection** | — | **3-level hierarchical merge** (user profiles never overwritten) |
-| **Host Persona Modes** | DualSense / Edge / DS4 / Xbox 360 | DualSense / Edge / DS4 / Xbox 360 *(auto-selected per game)* |
-| **Audio Haptics &amp; Speaker DSP** | Included | Included + `speaker_dsp.h`, `FPSCR.FZ`, &amp; per-game `quietMode` |
-| **Desktop Interface** | Multi-theme UI | **Unified Dark Theme** — clean, streamlined, distraction-free desktop utility |
-| **Localization** | 9 languages | **9 languages** (`master.en.json` + `es-419`, `es-ES`, `fr`, `it`, `ko`, `pl`, `pt-BR`, `zh-Hans`) |
-| **License** | `AGPL-3.0-only` | `AGPL-3.0-only` |
+La manette se connecte en Bluetooth directement au microcontrôleur RP2350, et non à votre PC ou console. Côté hôte, la carte se présente comme une véritable manette **DualSense filaire USB** (avec prise en charge de l'audio USB 48 kHz, du haut-parleur intégré, du retour haptique audio et des gâchettes adaptatives natives), sans nécessiter de pilote noyau virtuel tiers.
 
----
-
-## Core Features &amp; Enhancements
-
-### 1. Automatic Per-Game Profiles &amp; Calibrated Catalog (2,050 Titles)
-The Companion app monitors running game processes in real time, switches controller settings automatically on launch, and restores your base configuration on exit. Every preset is classified into one of two tiers:
-
-- **Category A — Native DualSense PC (`supportTier: 'native'`, 124 titles):**
-  - *Configuration:* `hostPersonaMode: 'dualsense'`, `quietMode: false`, adaptive triggers `90–100%`, USB speaker/haptics `80–90%`, `1000 Hz` polling.
-  - *Coverage:* PlayStation Studios PC ports (*Ghost of Tsushima DIRECTOR'S CUT*, *God of War Ragnarök*, *Marvel's Spider-Man Remastered / Miles Morales / 2*, *Horizon Zero Dawn Remastered / Forbidden West*, *The Last of Us Part I / II*, *Returnal*, *Ratchet &amp; Clank: Rift Apart*, *Death Stranding Director's Cut*, *Helldivers 2*, *Days Gone*, *Uncharted: Legacy of Thieves Collection*) and native third-party releases (*Cyberpunk 2077*, *Alan Wake 2*, *Final Fantasy VII Remake / Rebirth*, *Final Fantasy XVI*, *Silent Hill 2*, *Monster Hunter Wilds*, *Stellar Blade*, *Indiana Jones and the Great Circle*, *Subnautica*, *Stray*, *Genshin Impact*, *Zenless Zone Zero*).
-
-- **Category B — Genre-Calibrated (`supportTier: 'calibrated'`, 1,926 titles):**
-  - *Configuration:* `quietMode: true` (prevents idle speaker hiss on games without controller audio streams), `triggerEffectIntensityPercent: 0` (eliminates parasitic trigger resistance), `1000 Hz` polling, automatic `xbox` persona on Microsoft / Xbox Game Studios / Bethesda titles, and genre-tuned radial stick deadzones:
-
-| Genre | Left Stick Deadzone | Right Stick Deadzone |
-| :--- | :---: | :---: |
-| **Competitive FPS / Tactical / Immersive Sims** | `2%` | `2%` |
-| **Simracing / Arcade Racing / Sports** | `2%` | `3%` |
-| **Metroidvania / Platformer / Action Roguelike** | `3%` | `4%` |
-| **VS Fighting / Beat 'em up** | `3%` | `5%` |
-| **Souls-like / Action-RPG / Action-Adventure / TPS** | `4%` | `4%` |
-| **JRPG / Tactical RPG / Turn-Based** | `6%` | `6%` |
-
-- **6 Generic Genre Templates (`GAME_PROFILE_TEMPLATES`):** *Native DualSense (Triggers + Audio)*, *Action / Souls-like (1000 Hz)*, *JRPG / Adventure (Comfort)*, *Competitive FPS (Zero Latency)*, *Racing / Simulation*, and *Retro / Emulation*.
-
-### 2. Steam &amp; Multi-Drive Game Library Scanner
-- Reads Steam's `libraryfolders.vdf` and `appmanifest_*.acf` manifests automatically.
-- Scans mounted drives for game executables while filtering out engines, launchers, redistributables, and system tools.
-- Resolves AppIDs and executables in `O(1)` time via pre-indexed `Map` lookups (`PRESET_BY_ID_MAP`, `PRESET_BY_APP_ID_MAP`, `PRESET_BY_EXECUTABLE_MAP`) and caches Steam header banners locally.
-
-### 3. Offline-First Remote Preset Catalog Updater
-Receive newly calibrated games without recompiling or reinstalling `DS5 Bridge.exe`:
-- Fetches [`companion/release-assets/presets/presets-manifest.json`](companion/release-assets/presets/presets-manifest.json) with an `8 s` timeout, `ETag` / `If-None-Match` (`304 Not Modified`) support, and a `5 MiB` payload size limit.
-- Verifies mandatory **SHA-256** integrity and validates every entry's hardware bounds (`0–100%` speaker/triggers, `0–50%` deadzones, `250/500/1000 Hz` polling, valid `supportTier` &amp; `hostPersonaMode`) before atomic `.tmp` → `rename` caching in `userData`.
-- Applies a strict **3-level hierarchical merge** with instant `O(1)` index hot-reload:
-  1. **User Overrides** (custom or user-modified profiles — highest priority, never overwritten)
-  2. **Validated Remote Cache** (`presets-cache.json`)
-  3. **Embedded Catalog** (compiled-in fallback, guaranteed offline availability)
-
-### 4. RP2350 Firmware &amp; Companion Hardware Features
-- **Dual Board Support:** Raspberry Pi Pico 2 W and Waveshare RP2350B-Plus-W (`src/hardware_profile.*`), plus battery level indicator on the lightbar (`src/battery_led_indicator.h`).
-- **USB Audio &amp; Haptics Pipeline:** USB Audio Class 2.0 4-channel (48 kHz) speaker + haptics, Opus encoding, `src/speaker_dsp.h`, Cortex-M33 `FPSCR.FZ` flush-to-zero optimization, microphone duplex, and WASAPI **Audio Haptics** via `AudioHelper` (`companion/native/AudioHelper/`).
-- **Input, Shortcuts &amp; Power:** Independent radial stick deadzones with live preview, button remapping profiles, chord shortcuts (`PS` / `LFN` / `RFN`), Wake-on-LAN over USB or 2.4 GHz WPA2 Wi-Fi (CYW43), and HMAC-authorized, controller-confirmed bootloader entry (`Mount` / `Flash` / `Nuke`).
-
----
-
-## Quick Start
-
-1. **Flash Firmware:**
-   - Unplug your Pico 2 W (or Waveshare RP2350B-Plus-W), hold `BOOTSEL`, and plug it into your PC.
-   - Copy the `.uf2` firmware onto the USB drive that appears.
-2. **Pair Your Controller:**
-   - Briefly press `BOOTSEL` once and wait ~1 s for the pairing window to open.
-   - Hold `Create` + `PS` on your DualSense until the lightbar rapidly blinks blue.
-   - Wait for the controller to pair to the RP2350 bridge (not directly to Windows).
-3. **Launch Companion App:**
-   - Open `DS5 Bridge.exe`, check bridge health on **Overview**, and open **Game Profiles** to scan your Steam library or drives.
-   - If Windows ever retains stale controller or audio endpoints during testing, see [docs/windows-device-cleanup.md](docs/windows-device-cleanup.md).
-
----
-
-## Requirements
-
-- **Board:** Raspberry Pi Pico 2 W or Waveshare RP2350B-Plus-W
-- **Controller:** Sony DualSense or DualSense Edge
-- **Cable:** Data-capable USB cable
-- **OS:** Windows 10 / 11 (x64) for the Companion App
-
----
-
-## Developer Reference
-
-See [docs/development.md](docs/development.md) for firmware toolchain setup, CMake presets, and packaging details.
-
-### Companion Commands (`companion/`)
-```bash
-npm install
-npm run presets:export   # Export presets-manifest.json & presets-catalog.json with SHA-256
-npm run typecheck        # Type-check main + renderer TypeScript
-npm run localize:check   # Verify master.en.json and all 8 language catalogs
-npm run test:companion   # Run Vitest unit & rendered test suite
-npm run build:app        # Build production main + renderer bundles
+```text
+┌──────────────────────────┐        Bluetooth        ┌───────────────────────────────┐        USB HID + Audio 48 kHz        ┌────────────────────────────────────┐
+│  DualSense / Edge        │ ◄─────────────────────► │  Raspberry Pi Pico 2 W        │ ◄──────────────────────────────────► │  PC Windows · Steam Deck Dock ·    │
+│  (Sans fil, 1000 Hz)     │   L2CAP HID + Haptique  │  (RP2350 · 2 profils flash)   │   Énumération USB native (0 pilote)  │  Linux Desktop (Plug & Play)       │
+└──────────────────────────┘                         └───────────────────────────────┘                                      └────────────────────────────────────┘
+                                                                    ▲
+                                                                    │ USB Vendor HID (optionnel, Windows)
+                                                     ┌──────────────┴──────────────┐
+                                                     │  DS5 Bridge.exe +           │
+                                                     │  AudioHelper (WASAPI)       │
+                                                     │  90 profils auto par jeu    │
+                                                     └─────────────────────────────┘
 ```
 
-### Project Layout
-
-| Path | Purpose |
-| :--- | :--- |
-| `src/main.cpp` | Pico startup, watchdog, USB task loop, and HID report bridge. |
-| `src/bt.cpp` | Bluetooth inquiry, pairing, L2CAP HID channels, and report queueing. |
-| `src/audio.cpp` | USB audio ingestion, haptic resampling, Opus speaker encoding, and packet assembly. |
-| `src/speaker_dsp.h` | Speaker DSP processing and gain conditioning. |
-| `src/hardware_profile.{h,cpp}` | Board detection and pinout abstraction for Pico 2 W &amp; Waveshare RP2350B-Plus-W. |
-| `src/battery_led_indicator.h` | Controller battery status visualization on the lightbar. |
-| `src/persona/` | Host personas (`dualsense`, `dualsense-edge`, `ds4`, `xusb360`). |
-| `src/companion.cpp` | Vendor HID companion protocol, status reports, and runtime setting dispatch. |
-| `src/wake_on_lan*.{h,cpp}` | Wake-on-LAN engine, flash store, and CYW43 Wi-Fi magic packet sender. |
-| `src/bootloader_*.{h,cpp}` | Controller-confirmed, HMAC-authorized entry into USB flashing mode. |
-| `companion/src/shared/game-presets.ts` | 2,050 calibrated game presets, 6 templates, and `O(1)` `Map` indexes. |
-| `companion/src/main/preset-catalog-updater.ts` | Offline-first remote preset catalog updater with SHA-256 &amp; atomic cache. |
-| `companion/src/main/game-library-scanner.ts` | Steam (`libraryfolders.vdf`) &amp; multi-drive `.exe` scanner and banner cache. |
-| `companion/release-assets/presets/` | Exported `presets-manifest.json` &amp; `presets-catalog.json` for remote updates. |
-| `companion/native/AudioHelper/` | Windows .NET WASAPI audio session &amp; haptics mirroring helper. |
+> [!NOTE]
+> Sur **Steam Deck (SteamOS)** et **Linux**, le pont fonctionne de manière **100 % autonome** dès le branchement USB grâce aux profils stockés dans la mémoire flash du RP2350 — aucun logiciel compagnon n'est requis.
 
 ---
 
-## License &amp; Acknowledgments
+## Pourquoi DS5 Bridge ?
 
-This repository is distributed under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**. See [LICENSE](LICENSE).
+| Critère | DS5 Bridge (Pont RP2350 + Companion) | Bluetooth natif Windows | Câble USB-C direct | Logiciels tiers PC (ex. DSX / DualSenseX) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Sans fil avec gâchettes adaptatives USB natives** | **Oui (natif USB)** | Partiel / dépendant des jeux | Non (filaire) | Émulé (souvent limité) |
+| **Audio USB 48 kHz + haut-parleur + haptique audio sans câble** | **Oui (4 canaux 48 kHz)** | Non | Oui (filaire) | Non |
+| **Zéro pilote noyau virtuel (ViGEmBus / HidHide)** | **Oui (0 pilote noyau)** | Oui | Oui | Non (pilotes virtuels, risque anti-triche / double saisie) |
+| **Autonomie matérielle (2 profils flash + bascule `BOOTSEL` / `PS + Mute`)** | **Oui** | Non | Non | Non |
+| **Multi-plateforme (Windows + Steam Deck docké + Linux sans logiciel)** | **Oui (Plug & Play)** | Limité | Oui (filaire) | Windows uniquement |
+| **Catalogue intégré (90 profils : 43 natifs + 47 calibrés) + mode silencieux** | **Oui** | Non | Non | Configuration manuelle |
+| **Modèle open source (`AGPL-3.0`), hors-ligne, sans télémétrie ni DRM** | **Oui (100 % libre)** | Propriétaire OS | — | Logiciel propriétaire / payant |
 
-We gratefully acknowledge the upstream authors and open-source projects that made this work possible:
-- **[SundayMoments/DS5_Bridge](https://github.com/SundayMoments/DS5_Bridge)** (`AGPL-3.0-only`) — for the core RP2350 hardware bridge architecture, USB audio/haptics stack, Wake-on-LAN, and Companion App foundation.
-- **[awalol/DS5Dongle](https://github.com/awalol/DS5Dongle)** — for the foundational open-source DualSense wireless bridge project, credited in [NOTICE](NOTICE).
-- **Third-Party Assets:** DualSense overlay artwork adapted from [AL2009man/Gamepad-Asset-Pack](https://github.com/AL2009man/Gamepad-Asset-Pack); Inter Variable font under SIL OFL 1.1 (see [NOTICE](NOTICE)).
+---
 
-**Modifications, Game Preset Catalog (2,050 titles), Remote Preset Updater &amp; Companion Extensions:** Copyright (c) 2026 **Katkat95**.
+## Démarrage rapide
+
+### Matériel requis
+
+- **Carte microcontrôleur :** Raspberry Pi **Pico 2 W** (ou **Waveshare RP2350B-Plus-W**)
+- **Manette :** Sony **DualSense** ou **DualSense Edge**
+- **Câble / adaptateur :** Câble **USB-A / USB-C vers Micro-B** compatible données (ou adaptateur OTG) pour relier le Pico 2 W au PC ou au dock du Steam Deck
+- **Système hôte :** Windows 10 / 11 (x64) pour l'application Companion, ou SteamOS / Linux en mode autonome
+
+### Mise en route en 4 étapes
+
+1. **Flasher le firmware (`ds5-bridge-pico2w.uf2`)**
+   - Récupérez `ds5-bridge-pico2w.uf2` depuis la page **GitHub Releases**.
+   - Maintenez le bouton **`BOOTSEL`** du Pico 2 W enfoncé tout en le branchant en USB au PC.
+   - Relâchez **`BOOTSEL`** lorsqu'un lecteur nommé **`RP2350`** apparaît, puis copiez-y le fichier `.uf2`. La carte redémarre automatiquement.
+
+2. **Appairer la DualSense au pont**
+   - Effectuez un appui bref sur **`BOOTSEL`** (environ 1 seconde d'attente pour ouvrir la fenêtre d'appairage).
+   - Sur la manette, maintenez **`PS + Create`** pendant **3 secondes** jusqu'au clignotement bleu rapide de la barre lumineuse.
+   - La manette s'appaire directement au Pico 2 W (ne l'appairez pas dans les paramètres Bluetooth de Windows).
+
+3. **Installer et lancer `DS5 Bridge.exe` (Windows)**
+   - Téléchargez et lancez l'installateur ou l'archive Windows depuis **GitHub Releases**, puis ouvrez `DS5 Bridge.exe`.
+   - Vérifiez l'état du pont dans l'onglet **Overview**, puis lancez un scan de bibliothèque dans **Game Profiles** pour associer automatiquement vos jeux.
+
+4. **Désactiver Steam Input dans Steam**
+
+> [!IMPORTANT]
+> **Désactivez Steam Input** sur vos jeux compatibles DualSense :
+> Dans Steam → Clic droit sur le jeu → **Propriétés** → **Contrôleur** → sélectionnez **Désactiver Steam Input**.
+> Si Steam Input reste activé, Steam intercepte la manette et masque les gâchettes adaptatives natives, l'audio haptique USB et les retours spécifiques du jeu.
+
+---
+
+## Fonctionnalités clés
+
+### Catalogue de 90 profils calibrés & bascule automatique par jeu
+L'application Companion détecte en temps réel les jeux lancés, applique le profil adapté et restaure votre configuration de base à la fermeture :
+- **43 jeux DualSense natifs :** mode `dualsense`, gâchettes adaptatives actives, audio USB 48 kHz + haptique activés, mode silencieux désactivé. Le jeu pilote directement ses effets en temps réel pendant que le pont applique vos bornes d'intensité et zones mortes.
+- **47 jeux calibrés par genre :** sélection automatique du persona (`DualSense`, `DS4` ou `Xbox 360`), gâchettes libres à `0 %` pour éviter toute résistance parasite, zones mortes radiales adaptées au genre (FPS, Course, Action/Souls-like, Combat, JRPG…) et **mode silencieux intelligent** (`quietMode`) pour supprimer tout souffle sur les jeux sans flux audio manette.
+- **Mises à jour hors-ligne par défaut :** synchronisation optionnelle via `presets-manifest.json` avec vérification **SHA-256** et fusion hiérarchique préservant toujours vos profils personnalisés.
+
+### Audio USB 48 kHz, haptique & double profil matériel
+- **Audio & Haptique sans câble :** flux USB Audio Class 2.0 (4 canaux 48 kHz), haut-parleur manette avec DSP dédié (`speaker_dsp.h`), encodage Opus optimisé RP2350, micro duplex et miroir WASAPI via `AudioHelper`.
+- **2 profils embarqués en flash :** basculez instantanément entre le **Profil 1 (PC Windows)** et le **Profil 2 (Steam Deck Dock)** par un double-clic sur **`BOOTSEL`** ou via le raccourci manette configuré (**`PS + Mute`**).
+- **Contrôle complet :** zones mortes radiales indépendantes, remapping des touches, raccourcis par accords (`PS` / `LFN` / `RFN`), indicateur batterie sur la barre lumineuse, Wake-on-LAN (USB / Wi-Fi 2,4 GHz) et entrée bootloader sécurisée.
+
+---
+
+## FAQ complète & guides détaillés
+
+Vous cherchez des instructions pas-à-pas pour le **Steam Deck docké**, **Linux Desktop**, la **gestion du son TV/HDMI sous SteamOS**, le **dépannage audio/Steam Input** ou les règles de **personnalisation sous licence AGPL-3.0** ?
+
+👉 **[Consulter la FAQ complète (FAQ.md)](./FAQ.md)**
+
+---
+
+<details>
+<summary>Référence développeur & structure du dépôt</summary>
+
+Consultez [docs/development.md](docs/development.md) pour la configuration de la chaîne de compilation firmware RP2350 et les presets CMake.
+
+```bash
+cd companion
+npm install
+npm run presets:export   # Exporte presets-manifest.json & presets-catalog.json avec SHA-256
+npm run typecheck        # Vérification TypeScript (main + renderer)
+npm run localize:check   # Validation des catalogues de traduction (9 langues)
+npm run test:companion   # Suite de tests Vitest
+npm run build:app        # Build de production main + renderer
+```
+
+| Chemin | Rôle |
+| :--- | :--- |
+| `src/main.cpp`, `src/bt.cpp` | Boucle principale RP2350, pile Bluetooth L2CAP HID et pont USB. |
+| `src/audio.cpp`, `src/speaker_dsp.h` | Ingestion audio USB 48 kHz, rééchantillonnage haptique, encodage Opus et DSP. |
+| `src/persona/` | Émulation matérielle (`dualsense`, `dualsense-edge`, `ds4`, `xusb360`). |
+| `src/companion.cpp` | Protocole HID vendeur et synchronisation des paramètres en temps réel. |
+| `companion/` | Application Desktop Electron (`DS5 Bridge.exe`), scanner de bibliothèque et `AudioHelper`. |
+
+</details>
+
+## Licence & Crédits
+
+Ce dépôt est distribué sous licence **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**. Voir [LICENSE](LICENSE) et [NOTICE](NOTICE).
+
+- **[SundayMoments/DS5_Bridge](https://github.com/SundayMoments/DS5_Bridge)** (`AGPL-3.0-only`) — architecture matérielle RP2350, pile audio/haptique USB, Wake-on-LAN et base Companion.
+- **[awalol/DS5Dongle](https://github.com/awalol/DS5Dongle)** — projet fondateur du pont sans fil DualSense open source.
+- **Ressources tierces :** illustrations DualSense adaptées de [AL2009man/Gamepad-Asset-Pack](https://github.com/AL2009man/Gamepad-Asset-Pack) ; police Inter Variable sous licence SIL OFL 1.1.
+- **Modifications, catalogue calibré, mise à jour de profils et extensions Companion :** Copyright (c) 2026 **Katkat95**.

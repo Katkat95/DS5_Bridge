@@ -23,10 +23,13 @@ companion/native/**/bin
 companion/native/**/obj
 tools/**/bin
 tools/**/obj
+*.exe
 *.uf2
 *.elf
 *.bin
 *.map
+*.user
+*.suo
 .env
 .env.*
 *.log

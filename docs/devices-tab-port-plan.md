@@ -10,8 +10,8 @@ connectivity recovery behavior.
 
 ## Source and destination
 
-- Source: `C:\Users\aaron\Documents\Kitsune-Input`
-- Destination: `C:\Users\aaron\Documents\DS5_Bridge`
+- Source: `../Kitsune-Input` (sibling Kitsune Input repository)
+- Destination: `.` (this `DS5_Bridge` repository)
 - Development branch: `codex/port-dev`
 - Source behavior:
   - Device identity feature report
