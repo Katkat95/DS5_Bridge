@@ -1,12 +1,197 @@
-[← Retour au README](./README.md)
+[← Back to README / Retour au README](./README.md) · [English](#english) · [Français](#français)
 
-# Foire aux questions (FAQ) — DS5 Bridge
-
-Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP2350)**, l'utilisation sur **Windows**, le jeu sur **Steam Deck docké (SteamOS)** et **Linux**, ainsi que les règles de contribution sous licence **`AGPL-3.0`**.
+# DS5 Bridge — FAQ (English & Français)
 
 ---
 
-## Sommaire
+## English
+
+Detailed guide for **Raspberry Pi Pico 2 W (RP2350)** hardware setup, **Windows PC** usage, **docked Steam Deck (SteamOS)** & **Linux**, and **`AGPL-3.0`** customization rules.
+
+### Contents (EN)
+
+1. [Hardware, Flashing & Pairing (Pico 2 W / RP2350)](#1-hardware-flashing--pairing-pico-2-w--rp2350)
+2. [Windows PC & Gaming Usage](#2-windows-pc--gaming-usage)
+3. [Steam Deck (SteamOS) & Linux](#3-steam-deck-steamos--linux)
+4. [Repository, Releases & Customization](#4-repository-releases--customization)
+
+---
+
+### 1. Hardware, Flashing & Pairing (Pico 2 W / RP2350)
+
+#### How do I flash the firmware onto the Pico 2 W in BOOTSEL mode?
+
+1. Download **`ds5-bridge-pico2w.uf2`** from the **GitHub Releases** tab (or the matching board firmware if using a Waveshare RP2350B-Plus-W).
+2. Unplug the Pico 2 W from all USB ports.
+3. Hold down the physical **`BOOTSEL`** button on the board.
+4. Plug the Pico 2 W into your computer using a **data-capable** USB cable (charge-only cables will not work).
+5. Release **`BOOTSEL`** as soon as a removable drive named **`RP2350`** appears in your file explorer.
+6. Copy `ds5-bridge-pico2w.uf2` to the root of the **`RP2350`** drive. The board will reboot automatically within a few seconds.
+
+> [!TIP]
+> For future firmware updates, you can either repeat the **`BOOTSEL`** procedure or use the built-in updater in `DS5 Bridge.exe` (**System** tab), which requires physical controller confirmation before switching the board into flash mode.
+
+#### How do I pair my DualSense / DualSense Edge to the bridge?
+
+1. Plug the flashed Pico 2 W into your PC or console.
+2. Briefly press **`BOOTSEL`** once on the Pico 2 W (do not hold it) and wait ~**1 second** for the Bluetooth pairing window to open.
+3. On your powered-off controller, hold **`PS` + `Create`** together for ~**3 seconds** until the lightbar rapidly blinks blue.
+4. Wait a few seconds: the controller pairs automatically to the Pico 2 W and its lightbar becomes steady.
+
+> [!IMPORTANT]
+> **Never pair the controller in Windows or Steam Deck Bluetooth settings** when using DS5 Bridge. The Bluetooth link must exist solely between the DualSense and the Pico 2 W.
+
+#### What do the lightbar states mean?
+
+- **Fast-blinking blue lightbar:** The DualSense is in Bluetooth pairing mode (`PS + Create`).
+- **Steady blue / profile color:** The controller is connected to the RP2350 bridge and ready to play.
+- **Battery indicator:** Depending on firmware settings, the lightbar can display controller battery status or be dynamically controlled by native DualSense games.
+- **In `DS5 Bridge.exe` (Overview tab):** Real-time status of the USB bridge, Bluetooth connection, active hardware profile (**Profile 1** or **Profile 2**), and emulated USB persona.
+
+#### How do I switch between Profile 1 (PC) and Profile 2 (Steam Deck Dock)?
+
+The RP2350 firmware stores **2 complete profiles in flash memory**, each holding a USB persona (`DualSense`, `DualSense Edge`, `DS4`, `Xbox 360`), trigger/speaker levels, quiet mode, and deadzones:
+
+| Hardware Action | Effect |
+| :--- | :--- |
+| **Short press on `BOOTSEL`** | Opens the Bluetooth pairing window |
+| **Quick double-click on `BOOTSEL`** | Toggles between **Profile 1 (PC)** and **Profile 2 (Steam Deck Dock)** |
+| **`PS + Mute` shortcut** *(if configured)* | Toggles between **Profile 1** and **Profile 2** directly from the controller |
+| **`PS + Create` (3 s on controller)** | Puts the DualSense into Bluetooth pairing mode |
+
+> [!NOTE]
+> Settings saved in Profile 1 and Profile 2 persist in the Pico 2 W's flash memory even after unplugging.
+
+---
+
+### 2. Windows PC & Gaming Usage
+
+#### What do `DS5 Bridge.exe` and `AudioHelper` do?
+
+- **`DS5 Bridge.exe` (Companion App):** Configuration UI (*Overview*, *Game Profiles*, *Triggers*, *Audio*, *Lighting*, *Remapping*, *System*). It monitors running game processes in real time to automatically apply the right profile from the **90 calibrated presets** (plus your custom profiles), and restores your base profile when the game exits.
+- **`AudioHelper` (bundled .NET WASAPI helper):** Captures Windows audio (or a specific game session) and routes it to the bridge's USB audio device to power the **controller speaker** and **audio-driven haptics** wirelessly.
+
+#### How do I disable Steam Input per game in Steam?
+
+1. Open **Steam** and go to your **Library**.
+2. **Right-click** the game → **Properties…**
+3. Select the **Controller** tab.
+4. Under **Override for [Game Name]**, select **Disable Steam Input**.
+5. Close the window and launch the game.
+
+> [!TIP]
+> Also check **Steam → Settings → Controller** and set *Enable Steam Input for PlayStation controllers* to **Disabled** or **Enabled in games w/o support** so Steam does not override native DualSense titles by default.
+
+#### Native DualSense Games vs. Genre-Calibrated Games
+
+- **Native DualSense Games (43 calibrated titles):**
+  - The bridge exposes a native **`DualSense`** USB device with 48 kHz USB audio enabled (`quietMode: false`).
+  - **Real-time cohabitation:** The game directly drives adaptive trigger resistance, 48 kHz haptic audio, and dynamic lightbar colors, while DS5 Bridge enforces your max intensity caps (e.g., 90–100%) and radial deadzones without interfering.
+- **Genre-Calibrated Games (47 calibrated titles) & Unlisted Games:**
+  - DS5 Bridge selects the optimal USB persona (`DualSense`, `DS4`, or `Xbox 360 / XInput`).
+  - Adaptive triggers are set to **0% parasitic resistance** (smooth free travel).
+  - **Quiet mode (`quietMode`)** mutes the unused audio stage to prevent idle speaker hiss when no native controller audio stream is present.
+
+| USB Output Mode | Primary Use Case | Adaptive Triggers | Native USB Audio / Haptics |
+| :--- | :--- | :---: | :---: |
+| **`DualSense`** | Native DualSense PC games, Steam Deck, Linux | Native (game-driven) | Yes (48 kHz) |
+| **`DualSense Edge`** | Games supporting native Edge paddles/profiles | Native | Yes (48 kHz) |
+| **`DS4` (DualShock 4)** | Older PC games with PlayStation support only | Disabled (0%) | No |
+| **`Xbox 360` (XInput)** | Windows / Xbox Game Studios / Game Pass titles | Disabled (0%) | No |
+
+#### DS5 Bridge vs. DSX / Native Bluetooth in Practice
+
+- **Compared to Native Windows Bluetooth:** On Windows, Bluetooth DualSense loses 48 kHz USB audio (speaker and audio haptics) and many games only enable adaptive triggers over USB. DS5 Bridge presents a native USB connection while keeping you wireless.
+- **Compared to Third-Party Tools (e.g., DSX):** DSX relies on Windows virtual drivers (ViGEmBus / HidHide), which can cause double-input conflicts, trigger anti-cheat warnings, and do not work on SteamOS or Linux. DS5 Bridge uses **zero virtual kernel drivers** and runs its core logic directly on the RP2350.
+
+---
+
+### 3. Steam Deck (SteamOS) & Linux
+
+#### How do I use DS5 Bridge on a docked Steam Deck?
+
+You do **not** need to install `DS5 Bridge.exe` or `AudioHelper.exe` on Steam Deck:
+
+1. Pre-configure **Profile 2** in `DS5 Bridge.exe` on Windows (recommended: **`DualSense`** mode, `1000 Hz` polling, preferred trigger intensity).
+2. Plug the Pico 2 W into a USB port on your **Steam Deck Dock**.
+3. Switch the bridge to **Profile 2 (Steam Deck Dock)** via a **double-click on `BOOTSEL`** or **`PS + Mute`**.
+4. Turn on your DualSense: it connects to the Pico 2 W and SteamOS detects it immediately as a wired USB DualSense.
+5. On Proton games with native DualSense support, **disable Steam Input** in the game's Controller properties on SteamOS.
+
+#### How do I keep audio on my TV (HDMI) while preserving haptics?
+
+When the bridge connects over USB, SteamOS may automatically switch the default audio output to the controller's USB audio device, muting your TV.
+
+**Quick Method in Gaming Mode:**
+1. Press the **`...` (Quick Access)** button on the Steam Deck.
+2. Go to **Audio**.
+3. Explicitly select **HDMI / DisplayPort** (your TV or AVR) as the primary output device.
+4. Do not disable the DualSense hardware device itself: USB haptic channels used by Proton remain available when a game requests them, while main game audio plays on your TV.
+
+<details>
+<summary>Alternative Advanced Method in Desktop Mode (KDE Plasma)</summary>
+
+If SteamOS keeps switching audio back to the controller on reconnect:
+
+1. Switch to **Desktop Mode** (`Steam Menu → Power → Switch to Desktop`).
+2. Click the **Volume / Speaker** icon in the bottom-right taskbar.
+3. Set your **HDMI / DisplayPort** output as **Default**.
+4. In *System Settings → Audio*, ensure the `DualSense` audio profile does not override your HDMI default, then test a game under Proton before returning to Gaming Mode.
+
+</details>
+
+#### How does DS5 Bridge work on Linux Desktop?
+
+- **Kernel Support:** The Linux kernel includes the native **`hid-playstation`** driver, which immediately recognizes the USB DualSense exposed by the Pico 2 W (including in Steam / Proton).
+- **Companion Scope:** `DS5 Bridge.exe` and `AudioHelper` are **Windows** binaries (Electron + .NET WASAPI). On Linux, you get full hardware bridge functionality (Profile 1 / Profile 2 in flash, `BOOTSEL` / `PS + Mute` switching, native triggers, and vibration).
+
+<details>
+<summary>Optional: Linux udev rule if HID access fails for standard users</summary>
+
+Most modern distributions (and SteamOS) already grant PlayStation controller permissions. If a native tool reports permission errors on `/dev/hidraw*`, create `/etc/udev/rules.d/70-ds5-bridge.rules`:
+
+```udev
+# Sony DualSense / DualSense Edge (via DS5 Bridge USB)
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0ce6", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0df2", MODE="0660", TAG+="uaccess"
+```
+
+Then reload rules:
+
+```bash
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+</details>
+
+---
+
+### 4. Repository, Releases & Customization
+
+#### Where can I download compiled binaries (`.uf2` and `DS5 Bridge.exe`)?
+
+The Git repository only tracks source code, open assets, and build scripts (large compiled binaries are not committed to Git).
+To get ready-to-use binaries:
+- Open the **Releases** tab on **`Katkat95/DS5_Bridge`**.
+- Download **`ds5-bridge-pico2w.uf2`** (for Pico 2 W) and the **Windows installer / archive** containing `DS5 Bridge.exe`.
+
+#### Why are launchers and updaters ignored during the library scan?
+
+When scanning Steam and your drives, `DS5 Bridge.exe` intentionally filters out **launchers**, **updaters**, **redistributable installers** (`vcredist`, `DirectX`, `EasyAntiCheat`, etc.), and **crash reporters** so your **Game Profiles** list stays clean and auto-switching only triggers on the actual game executable.
+
+#### Can I customize the logo or modify the source code?
+
+Yes, under the terms of **`AGPL-3.0-only`** and trademark law:
+- **Source Code (`AGPL-3.0`):** You may modify, build, and redistribute the firmware and Companion app, provided you **keep the `AGPL-3.0-only` license**, **preserve original copyright and attribution notices** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)), and publish the full source code of any modified version you distribute or serve over a network.
+- **Logos & Trademarks:** You may replace project icons with your own artwork, but **do not use official registered trademarks** (PlayStation, Sony, DualSense, Steam, Xbox, etc.) as your fork's brand identity.
+
+---
+
+## Français
+
+Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP2350)**, l'utilisation sur **PC Windows**, le jeu sur **Steam Deck docké (SteamOS)** et **Linux**, ainsi que les règles de personnalisation sous licence **`AGPL-3.0`**.
+
+### Sommaire (FR)
 
 1. [Matériel, Flashage & Appairage (Pico 2 W / RP2350)](#1-matériel-flashage--appairage-pico-2-w--rp2350)
 2. [Utilisation sur PC Windows & Jeu](#2-utilisation-sur-pc-windows--jeu)
@@ -15,11 +200,11 @@ Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP
 
 ---
 
-## 1. Matériel, Flashage & Appairage (Pico 2 W / RP2350)
+### 1. Matériel, Flashage & Appairage (Pico 2 W / RP2350)
 
-### Comment flasher le firmware sur le Pico 2 W en mode BOOTSEL ?
+#### Comment flasher le firmware sur le Pico 2 W en mode BOOTSEL ?
 
-1. Téléchargez le fichier **`ds5-bridge-pico2w.uf2`** depuis l'onglet **Releases** du dépôt GitHub (ou le fichier correspondant à votre carte si vous utilisez une Waveshare RP2350B-Plus-W).
+1. Téléchargez **`ds5-bridge-pico2w.uf2`** depuis l'onglet **Releases** du dépôt GitHub (ou le fichier adapté si vous utilisez une carte Waveshare RP2350B-Plus-W).
 2. Débranchez le Pico 2 W de tout port USB.
 3. Maintenez le bouton physique **`BOOTSEL`** enfoncé sur la carte.
 4. Branchez le Pico 2 W à votre ordinateur avec un câble **compatible données** (les câbles « charge seule » ne fonctionnent pas).
@@ -29,9 +214,7 @@ Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP
 > [!TIP]
 > Pour une **mise à jour ultérieure** du firmware, vous pouvez soit répéter la procédure **`BOOTSEL`**, soit utiliser l'outil intégré dans `DS5 Bridge.exe` (onglet **System**), qui demande une confirmation physique sur la manette avant de basculer la carte en mode flash.
 
----
-
-### Comment appairer ma DualSense / DualSense Edge au pont ?
+#### Comment appairer ma DualSense / DualSense Edge au pont ?
 
 1. Branchez le Pico 2 W déjà flashé à votre PC ou console.
 2. Appuyez **brièvement une fois** sur le bouton **`BOOTSEL`** du Pico 2 W (sans le maintenir) et patientez environ **1 seconde** : la fenêtre d'appairage Bluetooth s'ouvre.
@@ -41,18 +224,14 @@ Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP
 > [!IMPORTANT]
 > **N'appairez jamais la manette dans les paramètres Bluetooth de Windows ou du Steam Deck** lorsque vous utilisez DS5 Bridge. La liaison Bluetooth doit exister uniquement entre la DualSense et le Pico 2 W.
 
----
-
-### Que signifient les voyants et états de connexion ?
+#### Que signifient les voyants et états de connexion ?
 
 - **Barre lumineuse clignotante bleue (rapide)** : la DualSense est en mode recherche/appairage Bluetooth (`PS + Create`).
 - **Barre lumineuse bleue / couleur du profil stable** : la manette est connectée au pont RP2350 et prête à jouer.
 - **Indicateur de batterie sur la barre lumineuse** : selon la configuration du firmware, la couleur ou le motif peut refléter le niveau de batterie de la manette, ou être piloté dynamiquement par un jeu DualSense natif.
 - **Dans `DS5 Bridge.exe` (onglet Overview)** : vous visualisez en temps réel l'état du pont USB, la connexion Bluetooth, le profil matériel actif (**Profil 1** ou **Profil 2**) et le persona USB émulé.
 
----
-
-### Comment basculer entre le Profil 1 (PC) et le Profil 2 (Steam Deck Dock) ?
+#### Comment basculer entre le Profil 1 (PC) et le Profil 2 (Steam Deck Dock) ?
 
 Le firmware RP2350 embarque **2 profils complets en mémoire flash**, chacun pouvant mémoriser un mode de sortie USB (`DualSense`, `DualSense Edge`, `DS4`, `Xbox 360`), des niveaux de gâchettes/haut-parleur, le mode silencieux et des zones mortes :
 
@@ -68,18 +247,14 @@ Le firmware RP2350 embarque **2 profils complets en mémoire flash**, chacun pou
 
 ---
 
-## 2. Utilisation sur PC Windows & Jeu
+### 2. Utilisation sur PC Windows & Jeu
 
-### Quel est le rôle de `DS5 Bridge.exe` et d'`AudioHelper` ?
+#### Quel est le rôle de `DS5 Bridge.exe` et d'`AudioHelper` ?
 
-- **`DS5 Bridge.exe` (Application Companion)** : interface de configuration du pont (onglets *Overview*, *Game Profiles*, *Triggers*, *Audio*, *Lighting*, *Remapping*, *System*). Elle surveille les processus de jeu en cours pour appliquer automatiquement le bon profil parmi les **90 profils calibrés** (et vos profils personnalisés), puis restaure votre profil de base à la sortie du jeu.
+- **`DS5 Bridge.exe` (Application Companion)** : interface de configuration du pont (*Overview*, *Game Profiles*, *Triggers*, *Audio*, *Lighting*, *Remapping*, *System*). Elle surveille les processus de jeu en cours pour appliquer automatiquement le bon profil parmi les **90 profils calibrés** (et vos profils personnalisés), puis restaure votre profil de base à la sortie du jeu.
 - **`AudioHelper` (utilitaire WASAPI .NET intégré)** : capture le flux audio Windows (ou d'un jeu spécifique) et le redirige vers le périphérique audio USB du pont afin d'alimenter le **haut-parleur de la manette** et l'**haptique audio** sans câble.
 
----
-
-### Comment désactiver Steam Input par jeu dans Steam ?
-
-Pour que les jeux PC compatibles reconnaissent directement la DualSense USB émulée par le pont (gâchettes adaptatives, haptique USB, icônes PlayStation) :
+#### Comment désactiver Steam Input par jeu dans Steam ?
 
 1. Ouvrez **Steam** et allez dans votre **Bibliothèque**.
 2. Faites un **clic droit** sur le jeu souhaité → **Propriétés…**
@@ -90,11 +265,7 @@ Pour que les jeux PC compatibles reconnaissent directement la DualSense USB ému
 > [!TIP]
 > Vérifiez également dans **Steam → Paramètres → Contrôleur** que l'option *Activer Steam Input pour les manettes PlayStation* est réglée sur **Désactivé** ou **Activé dans les jeux non pris en charge** afin de ne pas forcer Steam Input par défaut sur les titres natifs.
 
----
-
-### Quelle est la différence entre un jeu DualSense natif et un jeu calibré par genre ?
-
-DS5 Bridge distingue deux grandes catégories de jeux dans son catalogue :
+#### Jeux DualSense natifs vs Jeux calibrés par genre
 
 - **Jeux DualSense natifs (43 titres calibrés)** :
   - Le pont expose la manette en mode **`DualSense`** USB natif avec l'audio USB 48 kHz actif (`quietMode: false`).
@@ -111,18 +282,16 @@ DS5 Bridge distingue deux grandes catégories de jeux dans son catalogue :
 | **`DS4` (DualShock 4)** | Jeux PC anciens avec support PlayStation sans DualSense | Désactivées (0 %) | Non |
 | **`Xbox 360` (XInput)** | Jeux Windows / Xbox Game Studios / Game Pass sans support PlayStation | Désactivées (0 %) | Non |
 
----
-
-### DS5 Bridge vs DSX / Bluetooth natif en pratique
+#### DS5 Bridge vs DSX / Bluetooth natif en pratique
 
 - **Face au Bluetooth natif Windows :** sous Windows, la DualSense en Bluetooth perd l'audio USB 48 kHz (haut-parleur et haptique audio) et de nombreux jeux n'activent leurs gâchettes adaptatives qu'en USB. Avec DS5 Bridge, le PC voit un câble USB natif tout en vous laissant jouer sans fil.
 - **Face aux logiciels tiers (ex. DSX) :** DSX repose sur des pilotes virtuels Windows (ViGEmBus / HidHide), ce qui peut provoquer des conflits de double manette, poser problème avec certains anti-triches et ne fonctionne ni sur SteamOS ni sur Linux. DS5 Bridge ne repose sur **aucun pilote noyau virtuel** et embarque sa logique directement dans le RP2350.
 
 ---
 
-## 3. Steam Deck (SteamOS) & Linux
+### 3. Steam Deck (SteamOS) & Linux
 
-### Comment utiliser DS5 Bridge sur Steam Deck docké ?
+#### Comment utiliser DS5 Bridge sur Steam Deck docké ?
 
 Vous n'avez besoin d'installer **ni `DS5 Bridge.exe` ni `AudioHelper.exe`** sur le Steam Deck :
 
@@ -132,9 +301,7 @@ Vous n'avez besoin d'installer **ni `DS5 Bridge.exe` ni `AudioHelper.exe`** sur 
 4. Allumez votre DualSense : elle se connecte au Pico 2 W et SteamOS la détecte immédiatement comme une DualSense filaire USB.
 5. Sur les jeux compatibles DualSense natifs sous Proton, pensez à **désactiver Steam Input** dans les propriétés du jeu sur SteamOS.
 
----
-
-### Comment garder le son sur la TV (HDMI) tout en conservant les vibrations haptiques ?
+#### Comment garder le son sur la TV (HDMI) tout en conservant les vibrations haptiques ?
 
 Lorsque le pont se connecte en USB sur Steam Deck, SteamOS peut parfois basculer automatiquement la sortie audio par défaut vers le périphérique audio USB de la manette, coupant le son de la TV.
 
@@ -152,13 +319,11 @@ Si SteamOS continue de rediriger le son vers la manette à chaque reconnexion :
 1. Passez en **Mode Bureau** (`Menu Steam → Alimentation → Basculer vers le bureau`).
 2. Cliquez sur l'icône **Volume / Haut-parleur** dans la barre des tâches en bas à droite.
 3. Définissez votre sortie **HDMI / DisplayPort** comme périphérique par défaut (**Default**).
-4. Si vous souhaitez uniquement supprimer le basculement automatique du flux stéréo principal sans couper les vibrations classiques, vérifiez le profil audio du périphérique `DualSense` dans *Paramètres système → Audio* : choisissez un profil qui ne prend pas le pas sur votre sortie HDMI, puis testez un jeu sous Proton avant de revenir en Mode Jeu.
+4. Dans *Paramètres système → Audio*, vérifiez que le profil audio du périphérique `DualSense` ne prend pas le pas sur votre sortie HDMI, puis testez un jeu sous Proton avant de revenir en Mode Jeu.
 
 </details>
 
----
-
-### Comment fonctionne DS5 Bridge sous Linux Desktop ?
+#### Comment fonctionne DS5 Bridge sous Linux Desktop ?
 
 - **Prise en charge noyau :** le noyau Linux inclut le pilote natif **`hid-playstation`**, qui reconnaît immédiatement la DualSense USB émulée par le Pico 2 W (y compris sous Steam / Proton).
 - **Périmètre du Companion :** `DS5 Bridge.exe` et `AudioHelper` sont des binaires **Windows** (Electron + .NET WASAPI). Sous Linux, vous profitez pleinement du pont matériel (Profil 1 / Profil 2 en flash, bascule `BOOTSEL` / `PS + Mute`, gâchettes natives et vibrations).
@@ -184,32 +349,25 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ---
 
-## 4. Dépôt, Releases & Personnalisation
+### 4. Dépôt, Releases & Personnalisation
 
-### Où télécharger les binaires compilés (`.uf2` et `DS5 Bridge.exe`) ?
+#### Où télécharger les binaires compilés (`.uf2` et `DS5 Bridge.exe`) ?
 
 Le dépôt Git contient uniquement les sources, les assets libres et les scripts de build (les gros binaires compilés ne sont pas versionnés dans Git).
 Pour récupérer les fichiers prêts à l'emploi :
 - Rendez-vous dans l'onglet **Releases** du dépôt GitHub **`Katkat95/DS5_Bridge`**.
 - Vous y trouverez le firmware **`ds5-bridge-pico2w.uf2`** (pour le Pico 2 W) ainsi que l'**installateur / archive Windows** contenant `DS5 Bridge.exe`.
 
----
+#### Pourquoi certains exécutables (launchers, updaters) sont-ils ignorés lors du scan de bibliothèque ?
 
-### Pourquoi certains exécutables (launchers, updaters) sont-ils ignorés lors du scan de bibliothèque ?
+Lors du scan de votre bibliothèque Steam et de vos disques, `DS5 Bridge.exe` filtre volontairement les exécutables techniques tels que les **launchers**, **updaters**, **installateurs de prérequis** (`vcredist`, `DirectX`, `EasyAntiCheat`, etc.) et **outils de crash report**. Cela évite les faux positifs dans **Game Profiles** et garantit que la bascule automatique se déclenche uniquement sur le véritable exécutable du jeu.
 
-Lors du scan de votre bibliothèque Steam et de vos disques, `DS5 Bridge.exe` filtre volontairement les exécutables techniques tels que les **launchers**, **updaters**, **installateurs de prérequis** (`vcredist`, `DirectX`, `EasyAntiCheat`, etc.) et **outils de crash report**.
-- Cela évite de polluer votre liste **Game Profiles** avec des dizaines de faux positifs.
-- Cela garantit que le changement automatique de profil se déclenche uniquement lorsque le **véritable exécutable du jeu** est lancé.
-
----
-
-### Puis-je personnaliser le logo ou modifier le code source ?
+#### Puis-je personnaliser le logo ou modifier le code source ?
 
 Oui, dans le respect strict de la licence **`AGPL-3.0-only`** et du droit des marques :
-
 - **Code source & modifications (`AGPL-3.0`) :** vous pouvez modifier, compiler et redistribuer le firmware comme l'application Companion, à condition de **conserver la licence `AGPL-3.0-only`**, de **maintenir les mentions de copyright et crédits d'origine** (voir [LICENSE](LICENSE) et [NOTICE](NOTICE)) et de publier le code source complet de toute version modifiée distribuée ou mise à disposition en réseau.
 - **Logos et marques déposées :** vous êtes libre de remplacer les icônes ou le logo du projet par vos propres créations. En revanche, **n'utilisez pas les logos officiels déposés** (PlayStation, Sony, DualSense, Steam, Xbox, etc.) comme identité de votre fork ou de vos binaires distribués.
 
 ---
 
-[← Retour au README](./README.md)
+[← Back to README / Retour au README](./README.md)
