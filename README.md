@@ -58,6 +58,19 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 | **Built-in catalog (90 presets: 43 native + 47 calibrated) + smart quiet mode** | **Yes** | No | No | Manual setup |
 | **Open-source model (`AGPL-3.0`), offline-first, no telemetry or DRM** | **Yes (100% free)** | OS proprietary | — | Proprietary / paid |
 
+### This Edition vs. Upstream (`SundayMoments/DS5_Bridge`)
+
+| Feature | Upstream `SundayMoments/DS5_Bridge` | **`Katkat95/DS5_Bridge`** |
+| :--- | :---: | :---: |
+| **Automatic Per-Game Profile Switching** | Manual / global settings | **Built-in & Automatic** (real-time process monitor + instant apply/restore) |
+| **Calibrated Game Preset Catalog** | — | **90 calibrated presets** (43 native DualSense + 47 genre-calibrated) + **6 genre templates** |
+| **Smart Quiet Mode (`quietMode`)** | — | **Per-game `quietMode`** (eliminates idle speaker hiss on non-native titles) |
+| **Steam & Multi-Drive Library Scanner** | — | **Automatic `libraryfolders.vdf` & multi-drive `.exe` scanner** with banner cache |
+| **Remote Preset Catalog Updates** | — | **Offline-first updater** (`presets-manifest.json` + SHA-256 + user-override protection) |
+| **Audio Haptics & Speaker DSP** | Included | Included + `speaker_dsp.h` & Cortex-M33 `FPSCR.FZ` optimization |
+| **Desktop Interface & Localization** | Multi-theme UI (9 languages) | **Unified Dark Theme** — streamlined utility (9 languages) |
+| **License** | `AGPL-3.0-only` | `AGPL-3.0-only` |
+
 ---
 
 ## Quick Start
