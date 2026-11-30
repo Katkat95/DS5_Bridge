@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-10b981?style=flat-square" alt="License: AGPL-3.0" /></a>
 </p>
 
-[Overview](#overview) · [Comparison](#why-ds5-bridge) · [Quick Start](#quick-start) · [Features](#key-features) · [Full FAQ (EN / FR)](./FAQ.md)
+[Overview](#overview) · [Comparison](#why-ds5-bridge) · [Quick Start](#quick-start) · [Features](#key-features) · [Full FAQ (EN / FR)](./FAQ.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 </div>
 

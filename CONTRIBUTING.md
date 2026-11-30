@@ -27,3 +27,11 @@ Run these validation commands inside `companion/` before committing or opening a
 
 Do not include personal information (real names, private emails, local `C:\Users\...` paths), secrets, API tokens, or large build binaries (`.exe`, `.uf2`, `.elf`) in commits.
 
+## Changelog Policy
+
+Every significant change to the codebase (RP2350 firmware, Electron/React Companion, `AudioHelper`), game preset catalog, documentation, or CI/CD workflows **must** update the `[Unreleased]` section of [CHANGELOG.md](./CHANGELOG.md) in bilingual **EN / FR** *Keep a Changelog* format:
+
+- Update both the `## English` and `## Français` `[Unreleased]` sections under the appropriate subsections (`Added` / `Ajouté`, `Changed` / `Modifié`, `Fixed` / `Corrigé`, `Security & Privacy` / `Sécurité & Confidentialité`, etc.).
+- Never include personal information, secrets, or local filesystem paths in changelog entries.
+- When preparing a release, move the `[Unreleased]` entries under `[X.Y.Z] - YYYY-MM-DD` (leaving a fresh empty `[Unreleased]` section above it) and update the comparison links at the bottom of `CHANGELOG.md`.
+
