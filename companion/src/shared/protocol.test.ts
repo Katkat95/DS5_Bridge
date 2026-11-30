@@ -833,4 +833,9 @@ describe('companion protocol', () => {
     expect(normalizeBridgePresetId('ptt-f24')).toBe('balanced');
     expect(normalizeBridgePresetId('retired-profile', 'custom')).toBe('custom');
   });
+
+  it('defines quiet mode and hardware profile command IDs', () => {
+    expect(COMMAND_ID.SET_QUIET_MODE).toBe(0x38);
+    expect(COMMAND_ID.SET_HARDWARE_PROFILE).toBe(0x39);
+  });
 });

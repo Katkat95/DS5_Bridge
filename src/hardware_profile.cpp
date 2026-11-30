@@ -172,6 +172,15 @@ HardwareProfile hardware_profile_current() {
     return active_profile;
 }
 
+HardwareProfile hardware_profile_set(HardwareProfile profile) {
+    if (active_profile != profile) {
+        active_profile = profile;
+        (void)save_profile_to_flash(active_profile);
+        apply_profile_effects(active_profile, true);
+    }
+    return active_profile;
+}
+
 HardwareProfile hardware_profile_toggle() {
     active_profile = toggled_profile(active_profile);
     (void)save_profile_to_flash(active_profile);

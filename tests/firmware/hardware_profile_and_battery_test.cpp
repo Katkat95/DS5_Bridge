@@ -1,5 +1,8 @@
 #include "battery_led_indicator.h"
 #include "hardware_profile.h"
+#include "home_chord_gate.h"
+#include "mute_volume_gesture.h"
+#include "profile_switch_gesture.h"
 
 #include <cassert>
 
@@ -100,6 +103,124 @@ int main() {
 
         // The two profiles are distinct (never produce the same blink count).
         assert(HardwareProfile::PcWindows != HardwareProfile::SteamDeckDock);
+    }
+
+    // 5. PS + Touchpad 2500 ms profile switch gesture + 3-blink LED confirmation.
+    {
+        using ds5::profile_switch::LedAction;
+        using ds5::profile_switch::ProfileSwitchGesture;
+
+        ProfileSwitchGesture gesture;
+        // Single PS or Touchpad does not mask or trigger.
+        auto step = gesture.update(true, false, false, 100);
+        assert(!step.mask_combo_buttons && !step.toggle_triggered);
+
+        // Both pressed without other buttons: masked, not yet triggered before 2500 ms.
+        step = gesture.update(true, true, false, 200);
+        assert(step.mask_combo_buttons && !step.toggle_triggered);
+
+        step = gesture.update(true, true, false, 2699);
+        assert(step.mask_combo_buttons && !step.toggle_triggered);
+
+        // At >= 2500 ms (t = 2700), triggers once and keeps masking until both released.
+        step = gesture.update(true, true, false, 2700);
+        assert(step.mask_combo_buttons && step.toggle_triggered);
+
+        step = gesture.update(true, true, false, 2800);
+        assert(step.mask_combo_buttons && !step.toggle_triggered);
+
+        // Releasing one button early keeps mask active so no stray tap leaks.
+        step = gesture.update(false, true, false, 2850);
+        assert(step.mask_combo_buttons && !step.toggle_triggered);
+
+        // Releasing both resets the hold state.
+        step = gesture.update(false, false, false, 2900);
+        assert(!step.mask_combo_buttons && !step.toggle_triggered);
+
+        // Pressing another button cancels a pending hold.
+        step = gesture.update(true, true, false, 3000);
+        assert(step.mask_combo_buttons && !step.toggle_triggered);
+        step = gesture.update(true, true, true, 4000);
+        assert(!step.mask_combo_buttons && !step.toggle_triggered);
+        step = gesture.update(true, true, false, 5600);
+        assert(step.mask_combo_buttons && !step.toggle_triggered);
+
+        // 3-blink LED flash sequence: 150 ms ON/OFF x 3 = 900 ms, then Restore.
+        auto flash = gesture.start_flash({0, 220, 64}, 1000);
+        assert(flash.action == LedAction::SetColor && flash.color.g == 220);
+        assert(gesture.is_flash_active());
+
+        flash = gesture.poll_flash(1150);
+        assert(flash.action == LedAction::SetColor && flash.color.g == 0);
+
+        flash = gesture.poll_flash(1300);
+        assert(flash.action == LedAction::SetColor && flash.color.g == 220);
+
+        flash = gesture.poll_flash(1900);
+        assert(flash.action == LedAction::Restore);
+        assert(!gesture.is_flash_active());
+    }
+
+    // 6. Mute + D-Pad Up/Down volume gesture + deferred plain Mute click on release.
+    {
+        using ds5::mute_volume::MuteVolumeGesture;
+        using ds5::mute_volume::VolumeAction;
+
+        MuteVolumeGesture mv;
+        // Plain Mute press & release emits short press on release.
+        auto step = mv.update(true, false, false, 100);
+        assert(step.volume_action == VolumeAction::None && !step.emit_mute_short_press && !step.mask_dpad);
+        step = mv.update(false, false, false, 200);
+        assert(step.emit_mute_short_press && !step.mask_dpad);
+
+        // Mute + D-Pad Up steps immediately, masks D-Pad, repeats after 350 ms + 150 ms, and suppresses Mute short press.
+        step = mv.update(true, false, false, 300);
+        assert(step.volume_action == VolumeAction::None);
+        step = mv.update(true, true, false, 320);
+        assert(step.volume_action == VolumeAction::StepUp && step.mask_dpad);
+        step = mv.update(true, true, false, 500);
+        assert(step.volume_action == VolumeAction::None && step.mask_dpad);
+        step = mv.update(true, true, false, 670);
+        assert(step.volume_action == VolumeAction::StepUp && step.mask_dpad);
+        step = mv.update(true, false, true, 700);
+        assert(step.volume_action == VolumeAction::StepDown && step.mask_dpad);
+        step = mv.update(false, false, false, 750);
+        assert(!step.emit_mute_short_press);
+    }
+
+    // 7. PS pressed slightly before Touchpad must consume home_chord_gate without 80 ms PS replay.
+    {
+        using ds5::profile_switch::ProfileSwitchGesture;
+        namespace hcg = ds5::home_chord_gate;
+
+        ProfileSwitchGesture gesture;
+        hcg::State gate{};
+
+        // t = 100 ms: PS pressed alone -> gate enters Deferring, host sees false.
+        auto step = gesture.update(true, false, false, 100);
+        assert(!step.mask_combo_buttons);
+        bool host_ps = hcg::step(gate, true, true, false, 100000);
+        assert(!host_ps);
+        assert(gate.phase == hcg::Phase::Deferring);
+
+        // t = 120 ms: Touchpad pressed while PS still held -> mask_combo_buttons marks chord consumed.
+        step = gesture.update(true, true, false, 120);
+        assert(step.mask_combo_buttons);
+        host_ps = hcg::step(gate, true, false, step.mask_combo_buttons, 120000);
+        assert(!host_ps);
+        assert(gate.phase == hcg::Phase::Consumed);
+        assert(gate.replay_until_us == 0);
+
+        // t = 2620 ms: hold completes, then both released -> no PS replay ever reaches host.
+        step = gesture.update(true, true, false, 2620);
+        assert(step.toggle_triggered && step.mask_combo_buttons);
+        host_ps = hcg::step(gate, true, false, step.mask_combo_buttons, 2620000);
+        assert(!host_ps);
+
+        step = gesture.update(false, false, false, 2650);
+        assert(!step.mask_combo_buttons);
+        host_ps = hcg::step(gate, true, false, false, 2650000);
+        assert(!host_ps);
     }
 
     return 0;

@@ -34,6 +34,7 @@ constexpr HardwareProfile toggled_profile(HardwareProfile current) {
 
 void hardware_profile_init();
 ds5::hardware_profile::HardwareProfile hardware_profile_current();
+ds5::hardware_profile::HardwareProfile hardware_profile_set(ds5::hardware_profile::HardwareProfile profile);
 ds5::hardware_profile::HardwareProfile hardware_profile_toggle();
 void hardware_profile_apply_to_controller();
 

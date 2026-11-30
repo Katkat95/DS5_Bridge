@@ -284,6 +284,9 @@ const api = {
   ),
   testNotification: (): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:testNotification'),
   testHaptics: (): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:testHaptics'),
+  testProfileFeedback: (hapticsGainPercent: number, triggerIntensityPercent: number): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:testProfileFeedback', hapticsGainPercent, triggerIntensityPercent)
+  ),
   testSpeaker: (): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:testSpeaker'),
   testClassicRumble: (): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:testClassicRumble'),
   testAdaptiveTriggers: (mode?: TriggerTestMode, target?: TriggerTestTarget): Promise<BridgeSnapshot> => (

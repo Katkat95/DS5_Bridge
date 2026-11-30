@@ -624,3 +624,32 @@
   font-size: 11px;
   color: #fbbf24;
 }
+
+.game-profiles-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.game-profiles-filter-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+  background: rgba(15, 23, 42, 0.5);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.game-profiles-filter-pill.active {
+  background: #7C3AED;
+  border-color: #7C3AED;
+  color: #ffffff;
+}
+
+.game-profile-test-status {
+  font-size: 12px;
+  color: #93c5fd;
+  margin-top: 4px;
+}

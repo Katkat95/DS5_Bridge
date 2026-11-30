@@ -4278,7 +4278,12 @@ static __attribute__((noinline)) void l2cap_packet_handler_cold(
             }
 
             // Inactivity detection.
-            if (mute[1]) { // Microphone mute is enabled.
+            if (mute[1]) { // Microphone mute / idle-disconnect disable.
+                return;
+            }
+            if (audio_recent()) {
+                // Keep the inactivity timer reset while an active audio/haptics stream is running.
+                inactive_time = now_us;
                 return;
             }
             if (!meaningful_input_activity && now_us - inactive_time > idle_disconnect_timeout_us()) {

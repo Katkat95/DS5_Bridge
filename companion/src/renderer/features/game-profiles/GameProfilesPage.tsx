@@ -98,6 +98,9 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
   const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [editingProfile, setEditingProfile] = useState<GameProfile | null>(null);
   const [editingBaseline, setEditingBaseline] = useState<GameProfile | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'installed' | 'native' | 'calibrated' | 'customized'>('all');
+  const [testingFeedback, setTestingFeedback] = useState(false);
+  const [testFeedbackMessage, setTestFeedbackMessage] = useState<string | null>(null);
   const [bannerUrls, setBannerUrls] = useState<Record<string, string>>({});
   const autoScannedRef = useRef(false);
 
@@ -286,6 +289,55 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
     });
   }
 
+  function canResetToCatalog(profile: GameProfile): boolean {
+    return Boolean(profile.userCustomized && profile.presetId && matchGamePresetById(profile.presetId));
+  }
+
+  async function handleResetToCatalog(profile: GameProfile) {
+    const preset = matchGamePresetById(profile.presetId);
+    if (!preset) return;
+    const resetProfile: GameProfile = {
+      ...createGameProfileFromPreset(preset, {
+        id: profile.id,
+        autoDetected: profile.autoDetected,
+        bannerPath: profile.bannerPath
+      }),
+      executableName: profile.executableName,
+      steamAppId: profile.steamAppId,
+      userCustomized: false
+    };
+    await window.bridge.upsertGameProfile(resetProfile);
+    if (editingProfile?.id === profile.id) {
+      setEditingBaseline({ ...resetProfile });
+      setEditingProfile({ ...resetProfile });
+    }
+  }
+
+  async function handleTestProfileFeedback() {
+    if (!editingProfile) return;
+    setTestingFeedback(true);
+    setTestFeedbackMessage(null);
+    try {
+      await window.bridge.testProfileFeedback(
+        editingProfile.hapticsGainPercent,
+        editingProfile.triggerEffectIntensityPercent
+      );
+      setTestFeedbackMessage('Test signal sent.');
+    } catch (error) {
+      setTestFeedbackMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTestingFeedback(false);
+    }
+  }
+
+  function matchesStatusFilter(profile: GameProfile): boolean {
+    if (statusFilter === 'all') return true;
+    if (statusFilter === 'installed') return Boolean(profile.executableName || profile.autoDetected);
+    if (statusFilter === 'native') return resolveSupportTier(profile) === 'native';
+    if (statusFilter === 'calibrated') return resolveSupportTier(profile) === 'calibrated';
+    return Boolean(profile.userCustomized);
+  }
+
   const activeWithoutExe = activeGameProfileId
     ? gameProfiles.find((p) => p.id === activeGameProfileId && !p.executableName)
     : undefined;
@@ -294,9 +346,9 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
     : null;
   const heroIsActive = Boolean(heroProfile && activeGameProfileId === heroProfile.id);
   const heroBannerUrl = heroProfile ? bannerUrls[heroProfile.id] : undefined;
-  const gridProfiles = heroProfile
+  const gridProfiles = (heroProfile
     ? gameProfiles.filter((p) => p.id !== heroProfile.id)
-    : gameProfiles;
+    : gameProfiles).filter(matchesStatusFilter);
 
   return (
     <div
@@ -564,6 +616,28 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
             </section>
           ) : null}
 
+          <div className="game-profiles-filter-bar" role="group" aria-label="Filter game profiles">
+            {(
+              [
+                ['all', 'All'],
+                ['installed', 'Installed'],
+                ['native', 'DualSense Native'],
+                ['calibrated', 'Genre Calibrated'],
+                ['customized', 'Customized']
+              ] as const
+            ).map(([filterKey, label]) => (
+              <button
+                key={filterKey}
+                type="button"
+                className={`game-profiles-filter-pill ${statusFilter === filterKey ? 'active' : ''}`}
+                aria-pressed={statusFilter === filterKey}
+                onClick={() => setStatusFilter(filterKey)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           {gridProfiles.length > 0 ? (
             <div className="game-profiles-grid">
             {gridProfiles.map((profile) => {
@@ -637,6 +711,17 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                     >
                       <IconEdit size={14} />
                     </button>
+                    {canResetToCatalog(profile) ? (
+                      <button
+                        type="button"
+                        className="heading-action game-profile-icon-btn"
+                        aria-label={`Reset ${profile.name} to catalog`}
+                        title="Reset to Catalog"
+                        onClick={() => void handleResetToCatalog(profile)}
+                      >
+                        <IconRefresh size={14} />
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="heading-action danger game-profile-icon-btn"
@@ -650,6 +735,10 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
               </article>
             );
           })}
+            </div>
+          ) : statusFilter !== 'all' ? (
+            <div className="game-profile-empty">
+              <p>No profiles match the selected filter.</p>
             </div>
           ) : null}
         </>
@@ -858,12 +947,35 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
               </label>
             </div>
 
+            {testFeedbackMessage ? (
+              <div className="game-profile-test-status" role="status">{testFeedbackMessage}</div>
+            ) : null}
+
             <div className="game-profile-actions">
+              <button
+                type="button"
+                className="heading-action"
+                disabled={!snapshot.status?.controllerConnected || testingFeedback}
+                onClick={() => void handleTestProfileFeedback()}
+              >
+                {testingFeedback ? 'Testing…' : 'Test Triggers & Haptics'}
+              </button>
+              {canResetToCatalog(editingProfile) ? (
+                <button
+                  type="button"
+                  className="heading-action"
+                  onClick={() => void handleResetToCatalog(editingProfile)}
+                >
+                  <IconRefresh size={14} />
+                  Reset to Catalog
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="heading-action"
                 onClick={() => {
                   setProfileDriveMessage(null);
+                  setTestFeedbackMessage(null);
                   setEditingProfile(null);
                 }}
               >

@@ -18,7 +18,9 @@
 #include "home_chord_gate.h"
 #include "host_input.h"
 #include "keyboard_tap_sequencer.h"
+#include "mute_volume_gesture.h"
 #include "persona/host_persona.h"
+#include "profile_switch_gesture.h"
 #include "radial_deadzone.h"
 #include "trigger_motor_power.h"
 #include "wake_on_lan.h"
@@ -69,6 +71,7 @@ constexpr uint8_t kOptionsButtonBit = 0x20;
 constexpr uint8_t kL3ButtonBit = 0x40;
 constexpr uint8_t kR3ButtonBit = 0x80;
 constexpr uint8_t kHomeButtonBit = 0x01;
+constexpr uint8_t kTouchpadButtonBit = 0x02;
 constexpr uint8_t kMuteButtonBit = 0x04;
 constexpr uint8_t kLeftFunctionButtonBit = 0x10;
 constexpr uint8_t kRightFunctionButtonBit = 0x20;
@@ -174,6 +177,8 @@ enum CommandId : uint8_t {
     CommandSetWakeOnConnect = 0x35,
     CommandSetLightbarRestoreEnabled = 0x36,
     CommandSetRadialDeadzones = 0x37,
+    CommandSetQuietMode = 0x38,
+    CommandSetHardwareProfile = 0x39,
     CommandSetEdgeProfileSwitchingBlocked = 0x45,
     // Wake-on-LAN: the opcode is in value, its arguments in the payload. It
     // is queued here and run from the main loop (companion_wake_command_poll).
@@ -380,6 +385,8 @@ bool mute_led_flash_pending = false;
 uint32_t mute_led_flash_until_us = 0;
 bool classic_rumble_test_active = false;
 uint32_t classic_rumble_test_until_us = 0;
+ds5::profile_switch::ProfileSwitchGesture profile_switch_gesture;
+ds5::mute_volume::MuteVolumeGesture mute_volume_gesture;
 uint8_t trigger_effect_intensity_percent = 100;
 uint8_t adaptive_trigger_test_mode = kTriggerTestModeFeedback;
 uint8_t adaptive_trigger_test_target = kTriggerTargetBoth;
@@ -1086,6 +1093,55 @@ void toggle_quiet_mode() {
     const bool enabled = !audio_quiet_mode_enabled();
     audio_set_quiet_mode(enabled);
     refresh_mute_led_policy();
+}
+
+void apply_profile_switch_flash_step(ds5::profile_switch::FlashStepResult const &step) {
+    if (step.action == ds5::profile_switch::LedAction::SetColor) {
+        bt_set_lightbar_temporary_color(step.color.r, step.color.g, step.color.b, 100);
+    } else if (step.action == ds5::profile_switch::LedAction::Restore) {
+        bt_restore_saved_lightbar_color();
+    }
+}
+
+void profile_switch_flash_loop() {
+    if (!bt_is_controller_connected()) {
+        return;
+    }
+    const uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    apply_profile_switch_flash_step(profile_switch_gesture.poll_flash(now_ms));
+}
+
+void trigger_profile_switch_rumble() {
+    if (!bt_is_controller_connected()) {
+        return;
+    }
+    submit_classic_rumble_test_output(128, 128);
+    classic_rumble_test_active = true;
+    classic_rumble_test_until_us = time_us_32() + 120000;
+}
+
+void apply_mute_volume_step(ds5::mute_volume::VolumeAction action) {
+    if (action == ds5::mute_volume::VolumeAction::None) {
+        return;
+    }
+    const bool step_up = action == ds5::mute_volume::VolumeAction::StepUp;
+    const bool use_haptics = audio_quiet_mode_enabled()
+        || hardware_profile_current() == ds5::hardware_profile::HardwareProfile::SteamDeckDock;
+    if (!use_haptics) {
+        const float delta = step_up ? 0.10f : -0.10f;
+        const float raw = std::clamp(volume[0] + delta, 0.0f, 1.0f);
+        const float next_volume = std::round(raw * 10.0f) / 10.0f;
+        const bool was_enabled = volume[0] > 0.0f;
+        volume[0] = next_volume;
+        if (was_enabled && next_volume > 0.0f) {
+            bt_refresh_speaker_output();
+        }
+    } else {
+        const float delta = step_up ? 0.20f : -0.20f;
+        const float raw = std::clamp(volume[1] + delta, 0.0f, kMaxHapticsGain);
+        volume[1] = std::round(raw * 5.0f) / 5.0f;
+    }
+    settings_revision++;
 }
 
 void set_trigger_off(uint8_t *trigger) {
@@ -2755,6 +2811,31 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             set_ack(command_id, sequence, AckOk);
             return;
 
+        case CommandSetQuietMode:
+            if (value > 1) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            audio_set_quiet_mode(value == 1);
+            refresh_mute_led_policy();
+            settings_revision++;
+            set_ack(command_id, sequence, AckOk);
+            return;
+
+        case CommandSetHardwareProfile:
+            if (value > 1) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            (void)hardware_profile_set(
+                value == 1
+                    ? ds5::hardware_profile::HardwareProfile::SteamDeckDock
+                    : ds5::hardware_profile::HardwareProfile::PcWindows
+            );
+            settings_revision++;
+            set_ack(command_id, sequence, AckOk);
+            return;
+
         case CommandSetPollingRateMode:
             if (value > 2 || !usb_set_hid_polling_rate_mode(static_cast<uint8_t>(value))) {
                 set_ack(command_id, sequence, AckInvalidValue);
@@ -3421,10 +3502,13 @@ void companion_loop() {
         // A PS press cut off by the disconnect must not replay, or skip the
         // chord window, on the next controller session.
         home_chord_gate = {};
+        profile_switch_gesture.reset();
+        mute_volume_gesture.reset();
     }
     controller_was_connected = controller_connected;
     audio_test_haptics_loop();
     classic_rumble_test_loop();
+    profile_switch_flash_loop();
     mute_keyboard_chord_window_loop();
     mute_keyboard_loop();
     adaptive_trigger_test_loop();
@@ -3445,10 +3529,38 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
     // Before chords and remapping, so sequence presses trigger nothing else.
     filter_bootloader_confirmation_buttons(report);
 
-    const bool home_pressed = (report[9] & kHomeButtonBit) != 0;
+    bool home_pressed = (report[9] & kHomeButtonBit) != 0;
+    const bool touchpad_pressed = (report[9] & kTouchpadButtonBit) != 0;
     const uint8_t dpad_direction = report[7] & kDpadMask;
     const bool dpad_pressed = dpad_direction <= 0x07;
     const bool mute_pressed = (report[9] & kMuteButtonBit) != 0;
+    const uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+
+    const bool other_buttons_for_profile_combo = ((report[7] & 0xF0u) != 0)
+        || dpad_pressed
+        || report[8] != 0
+        || mute_pressed
+        || ((report[9] & 0xF0u) != 0);
+    const auto profile_switch_result = profile_switch_gesture.update(
+        home_pressed,
+        touchpad_pressed,
+        other_buttons_for_profile_combo,
+        now_ms
+    );
+    if (profile_switch_result.mask_combo_buttons) {
+        report[9] &= static_cast<uint8_t>(~(kHomeButtonBit | kTouchpadButtonBit));
+        home_pressed = false;
+    }
+    if (profile_switch_result.toggle_triggered) {
+        const auto next_profile = hardware_profile_toggle();
+        const auto color = ds5::hardware_profile::led_color_for_profile(next_profile);
+        apply_profile_switch_flash_step(
+            profile_switch_gesture.start_flash({color.r, color.g, color.b}, now_ms)
+        );
+        trigger_profile_switch_rumble();
+        settings_revision++;
+    }
+
     const uint32_t now = time_us_32();
     if (mute_pressed && !mute_button_last_pressed && mute_keyboard_chord_starter_enabled()) {
         begin_mute_keyboard_chord_window(now);
@@ -3457,8 +3569,32 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
     if (dynamic_chord_result.mute_chord_pressed) {
         cancel_mute_keyboard_chord_window();
     }
+    const bool dpad_up = dpad_direction == kDpadUp
+        || dpad_direction == kDpadUpRight
+        || dpad_direction == kDpadUpLeft;
+    const uint8_t dpad_down = dpad_direction == kDpadDown
+        || dpad_direction == kDpadDownRight
+        || dpad_direction == kDpadDownLeft;
+    const auto mute_volume_result = mute_volume_gesture.update(
+        mute_pressed,
+        dpad_up,
+        dpad_down != 0,
+        now_ms
+    );
+    if (mute_volume_result.mask_dpad) {
+        report[7] = static_cast<uint8_t>((report[7] & ~kDpadMask) | kDpadNeutral);
+        cancel_mute_keyboard_chord_window();
+    }
+    if (mute_volume_result.volume_action != ds5::mute_volume::VolumeAction::None) {
+        apply_mute_volume_step(mute_volume_result.volume_action);
+    }
     const bool shortcut_home_chord_consumed = process_shortcut_bindings(report);
     const bool home_chord_consumed = dynamic_chord_result.home_chord_consumed || shortcut_home_chord_consumed;
+    if (profile_switch_result.mask_combo_buttons) {
+        home_chord_gate.phase = ds5::home_chord_gate::Phase::Consumed;
+        home_chord_gate.until_us = 0;
+        home_chord_gate.replay_until_us = 0;
+    }
     apply_home_chord_gate(report, len, home_pressed, home_chord_consumed);
     if (home_pressed && dpad_pressed) {
         report[9] &= static_cast<uint8_t>(~kHomeButtonBit);
@@ -3471,15 +3607,16 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
         report[9] &= static_cast<uint8_t>(~kMuteButtonBit);
     }
 
-    if (mute_pressed && !mute_button_last_pressed) {
+    if (mute_volume_result.emit_mute_short_press) {
         if (mute_button_mode == MuteButtonNormal) {
             toggle_companion_mic_mute();
-        } else if (mute_button_mode == MuteButtonKeyboard) {
-            if (!mute_keyboard_chord_starter_enabled()) {
-                queue_mute_keyboard_press(mute_keyboard_hold_enabled());
-            }
         } else if (mute_button_mode == MuteButtonQuiet) {
             toggle_quiet_mode();
+        }
+    }
+    if (mute_pressed && !mute_button_last_pressed && mute_button_mode == MuteButtonKeyboard) {
+        if (!mute_keyboard_chord_starter_enabled()) {
+            queue_mute_keyboard_press(mute_keyboard_hold_enabled());
         }
     } else if (!mute_pressed && mute_button_last_pressed && mute_button_mode == MuteButtonKeyboard) {
         if (mute_keyboard_chord_pending) {
@@ -3781,4 +3918,8 @@ void companion_set_report(uint8_t report_id, hid_report_type_t report_type, uint
     }
 
     handle_command(buffer, bufsize);
+}
+
+bool companion_profile_switch_flash_active() {
+    return profile_switch_gesture.is_flash_active();
 }

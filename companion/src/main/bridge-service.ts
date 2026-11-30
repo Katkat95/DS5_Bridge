@@ -2913,6 +2913,21 @@ export class BridgeService extends EventEmitter {
     return this.getSnapshot();
   }
 
+  async setQuietMode(enabled: boolean): Promise<BridgeSnapshot> {
+    await this.sendCommand(COMMAND_ID.SET_QUIET_MODE, Boolean(enabled) ? 1 : 0, {
+      expectSettingsRevisionChange: true
+    });
+    return this.getSnapshot();
+  }
+
+  async setHardwareProfile(mode: HardwareProfileMode): Promise<BridgeSnapshot> {
+    const value = mode === 'steam-deck-dock' ? 1 : 0;
+    await this.sendCommand(COMMAND_ID.SET_HARDWARE_PROFILE, value, {
+      expectSettingsRevisionChange: true
+    });
+    return this.getSnapshot();
+  }
+
   private async dispatchInputShortcutAction(event: InputShortcutEvent): Promise<void> {
     if (event.kind === 'chord-function') {
       await this.dispatchChordFunctionSlot(event.slot);
@@ -4060,19 +4075,42 @@ export class BridgeService extends EventEmitter {
     return this.getSnapshot();
   }
 
-  async testHaptics(): Promise<BridgeSnapshot> {
+  async testHaptics(gainPercentOverride?: number): Promise<BridgeSnapshot> {
     if (this.hapticsTestInFlight) {
       return this.hapticsTestInFlight;
     }
-    const test = this.runHapticsTest().finally(() => {
+    const test = this.runHapticsTest(gainPercentOverride).finally(() => {
       this.hapticsTestInFlight = null;
     });
     this.hapticsTestInFlight = test;
     return test;
   }
 
+  async testProfileFeedback(
+    hapticsGainPercent: number,
+    triggerIntensityPercent: number
+  ): Promise<BridgeSnapshot> {
+    const clampedHaptics = Number.isFinite(hapticsGainPercent)
+      ? Math.max(0, Math.min(BOOSTED_FEEDBACK_GAIN_PERCENT, Math.round(hapticsGainPercent)))
+      : this.settingsStore.get().hapticsGainPercent;
+    const clampedTrigger = Number.isFinite(triggerIntensityPercent)
+      ? Math.max(0, Math.min(100, Math.round(triggerIntensityPercent)))
+      : 0;
+
+    if (clampedTrigger > 0) {
+      await this.previewAdaptiveTriggerEffect({
+        mode: 'feedback',
+        target: 'both',
+        startPercent: 20,
+        wallPercent: 20,
+        forcePercent: clampedTrigger
+      });
+    }
+    return this.testHaptics(clampedHaptics);
+  }
+
   // Failures reject with guidance the app shows next to the test button.
-  private async runHapticsTest(): Promise<BridgeSnapshot> {
+  private async runHapticsTest(gainPercentOverride?: number): Promise<BridgeSnapshot> {
     const transition = this.hostPersonaTransitionSnapshot();
     if (transition) {
       this.appendAudioDebugLines([`[HostBridge] test haptics skipped: switching to ${transition.to}`]);
@@ -4080,13 +4118,16 @@ export class BridgeService extends EventEmitter {
     }
 
     const settings = this.settingsStore.get();
+    const effectiveGainPercent = gainPercentOverride !== undefined && Number.isFinite(gainPercentOverride)
+      ? Math.max(0, Math.min(BOOSTED_FEEDBACK_GAIN_PERCENT, Math.round(gainPercentOverride)))
+      : settings.hapticsGainPercent;
     const hostPersonaMode = this.currentHostPersonaMode();
     // System Audio Haptics writes the same bridge frames, so pause it while
     // the pattern plays rather than interleave the two.
     this.hapticsTestActive = true;
     try {
       await this.systemAudioHapticsEngine.stop();
-      await this.playHapticsTestWhenEndpointReady(settings.hapticsGainPercent, hostPersonaMode);
+      await this.playHapticsTestWhenEndpointReady(effectiveGainPercent, hostPersonaMode);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.appendAudioDebugLines([

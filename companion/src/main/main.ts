@@ -69,6 +69,7 @@ const WINDOWS_REGISTRATION_ENABLED = !ALLOW_PARALLEL_AUTOMATION_INSTANCE;
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let trayDefaultIcon: Electron.NativeImage | null = null;
+let lastTrayMenuKey: string | null = null;
 let bridgeService: BridgeService | null = null;
 let isQuitting = false;
 let shutdownComplete = false;
@@ -181,6 +182,19 @@ function trayControllerName(type: NonNullable<BridgeSnapshot['status']>['control
   return 'Controller';
 }
 
+function trayPersonaLabel(mode: HostPersonaMode | undefined): string {
+  if (mode === 'dualsense-edge') return 'DualSense Edge';
+  if (mode === 'ds4') return 'DualShock 4';
+  if (mode === 'xbox') return 'Xbox 360';
+  return 'DualSense';
+}
+
+function trayActiveGameName(snapshot: BridgeSnapshot): string | null {
+  const activeId = snapshot.settings.activeGameProfileId;
+  if (!activeId) return null;
+  return snapshot.settings.gameProfiles.find((profile) => profile.id === activeId)?.name ?? null;
+}
+
 function trayTooltipForSnapshot(snapshot: BridgeSnapshot): string {
   if (!snapshot.status?.controllerConnected) {
     return APP_NAME;
@@ -188,9 +202,13 @@ function trayTooltipForSnapshot(snapshot: BridgeSnapshot): string {
 
   const name = trayControllerName(snapshot.status.controllerType);
   const powerState = trayBatteryPowerState(snapshot.status.rawPowerState);
-  return snapshot.status.batteryPercent === null
+  const batteryLine = snapshot.status.batteryPercent === null
     ? trayTooltipWithoutBatteryPercent(name, powerState)
     : trayTooltipWithBatteryPercent(name, snapshot.status.batteryPercent, powerState);
+  const persona = trayPersonaLabel(snapshot.status.hostPersonaMode ?? snapshot.settings.hostPersonaMode);
+  const activeGame = trayActiveGameName(snapshot);
+  const contextLine = activeGame ? `${persona} \u00B7 ${activeGame}` : persona;
+  return `${batteryLine}\n${contextLine}`;
 }
 
 type TrayBatteryPowerState = 'battery' | 'charging' | 'external-power';
@@ -270,9 +288,79 @@ function updateTrayIcon(snapshot: BridgeSnapshot): void {
   }
 }
 
+function updateTrayMenu(snapshot: BridgeSnapshot): void {
+  if (!tray) {
+    return;
+  }
+  const connected = Boolean(snapshot.state === 'connected' && snapshot.status);
+  const quietMode = Boolean(snapshot.status?.quietModeEnabled);
+  const hwProfile = snapshot.status?.hardwareProfileMode ?? 'pc-windows';
+  const persona = trayPersonaLabel(snapshot.status?.hostPersonaMode ?? snapshot.settings.hostPersonaMode);
+  const activeGame = trayActiveGameName(snapshot);
+  const menuKey = `${connected}|${quietMode}|${hwProfile}|${persona}|${activeGame ?? ''}`;
+  if (menuKey === lastTrayMenuKey) {
+    return;
+  }
+  lastTrayMenuKey = menuKey;
+
+  const template: Electron.MenuItemConstructorOptions[] = [];
+  if (activeGame) {
+    template.push({ label: `Game: ${activeGame}`, enabled: false });
+  }
+  template.push({ label: `Persona: ${persona}`, enabled: false });
+  template.push({ type: 'separator' });
+  template.push({
+    label: 'Quiet Mode (Audio Off)',
+    type: 'checkbox',
+    checked: quietMode,
+    enabled: connected,
+    click: () => {
+      void bridgeService?.setQuietMode(!quietMode).catch((error) => {
+        console.warn('Tray setQuietMode failed:', error);
+      });
+    }
+  });
+  template.push({
+    label: 'Hardware Profile',
+    enabled: connected,
+    submenu: [
+      {
+        label: 'PC Windows',
+        type: 'radio',
+        checked: hwProfile === 'pc-windows',
+        enabled: connected,
+        click: () => {
+          void bridgeService?.setHardwareProfile('pc-windows').catch((error) => {
+            console.warn('Tray setHardwareProfile failed:', error);
+          });
+        }
+      },
+      {
+        label: 'Steam Deck Dock',
+        type: 'radio',
+        checked: hwProfile === 'steam-deck-dock',
+        enabled: connected,
+        click: () => {
+          void bridgeService?.setHardwareProfile('steam-deck-dock').catch((error) => {
+            console.warn('Tray setHardwareProfile failed:', error);
+          });
+        }
+      }
+    ]
+  });
+  template.push(
+    { type: 'separator' },
+    { label: `Open ${APP_NAME}`, click: showWindowCentered },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() }
+  );
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+}
+
 function updateTrayPresentation(snapshot: BridgeSnapshot): void {
   updateTrayTooltip(snapshot);
   updateTrayIcon(snapshot);
+  updateTrayMenu(snapshot);
 }
 
 function restoreMainWindowScale(recenter: boolean): void {
@@ -1310,6 +1398,9 @@ function registerIpc(service: BridgeService): void {
   ));
   ipcMain.handle('bridge:testNotification', () => service.testNotification());
   ipcMain.handle('bridge:testHaptics', () => service.testHaptics());
+  ipcMain.handle('bridge:testProfileFeedback', (_event, hapticsGainPercent: number, triggerIntensityPercent: number) => (
+    service.testProfileFeedback(Number(hapticsGainPercent), Number(triggerIntensityPercent))
+  ));
   ipcMain.handle('bridge:testSpeaker', () => service.testSpeaker());
   ipcMain.handle('bridge:testClassicRumble', () => service.testClassicRumble());
   ipcMain.handle('bridge:testAdaptiveTriggers', (_event, value?: TriggerTestMode, target?: TriggerTestTarget) => (
@@ -1417,11 +1508,6 @@ app.whenReady().then(async () => {
   trayDefaultIcon = await createTrayIcon();
   tray = new Tray(trayDefaultIcon);
   updateTrayPresentation(bridgeService.getSnapshot());
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: `Open ${APP_NAME}`, click: showWindowCentered },
-    { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() }
-  ]));
   tray.on('click', showWindowCentered);
 
   bridgeService.on('snapshot', (snapshot) => {

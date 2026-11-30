@@ -621,6 +621,12 @@ static void poll_battery_led_indicator() {
         battery_led_mute_pressed = false;
         return;
     }
+#ifdef ENABLE_COMPANION
+    if (companion_profile_switch_flash_active()) {
+        battery_led_indicator.reset();
+        return;
+    }
+#endif
     const uint32_t now_ms = to_ms_since_boot(get_absolute_time());
     apply_battery_led_step(
         battery_led_indicator.update(

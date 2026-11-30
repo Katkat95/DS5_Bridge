@@ -159,4 +159,15 @@ describe('IPC contract', () => {
     expect(mainSource).toContain("ipcMain.handle('bridge:setWakeOnConnectEnabled'");
     expect(bridgeServiceSource).toContain('setWakeOnConnectEnabled(enabled: boolean): Promise<BridgeSnapshot>');
   });
+
+  it('exposes profile feedback testing and enriched tray quick actions', () => {
+    expect(preloadSource).toContain("ipcRenderer.invoke('bridge:testProfileFeedback', hapticsGainPercent, triggerIntensityPercent)");
+    expect(mainSource).toContain("ipcMain.handle('bridge:testProfileFeedback'");
+    expect(bridgeServiceSource).toContain('async testProfileFeedback(');
+    expect(bridgeServiceSource).toContain('async setQuietMode(enabled: boolean): Promise<BridgeSnapshot>');
+    expect(bridgeServiceSource).toContain('async setHardwareProfile(mode: HardwareProfileMode): Promise<BridgeSnapshot>');
+    expect(mainSource).toContain('function updateTrayMenu(snapshot: BridgeSnapshot): void');
+    expect(mainSource).toContain('trayPersonaLabel(');
+    expect(mainSource).toContain('trayActiveGameName(snapshot)');
+  });
 });
