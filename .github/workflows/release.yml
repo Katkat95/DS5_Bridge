@@ -315,7 +315,7 @@ jobs:
 
           @(
             'DS5 Bridge source code:',
-            'https://github.com/SundayMoments/DS5_Bridge',
+            '${{ github.server_url }}/${{ github.repository }}',
             '',
             "This binary release corresponds to commit: $commit",
             "Working tree dirty at build time: $(if ($dirty) { 'yes' } else { 'no' })",
@@ -335,7 +335,7 @@ jobs:
               "DS5-Bridge-Companion-Setup-v$companionVersion.exe",
               "DS5-Bridge-Companion-Portable-v$companionVersion-win32-x64.zip"
             )
-            sourceUrl = 'https://github.com/SundayMoments/DS5_Bridge'
+            sourceUrl = '${{ github.server_url }}/${{ github.repository }}'
             sourceCommit = $commit
             dirty = $dirty
           }

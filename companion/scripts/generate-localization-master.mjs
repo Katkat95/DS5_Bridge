@@ -33,7 +33,6 @@ const completeCatalogs = new Map([
 // Brand, product, and hardware names that stay in English in every catalog.
 const allowedSourceIdenticalPhrases = [
   /^DS5 Bridge$/,
-  /^SenseBridge$/,
   /^Kitsune Input$/,
   /^(?:DualSense|DualSense Edge|DualShock 4|Xbox|Pico LED|Pico 2 W|PC Windows|Steam AppID|XInput PC|Ko-fi|GitHub|Discord)$/,
   /^(?:Bubble Gum|Kiwi|Pomegranate)$/,

@@ -6,12 +6,12 @@
 
 **Wireless DualSense & DualSense Edge Hardware Bridge on Raspberry Pi Pico 2 W (RP2350)**
 
-*Native USB adaptive triggers, cable-free 48 kHz audio & haptics, dual on-flash hardware profiles, and a 90-title calibrated catalog — 100% open source and offline-first.*
+*Native USB adaptive triggers, cable-free 48 kHz audio & haptics, dual on-flash hardware profiles, and a 2,064-title calibrated catalog — 100% open source and offline-first.*
 
 <p>
   <img src="https://img.shields.io/badge/Hardware-RP2350%20%2F%20Pico%202%20W-2563eb?style=flat-square" alt="Hardware: RP2350 / Pico 2 W" />
   <img src="https://img.shields.io/badge/Platforms-Windows%20%C2%B7%20SteamOS%20%C2%B7%20Linux-0ea5e9?style=flat-square" alt="Platforms: Windows, SteamOS, Linux" />
-  <img src="https://img.shields.io/badge/Profiles-90%20Calibrated-7c3aed?style=flat-square" alt="Profiles: 90 Calibrated" />
+  <img src="https://img.shields.io/badge/Profiles-2%2C064%20Calibrated-7c3aed?style=flat-square" alt="Profiles: 2,064 Calibrated" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-10b981?style=flat-square" alt="License: AGPL-3.0" /></a>
 </p>
 
@@ -37,7 +37,7 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
                                                      ┌──────────────┴──────────────┐
                                                      │  DS5 Bridge.exe +           │
                                                      │  AudioHelper (WASAPI)       │
-                                                     │  90 auto per-game profiles  │
+                                                     │  2,064 auto game profiles   │
                                                      └─────────────────────────────┘
 ```
 
@@ -53,9 +53,9 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 | **Wireless play with native USB adaptive triggers** | **Yes (native USB)** | Partial / game-dependent | No (wired) | Emulated (often limited) |
 | **Cable-free 48 kHz USB audio + controller speaker + audio haptics** | **Yes (4-ch 48 kHz)** | No | Yes (wired) | No |
 | **Zero virtual kernel drivers (no ViGEmBus / HidHide)** | **Yes (0 kernel drivers)** | Yes | Yes | No (virtual drivers, anti-cheat / double-input risk) |
-| **Hardware autonomy (2 on-flash profiles + `BOOTSEL` / `PS + Mute` toggle)** | **Yes** | No | No | No |
+| **Hardware autonomy (2 on-flash profiles + `BOOTSEL` double-click toggle)** | **Yes** | No | No | No |
 | **Cross-platform (Windows + docked Steam Deck + Linux without host software)** | **Yes (Plug & Play)** | Limited | Yes (wired) | Windows only |
-| **Built-in catalog (90 presets: 43 native + 47 calibrated) + smart quiet mode** | **Yes** | No | No | Manual setup |
+| **Built-in catalog (2,064 presets: 125 native + 1,939 calibrated) + smart quiet mode** | **Yes** | No | No | Manual setup |
 | **Open-source model (`AGPL-3.0`), offline-first, no telemetry or DRM** | **Yes (100% free)** | OS proprietary | — | Proprietary / paid |
 
 ### This Edition vs. Upstream (`SundayMoments/DS5_Bridge`)
@@ -63,7 +63,7 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 | Feature | Upstream `SundayMoments/DS5_Bridge` | **`Katkat95/DS5_Bridge`** |
 | :--- | :---: | :---: |
 | **Automatic Per-Game Profile Switching** | Manual / global settings | **Built-in & Automatic** (real-time process monitor + instant apply/restore) |
-| **Calibrated Game Preset Catalog** | — | **90 calibrated presets** (43 native DualSense + 47 genre-calibrated) + **6 genre templates** |
+| **Calibrated Game Preset Catalog** | — | **2,064 calibrated presets** (125 native DualSense + 1,939 genre-calibrated) + **6 genre templates** |
 | **Smart Quiet Mode (`quietMode`)** | — | **Per-game `quietMode`** (eliminates idle speaker hiss on non-native titles) |
 | **Steam & Multi-Drive Library Scanner** | — | **Automatic `libraryfolders.vdf` & multi-drive `.exe` scanner** with banner cache |
 | **Remote Preset Catalog Updates** | — | **Offline-first updater** (`presets-manifest.json` + SHA-256 + user-override protection) |
@@ -84,8 +84,8 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 
 ### Setup in 4 Steps
 
-1. **Flash the Firmware (`ds5-bridge-pico2w.uf2`)**
-   - Download `ds5-bridge-pico2w.uf2` from the **GitHub Releases** page.
+1. **Flash the Firmware (`DS5-Bridge-Firmware-v<version>.uf2`)**
+   - Download `DS5-Bridge-Firmware-v<version>.uf2` (Pico 2 W) or `DS5-Bridge-Firmware-Waveshare-v<version>.uf2` (Waveshare RP2350B-Plus-W) from the **GitHub Releases** page.
    - Hold the **`BOOTSEL`** button on your Pico 2 W while plugging it into your PC via USB.
    - Release **`BOOTSEL`** once a removable drive named **`RP2350`** appears, then copy the `.uf2` file onto it. The board reboots automatically.
 
@@ -109,15 +109,15 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 
 ## Key Features
 
-### 90 Calibrated Game Profiles & Automatic Per-Game Switching
+### 2,064 Calibrated Game Profiles & Automatic Per-Game Switching
 The Companion app monitors running game processes in real time, applies the matching profile on launch, and restores your base configuration on exit:
-- **43 Native DualSense PC Games:** `dualsense` persona, active adaptive triggers, 48 kHz USB audio + haptics enabled, and `quietMode` disabled. The game drives its own real-time effects while DS5 Bridge enforces your intensity caps and radial deadzones.
-- **47 Genre-Calibrated Games:** automatic persona selection (`DualSense`, `DS4`, or `Xbox 360`), adaptive triggers set to `0%` to prevent parasitic resistance, genre-tuned radial stick deadzones (FPS, Racing, Action/Souls-like, Fighting, JRPG, etc.), and smart **quiet mode** (`quietMode`) to eliminate idle speaker hiss on games without controller audio streams.
+- **125 Native DualSense PC Games:** `dualsense` persona, active adaptive triggers, 48 kHz USB audio + haptics enabled, and `quietMode` disabled. The game drives its own real-time effects while DS5 Bridge enforces your intensity caps and radial deadzones.
+- **1,939 Genre-Calibrated Games:** automatic persona selection (`DualSense`, `DS4`, or `Xbox 360`), adaptive triggers set to `0%` to prevent parasitic resistance, genre-tuned radial stick deadzones (FPS, Racing, Action/Souls-like, Fighting, JRPG, etc.), and smart **quiet mode** (`quietMode`) to eliminate idle speaker hiss on games without controller audio streams.
 - **Offline-First Updates:** optional catalog sync via `presets-manifest.json` with **SHA-256** verification and a hierarchical merge that never overwrites your custom profiles.
 
 ### 48 kHz USB Audio, Haptics & Dual On-Flash Hardware Profiles
 - **Cable-Free Audio & Haptics:** USB Audio Class 2.0 (4-channel 48 kHz) speaker + haptics, dedicated speaker DSP (`speaker_dsp.h`), RP2350-optimized Opus encoding, duplex microphone, and WASAPI audio mirroring via `AudioHelper`.
-- **2 On-Flash Profiles:** switch instantly between **Profile 1 (Windows PC)** and **Profile 2 (Steam Deck Dock)** with a quick double-click on **`BOOTSEL`** or the configured controller shortcut (**`PS + Mute`**).
+- **2 On-Flash Profiles:** switch instantly between **Profile 1 (Windows PC)** and **Profile 2 (Steam Deck Dock)** with a quick double-click on **`BOOTSEL`**.
 - **Full Control:** independent radial stick deadzones, button remapping, chord shortcuts (`PS` / `LFN` / `RFN`), battery indicator on the lightbar, Wake-on-LAN (USB / 2.4 GHz Wi-Fi), and controller-confirmed bootloader entry.
 
 ---

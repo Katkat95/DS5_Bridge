@@ -295,7 +295,7 @@ describe('Wake-on-LAN Settings rendered behavior', () => {
     expect(container.querySelector('form')).toBeNull();
     act(() => disclosure().click());
     expect(disclosure().getAttribute('aria-expanded')).toBe('true');
-    expect(container.textContent).toContain('The bridge arms itself whenever this PC sleeps or shuts down, even with SenseBridge closed.');
+    expect(container.textContent).toContain('The bridge arms itself whenever this PC sleeps or shuts down, even with DS5 Bridge closed.');
     expect(container.querySelector('.wake-on-lan-readiness-title')?.textContent).toBe('Before you rely on it');
     expect(wakeSwitch().disabled).toBe(true);
     expect(actions()).toBeNull();
@@ -1028,7 +1028,7 @@ describe('Wake-on-LAN Settings rendered behavior', () => {
     expect(help.textContent).toBe('About these checks');
     expect(checklistTrigger().contains(help)).toBe(false);
     const reference = document.getElementById(help.getAttribute('aria-describedby')!)?.textContent ?? '';
-    expect(reference).toContain('SenseBridge never changes these settings.');
+    expect(reference).toContain('DS5 Bridge never changes these settings.');
     expect(reference).toContain('Adapter driver: Realtek 1125.29.50.202');
     expect(reference).toContain('disconnect the controller, turn Wake-on-LAN off, then move the bridge.');
     expect(container.querySelector('.wake-on-lan-readiness')?.getAttribute('aria-busy')).toBe('false');

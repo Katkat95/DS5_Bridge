@@ -16,6 +16,7 @@ import {
   parseSteamAppManifestAcf,
   parseSteamLibraryFoldersVdf,
   parseTasklistCsv,
+  readBannerAsDataUrl,
   scanDrivesForGames,
   scanInstalledSteamGames
 } from './game-library-scanner';
@@ -332,5 +333,73 @@ describe('game-library-scanner', () => {
         autoDetected: false
       })
     ).toBe(false);
+  });
+
+  it('restricts readBannerAsDataUrl and SettingsStore bannerPath to game-banners with allowed extensions', () => {
+    const userData = createTempDir();
+    const bannerDir = path.join(userData, 'game-banners');
+    const siblingDir = path.join(userData, 'game-banners-evil');
+    fs.mkdirSync(bannerDir, { recursive: true });
+    fs.mkdirSync(siblingDir, { recursive: true });
+
+    const validBanner = path.join(bannerDir, '12345.png');
+    const invalidExt = path.join(bannerDir, 'notes.txt');
+    const outsideBanner = path.join(userData, 'secret.png');
+    const prefixEscapeBanner = path.join(siblingDir, 'escape.png');
+    fs.writeFileSync(validBanner, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    fs.writeFileSync(invalidExt, 'not-an-image');
+    fs.writeFileSync(outsideBanner, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    fs.writeFileSync(prefixEscapeBanner, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+
+    expect(readBannerAsDataUrl(validBanner, bannerDir)).toMatch(/^data:image\/png;base64,/);
+    expect(readBannerAsDataUrl(invalidExt, bannerDir)).toBeNull();
+    expect(readBannerAsDataUrl(outsideBanner, bannerDir)).toBeNull();
+    expect(readBannerAsDataUrl(prefixEscapeBanner, bannerDir)).toBeNull();
+    expect(readBannerAsDataUrl(path.join(bannerDir, '..', 'secret.png'), bannerDir)).toBeNull();
+
+    const store = new SettingsStore(userData);
+    const baseProfile = createGameProfileFromPreset(GAME_PRESET_CATALOG[0]!);
+    const updated = store.update({
+      gameProfiles: [
+        { ...baseProfile, id: 'valid-banner', bannerPath: validBanner },
+        { ...baseProfile, id: 'escaped-banner', bannerPath: outsideBanner },
+        { ...baseProfile, id: 'bad-ext', bannerPath: invalidExt }
+      ]
+    });
+    expect(updated.gameProfiles[0]?.bannerPath).toBe(path.resolve(validBanner));
+    expect(updated.gameProfiles[1]?.bannerPath).toBeNull();
+    expect(updated.gameProfiles[2]?.bannerPath).toBeNull();
+  });
+
+  it('filters helper/updater executables in detectNewUserExecutable and fuzzy drive profile matching', async () => {
+    const baseline = new Set(['svchost.exe']);
+    const withHelpersOnly = new Set([
+      'svchost.exe',
+      'epicgameslauncher.exe',
+      'unitycrashhandler64.exe',
+      'mygameupdater.exe'
+    ]);
+    expect(detectNewUserExecutable(baseline, withHelpersOnly)).toBeNull();
+
+    const withRealGame = new Set([...withHelpersOnly, 'realgame.exe']);
+    expect(detectNewUserExecutable(baseline, withRealGame)).toBe('realgame.exe');
+
+    const drive = createTempDir();
+    fs.mkdirSync(path.join(drive, 'Games', 'AlphaQuest'), { recursive: true });
+    fs.writeFileSync(path.join(drive, 'Games', 'AlphaQuest', 'AlphaQuestUpdater.exe'), '');
+
+    const result = await scanDrivesForGames({
+      drives: [drive],
+      maxDepth: 4,
+      timeoutMs: 5000,
+      targetProfiles: [{
+        id: 'alpha-quest',
+        name: 'Alpha Quest',
+        executableName: null,
+        steamAppId: null,
+        presetId: null
+      }]
+    });
+    expect(result.matches.some((m) => m.executableName === 'AlphaQuestUpdater.exe')).toBe(false);
   });
 });

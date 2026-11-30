@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { ALLOWED_BANNER_EXTENSIONS, isCanonicalBannerPathInDir } from './game-library-scanner';
 import {
   AUDIO_INTERLEAVE_DEFAULT,
   CHORD_ASSIGNABLE_BUTTON_IDS,
@@ -918,7 +919,10 @@ function migratePersistedSettings(value: PersistedSettings): PersistedSettings {
   return next;
 }
 
-function normalizeSettings(value: Partial<CompanionSettings> | null | undefined): CompanionSettings {
+function normalizeSettings(
+  value: Partial<CompanionSettings> | null | undefined,
+  options?: { allowedBannerDir?: string }
+): CompanionSettings {
   const selectedPresetId = normalizePresetId(value?.selectedPresetId);
   const controllerProfiles = normalizeControllerProfiles(value?.controllerProfiles);
   const selectedControllerProfileId = normalizeSelectedControllerProfileId(
@@ -1124,13 +1128,13 @@ function normalizeSettings(value: Partial<CompanionSettings> | null | undefined)
       : DEFAULT_SETTINGS.presetCatalogAutoCheckEnabled,
     gameInitialScanDone: value?.gameInitialScanDone === true,
     activeGameProfileId: (() => {
-      const normalizedProfiles = normalizeGameProfiles(value?.gameProfiles);
+      const normalizedProfiles = normalizeGameProfiles(value?.gameProfiles, options?.allowedBannerDir);
       return typeof value?.activeGameProfileId === 'string'
         && normalizedProfiles.some((profile) => profile.id === value.activeGameProfileId)
         ? value.activeGameProfileId
         : null;
     })(),
-    gameProfiles: normalizeGameProfiles(value?.gameProfiles),
+    gameProfiles: normalizeGameProfiles(value?.gameProfiles, options?.allowedBannerDir),
     duplexMicEnabled: typeof value?.duplexMicEnabled === 'boolean'
       ? value.duplexMicEnabled
       : DEFAULT_SETTINGS.duplexMicEnabled,
@@ -1147,7 +1151,19 @@ function normalizeSettings(value: Partial<CompanionSettings> | null | undefined)
   };
 }
 
-function normalizeGameProfile(value: unknown, index: number): GameProfile | null {
+function normalizeBannerPath(value: unknown, allowedBannerDir?: string): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const ext = path.extname(trimmed).toLowerCase();
+  if (!ALLOWED_BANNER_EXTENSIONS.has(ext)) return null;
+  if (allowedBannerDir && !isCanonicalBannerPathInDir(trimmed, allowedBannerDir)) {
+    return null;
+  }
+  return allowedBannerDir ? path.resolve(trimmed) : trimmed;
+}
+
+function normalizeGameProfile(value: unknown, index: number, allowedBannerDir?: string): GameProfile | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<GameProfile>;
   const id = typeof candidate.id === 'string' && candidate.id.trim().length > 0
@@ -1171,9 +1187,7 @@ function normalizeGameProfile(value: unknown, index: number): GameProfile | null
   const steamAppId = typeof candidate.steamAppId === 'string' && /^\d+$/.test(candidate.steamAppId.trim())
     ? candidate.steamAppId.trim()
     : null;
-  const bannerPath = typeof candidate.bannerPath === 'string' && candidate.bannerPath.trim().length > 0
-    ? candidate.bannerPath.trim()
-    : null;
+  const bannerPath = normalizeBannerPath(candidate.bannerPath, allowedBannerDir);
   const presetId = typeof candidate.presetId === 'string' && candidate.presetId.trim().length > 0
     ? candidate.presetId.trim()
     : null;
@@ -1215,12 +1229,12 @@ function normalizeGameProfile(value: unknown, index: number): GameProfile | null
   };
 }
 
-function normalizeGameProfiles(value: unknown): GameProfile[] {
+function normalizeGameProfiles(value: unknown, allowedBannerDir?: string): GameProfile[] {
   if (!Array.isArray(value)) return [];
   const profiles: GameProfile[] = [];
   const seenIds = new Set<string>();
   for (let i = 0; i < value.length; i += 1) {
-    const normalized = normalizeGameProfile(value[i], i);
+    const normalized = normalizeGameProfile(value[i], i, allowedBannerDir);
     if (!normalized || seenIds.has(normalized.id)) continue;
     seenIds.add(normalized.id);
     profiles.push(normalized);
@@ -1228,18 +1242,23 @@ function normalizeGameProfiles(value: unknown): GameProfile[] {
   return profiles;
 }
 
-function customSettingsFrom(value: Partial<CompanionSettings> | null | undefined): CompanionSettings {
-  return normalizeSettings({ ...value, selectedPresetId: 'custom' });
+function customSettingsFrom(
+  value: Partial<CompanionSettings> | null | undefined,
+  allowedBannerDir?: string
+): CompanionSettings {
+  return normalizeSettings({ ...value, selectedPresetId: 'custom' }, { allowedBannerDir });
 }
 
 export class SettingsStore {
   private readonly filePath: string;
+  private readonly bannerDir: string;
   private settings: CompanionSettings;
   private customSettings: CompanionSettings;
   private lastWrittenText: string | null = null;
 
   constructor(public readonly userDataPath: string) {
     this.filePath = path.join(userDataPath, 'settings.json');
+    this.bannerDir = path.join(userDataPath, 'game-banners');
     const persisted = this.read();
     this.settings = persisted.settings;
     this.customSettings = persisted.customSettings;
@@ -1253,7 +1272,7 @@ export class SettingsStore {
     const previous = this.settings;
     this.settings = withTrustedBridgeWorkspaces(transitionBridgeWorkspace(
       previous,
-      normalizeSettings({ ...previous, ...next }),
+      normalizeSettings({ ...previous, ...next }, { allowedBannerDir: this.bannerDir }),
       DEFAULT_BRIDGE_WORKSPACE
     ));
     if (includesControllerProfileSettingUpdate(next) && next.selectedControllerProfileId === undefined) {
@@ -1284,7 +1303,10 @@ export class SettingsStore {
         ...bridgeBookkeeping(this.settings)
       };
     } else {
-      this.settings = normalizeSettings({ ...this.settings, ...presetSettings, selectedPresetId: normalizedPresetId });
+      this.settings = normalizeSettings(
+        { ...this.settings, ...presetSettings, selectedPresetId: normalizedPresetId },
+        { allowedBannerDir: this.bannerDir }
+      );
     }
 
     this.write();
@@ -1311,8 +1333,8 @@ export class SettingsStore {
       ...bridgeBookkeeping(this.settings),
       selectedControllerProfileId: DEFAULT_CONTROLLER_PROFILE_ID,
       controllerProfiles
-    });
-    this.customSettings = customSettingsFrom(this.settings);
+    }, { allowedBannerDir: this.bannerDir });
+    this.customSettings = customSettingsFrom(this.settings, this.bannerDir);
     this.write();
     return this.get();
   }
@@ -1397,7 +1419,7 @@ export class SettingsStore {
         ...this.settings.buttonRemappingDraft,
         [buttonId]: targetId
       }
-    }));
+    }, { allowedBannerDir: this.bannerDir }));
     if (this.settings.selectedPresetId === 'custom') {
       this.customSettings = { ...this.settings };
     }
@@ -1505,16 +1527,16 @@ export class SettingsStore {
     try {
       const raw = fs.readFileSync(this.filePath, 'utf8');
       const parsed = migratePersistedSettings(JSON.parse(raw) as PersistedSettings);
-      const settings = normalizeSettings(parsed);
+      const settings = normalizeSettings(parsed, { allowedBannerDir: this.bannerDir });
       const fallbackCustom = settings.selectedPresetId === 'custom' ? settings : DEFAULT_SETTINGS;
       return {
         settings,
-        customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom)
+        customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom, this.bannerDir)
       };
     } catch {
       return {
         settings: cloneSettings(DEFAULT_SETTINGS),
-        customSettings: customSettingsFrom(DEFAULT_SETTINGS)
+        customSettings: customSettingsFrom(DEFAULT_SETTINGS, this.bannerDir)
       };
     }
   }

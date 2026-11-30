@@ -55,11 +55,9 @@ describe('game-presets catalog & calibration', () => {
       expect(preset.pollingRateMode).toBe('1000');
       expect(preset.leftStickRadialDeadzonePercent).toBeGreaterThanOrEqual(2);
       expect(preset.leftStickRadialDeadzonePercent).toBeLessThanOrEqual(8);
-      if (preset.presetId !== 'final-fantasy-xiv') {
-        expect(preset.quietMode).toBe(true);
-        expect(preset.speakerVolumePercent).toBe(0);
-        expect(preset.triggerEffectIntensityPercent).toBe(0);
-      }
+      expect(preset.quietMode).toBe(true);
+      expect(preset.speakerVolumePercent).toBe(0);
+      expect(preset.triggerEffectIntensityPercent).toBe(0);
     }
 
     // Competitive FPS should have tight 2% deadzones and zero trigger resistance

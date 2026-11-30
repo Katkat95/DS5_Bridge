@@ -170,7 +170,7 @@ export function WakeOnLanSettings(props: WakeOnLanSettingsProps) {
               {failureText(wakeOnLanFailureMessage(metadata.error, null, Boolean(retiredCountry)))}</p> : null}
           <div className="settings-menu-copy wake-on-lan-requirements">
             {!metadata?.supported || !controllerActive ? <span>{controllerRestrictionText}</span> : null}
-            <span>The bridge arms itself whenever this PC sleeps or shuts down, even with SenseBridge closed. Its Wi-Fi stops before controller use.</span>
+            <span>The bridge arms itself whenever this PC sleeps or shuts down, even with DS5 Bridge closed. Its Wi-Fi stops before controller use.</span>
           </div>
           {!props.connected ? <p role="status">{props.firmwareUpdateRequired
             ? 'Update this bridge’s firmware to configure Wake-on-LAN.'

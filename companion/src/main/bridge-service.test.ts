@@ -880,11 +880,11 @@ describe('BridgeService', () => {
     await pollAndPublishErrors(badVersionService);
 
     expect(badVersionService.getSnapshot().state).toBe('incompatible');
-    expect(badVersionService.getSnapshot().message).toBe('Firmware 1.6.1 update required');
+    expect(badVersionService.getSnapshot().message).toBe('Firmware 0.9.0 update required');
     expect(badVersionService.getSnapshot().diagnostics.lastError).toContain('Firmware update required');
   });
 
-  it('requires users to update pre-1.6.1 bridge firmware', async () => {
+  it('requires users to update pre-0.9.0 bridge firmware', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();
     device.status = statusReport({ firmwareMajor: 0, firmwareMinor: 5, firmwarePatch: 15 });
@@ -895,9 +895,9 @@ describe('BridgeService', () => {
 
     const snapshot = service.getSnapshot();
     expect(snapshot.state).toBe('incompatible');
-    expect(snapshot.message).toBe('Firmware 1.6.1 update required');
+    expect(snapshot.message).toBe('Firmware 0.9.0 update required');
     expect(snapshot.status?.firmwareVersion).toBe('0.5.15');
-    expect(snapshot.diagnostics.lastError).toContain('Update the bridge firmware to 1.6.1 or newer');
+    expect(snapshot.diagnostics.lastError).toContain('Update the bridge firmware to 0.9.0 or newer');
     expect(snapshot.diagnostics.firmwareUpdateAvailable).toBeNull();
     expect(device.sentReports).toEqual([]);
   });
@@ -905,7 +905,7 @@ describe('BridgeService', () => {
   it('surfaces a compatible older bridge firmware as an available update', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();
-    device.status = statusReport({ firmwareMajor: 1, firmwareMinor: 6, firmwarePatch: 3 });
+    device.status = statusReport({ firmwareMajor: 0, firmwareMinor: 9, firmwarePatch: 0 });
     hidMock.state.devicesList = [companionDeviceInfo()];
     hidMock.state.openDevices.set('companion-path', device);
 
@@ -913,18 +913,18 @@ describe('BridgeService', () => {
 
     const snapshot = service.getSnapshot();
     expect(snapshot.state).toBe('connected');
-    expect(snapshot.status?.firmwareVersion).toBe('1.6.3');
+    expect(snapshot.status?.firmwareVersion).toBe('0.9.0');
     expect(snapshot.diagnostics.lastError).toBeNull();
     expect(snapshot.diagnostics.firmwareUpdateAvailable).toEqual({
-      currentVersion: '1.6.3',
-      availableVersion: '2.0.1'
+      currentVersion: '0.9.0',
+      availableVersion: '1.0.0'
     });
   });
 
   it('does not surface an available update for the bundled bridge firmware', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();
-    device.status = statusReport({ firmwareMajor: 2, firmwareMinor: 0, firmwarePatch: 1 });
+    device.status = statusReport({ firmwareMajor: 1, firmwareMinor: 0, firmwarePatch: 0 });
     hidMock.state.devicesList = [companionDeviceInfo()];
     hidMock.state.openDevices.set('companion-path', device);
 
@@ -932,7 +932,7 @@ describe('BridgeService', () => {
 
     const snapshot = service.getSnapshot();
     expect(snapshot.state).toBe('connected');
-    expect(snapshot.status?.firmwareVersion).toBe('2.0.1');
+    expect(snapshot.status?.firmwareVersion).toBe('1.0.0');
     expect(snapshot.diagnostics.firmwareUpdateAvailable).toBeNull();
   });
 
@@ -4566,5 +4566,69 @@ describe('BridgeService', () => {
     await poll(service);
 
     await expect(service.setHapticsGain(80)).rejects.toThrow('did not advance settings_revision');
+  });
+
+  it('preserves base hostPersonaMode when a game profile temporarily switches persona and restores it on exit', async () => {
+    const service = serviceFixture({
+      hostPersonaMode: 'dualsense',
+      gameProfiles: [
+        {
+          id: 'xbox-game',
+          name: 'Xbox Game',
+          presetId: null,
+          steamAppId: null,
+          executableName: 'XboxGame.exe',
+          bannerPath: null,
+          autoDetected: false,
+          lightbarColor: '#2f7cf6',
+          lightbarBrightnessPercent: 80,
+          speakerVolumePercent: 80,
+          quietMode: false,
+          hapticsGainPercent: 100,
+          triggerEffectIntensityPercent: 100,
+          leftStickRadialDeadzonePercent: 5,
+          rightStickRadialDeadzonePercent: 5,
+          pollingRateMode: '1000',
+          hostPersonaMode: 'xbox'
+        }
+      ]
+    });
+    const device = new MockHidDevice();
+    device.status = statusReport({
+      controllerConnected: false,
+      hostPersonaMode: 'dualsense',
+      supportedHostPersonaModesMask: 0x0f
+    });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+    await service.applyGameProfile('xbox-game', 'auto');
+
+    // Temporary persona switch sends SET_HOST_PERSONA(xbox = 1) without overwriting saved hostPersonaMode.
+    const personaToXbox = device.sentReports.filter((report) => report[7] === COMMAND_ID.SET_HOST_PERSONA).at(-1);
+    expect(personaToXbox?.[9]).toBe(1);
+    expect(service.getSnapshot().settings.hostPersonaMode).toBe('dualsense');
+
+    // Bridge disconnects and reattaches on the Xbox persona path; clearing game profile must restore dualsense.
+    const xboxDevice = new MockHidDevice();
+    xboxDevice.status = statusReport({
+      controllerConnected: false,
+      hostPersonaMode: 'xbox',
+      supportedHostPersonaModesMask: 0x0f
+    });
+    device.emit('close');
+    await Promise.resolve();
+    hidMock.state.devicesList = [companionDeviceInfo('xbox-path')];
+    hidMock.state.openDevices.set('xbox-path', xboxDevice);
+    await poll(service);
+
+    expect(service.getSnapshot().state).toBe('connected');
+    expect(service.getSnapshot().settings.hostPersonaMode).toBe('dualsense');
+
+    await service.applyGameProfile(null, 'auto');
+    const personaBackToDualSense = xboxDevice.sentReports.filter((report) => report[7] === COMMAND_ID.SET_HOST_PERSONA).at(-1);
+    expect(personaBackToDualSense?.[9]).toBe(0);
+    expect(service.getSnapshot().settings.hostPersonaMode).toBe('dualsense');
   });
 });

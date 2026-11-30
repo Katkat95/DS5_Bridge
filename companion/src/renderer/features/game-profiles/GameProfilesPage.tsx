@@ -88,6 +88,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
   const activeCatalog = getActiveGamePresetCatalog();
   const learnedExe = snapshot.diagnostics.learnedGameExecutable ?? null;
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+  const [presetSearch, setPresetSearch] = useState('');
   const [scanning, setScanning] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [catalogUpdateMessage, setCatalogUpdateMessage] = useState<string | null>(null);
@@ -170,6 +171,8 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
           ? `Added ${result.addedCount} game profile(s) from Steam.`
           : `Steam scan complete (${result.totalDetected} catalog game(s) found).`
       );
+    } catch (error) {
+      setScanMessage(error instanceof Error ? error.message : String(error));
     } finally {
       setScanning(false);
     }
@@ -186,6 +189,8 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
           ? `Added ${result.addedCount} game profile(s) across ${driveCount} drive(s).`
           : `Drive scan complete (${result.totalDetected} game(s) matched across ${driveCount} drive(s)).`
       );
+    } catch (error) {
+      setScanMessage(error instanceof Error ? error.message : String(error));
     } finally {
       setScanningDrives(false);
     }
@@ -213,6 +218,8 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
       } else {
         setProfileDriveMessage('No matching executable found on mounted drives.');
       }
+    } catch (error) {
+      setProfileDriveMessage(error instanceof Error ? error.message : String(error));
     } finally {
       setProfileDriveScanning(false);
     }
@@ -220,6 +227,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
 
   async function handleImportPreset(preset: GamePresetDefinition) {
     setPresetMenuOpen(false);
+    setPresetSearch('');
     const existing = gameProfiles.find((p) => p.presetId === preset.presetId);
     const profile = createGameProfileFromPreset(preset, {
       id: existing ? `${preset.presetId}-${Date.now().toString(36)}` : undefined
@@ -337,10 +345,24 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                 <IconDownload size={15} />
                 Import Preset
               </button>
-              {presetMenuOpen ? (
+              {presetMenuOpen ? (() => {
+                const query = presetSearch.trim().toLowerCase();
+                const filteredCatalog = query.length > 0
+                  ? activeCatalog.filter((preset) => preset.name.toLowerCase().includes(query))
+                  : activeCatalog;
+                const visibleCatalog = filteredCatalog.slice(0, 50);
+                return (
                 <div className="game-profiles-preset-menu" role="menu">
+                  <input
+                    type="search"
+                    className="game-profiles-preset-search"
+                    value={presetSearch}
+                    onChange={(event) => setPresetSearch(event.target.value)}
+                    placeholder="Search catalog…"
+                    aria-label="Search game preset catalog"
+                  />
                   <span className="game-profiles-preset-group-label">Game Catalog</span>
-                  {activeCatalog.map((preset) => (
+                  {visibleCatalog.map((preset) => (
                     <button
                       key={preset.presetId}
                       type="button"
@@ -351,6 +373,12 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                       <span className="game-profile-swatch game-profiles-preset-swatch" style={{ background: preset.lightbarColor }} />
                     </button>
                   ))}
+                  {filteredCatalog.length === 0 ? (
+                    <span className="game-profiles-preset-empty">No matching presets</span>
+                  ) : null}
+                  {filteredCatalog.length > 50 ? (
+                    <span className="game-profiles-preset-empty">Refine search to see more presets</span>
+                  ) : null}
                   <span className="game-profiles-preset-group-label">Templates</span>
                   {GAME_PROFILE_TEMPLATES.map((preset) => (
                     <button
@@ -364,7 +392,8 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                     </button>
                   ))}
                 </div>
-              ) : null}
+                );
+              })() : null}
             </div>
 
             <button

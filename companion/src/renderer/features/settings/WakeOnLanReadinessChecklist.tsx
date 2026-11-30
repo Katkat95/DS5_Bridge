@@ -58,7 +58,7 @@ export function WakeOnLanReadinessChecklist({ readiness, checking, target, onRef
         {/* A sibling of the trigger: never nest the tooltip's focus target inside the button. */}
         <HelpTooltip className="wake-on-lan-readiness-help" width={340}
           label={<span className="wake-on-lan-sr-only">About these checks</span>} tooltip={<>
-            <span>Setting names vary by vendor: Realtek Shutdown Wake-On-Lan, Intel Wake on Magic Packet from power off state, Dell Deep Sleep Control, Lenovo Wake On LAN (AC only). SenseBridge never changes these settings.</span>
+            <span>Setting names vary by vendor: Realtek Shutdown Wake-On-Lan, Intel Wake on Magic Packet from power off state, Dell Deep Sleep Control, Lenovo Wake On LAN (AC only). DS5 Bridge never changes these settings.</span>
             {driver ? <span className="help-tooltip-note">{`Adapter driver: ${driver}`}</span> : null}
             <span className="help-tooltip-note">To move the bridge to another PC, disconnect the controller, turn Wake-on-LAN off, then move the bridge.</span>
           </>} />

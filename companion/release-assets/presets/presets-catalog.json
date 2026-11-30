@@ -1551,21 +1551,21 @@
     "presetId": "final-fantasy-xiv",
     "name": "Final Fantasy XIV",
     "category": "game",
-    "supportTier": "calibrated",
+    "supportTier": "native",
     "steamAppId": "39210",
     "executables": [
       "ffxiv_dx11.exe"
     ],
     "lightbarColor": "#2f7cf6",
     "lightbarBrightnessPercent": 80,
-    "speakerVolumePercent": 75,
+    "speakerVolumePercent": 80,
     "quietMode": false,
     "hapticsGainPercent": 100,
-    "triggerEffectIntensityPercent": 85,
+    "triggerEffectIntensityPercent": 90,
     "leftStickRadialDeadzonePercent": 6,
     "rightStickRadialDeadzonePercent": 6,
     "pollingRateMode": "1000",
-    "hostPersonaMode": null
+    "hostPersonaMode": "dualsense"
   },
   {
     "presetId": "dragon-quest-3-hd2d",
@@ -2329,8 +2329,7 @@
     "steamAppId": "2694490",
     "executables": [
       "PathOfExileSteam.exe",
-      "PathOfExile_x64Steam.exe",
-      "PathOfExile.exe"
+      "PathOfExile_x64Steam.exe"
     ],
     "lightbarColor": "#b45309",
     "lightbarBrightnessPercent": 80,

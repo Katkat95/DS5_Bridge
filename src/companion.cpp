@@ -3659,10 +3659,10 @@ bool companion_apply_trigger_effect_intensity(uint8_t *payload, uint16_t len) {
     );
 
     if (!right_trigger_active && !left_trigger_active) {
-        return false;
+        return persistentOverrideChanged;
     }
 
-    bool changed = false;
+    bool changed = persistentOverrideChanged;
     if (trigger_effect_intensity_percent == 0) {
         uint8_t off[kTriggerEffectSize]{};
         set_trigger_off(off);

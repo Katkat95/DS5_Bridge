@@ -13,6 +13,18 @@ import type { GameProfile } from '../shared/types';
 const execFileAsync = promisify(execFile);
 
 const BANNER_DOWNLOAD_TIMEOUT_MS = 5000;
+export const ALLOWED_BANNER_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+export const MAX_BANNER_FILE_BYTES = 10 * 1024 * 1024;
+
+export function isCanonicalBannerPathInDir(candidatePath: string, allowedBannerDir: string): boolean {
+  const trimmed = candidatePath.trim();
+  if (!trimmed || !allowedBannerDir.trim()) return false;
+  const resolvedBase = path.resolve(allowedBannerDir);
+  const resolvedTarget = path.resolve(trimmed);
+  const normalizeCmp = (value: string): string => (process.platform === 'win32' ? value.toLowerCase() : value);
+  const relative = path.relative(normalizeCmp(resolvedBase), normalizeCmp(resolvedTarget));
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
 
 const IGNORED_SYSTEM_EXECUTABLES = new Set([
   'system',
@@ -607,24 +619,40 @@ export function importCustomGameBanner(
   bannerDir: string
 ): string | null {
   if (!sourceFilePath || !fs.existsSync(sourceFilePath)) return null;
+  const ext = path.extname(sourceFilePath).toLowerCase();
+  if (!ALLOWED_BANNER_EXTENSIONS.has(ext)) return null;
   fs.mkdirSync(bannerDir, { recursive: true });
-  const ext = path.extname(sourceFilePath).toLowerCase() || '.jpg';
   const safeId = profileId.replace(/[^a-z0-9_-]/gi, '_');
   const destPath = path.join(bannerDir, `custom-${safeId}${ext}`);
   fs.copyFileSync(sourceFilePath, destPath);
   return destPath;
 }
 
-export function readBannerAsDataUrl(bannerPath: string | null | undefined): string | null {
-  if (!bannerPath || !fs.existsSync(bannerPath)) return null;
+export function readBannerAsDataUrl(
+  bannerPath: string | null | undefined,
+  allowedBannerDir: string
+): string | null {
+  if (!bannerPath || !allowedBannerDir) return null;
+  const resolvedBase = path.resolve(allowedBannerDir);
+  const resolvedTarget = path.resolve(bannerPath);
+  if (!isCanonicalBannerPathInDir(resolvedTarget, resolvedBase)) return null;
+  const ext = path.extname(resolvedTarget).toLowerCase();
+  if (!ALLOWED_BANNER_EXTENSIONS.has(ext)) return null;
+  if (!fs.existsSync(resolvedBase) || !fs.existsSync(resolvedTarget)) return null;
   try {
-    const ext = path.extname(bannerPath).toLowerCase();
+    const realBase = fs.realpathSync(resolvedBase);
+    const realTarget = fs.realpathSync(resolvedTarget);
+    if (!isCanonicalBannerPathInDir(realTarget, realBase)) return null;
+    const stat = fs.statSync(realTarget);
+    if (!stat.isFile() || stat.size === 0 || stat.size > MAX_BANNER_FILE_BYTES) {
+      return null;
+    }
     const mime = ext === '.png'
       ? 'image/png'
       : ext === '.webp'
         ? 'image/webp'
         : 'image/jpeg';
-    const data = fs.readFileSync(bannerPath);
+    const data = fs.readFileSync(realTarget);
     return `data:${mime};base64,${data.toString('base64')}`;
   } catch {
     return null;
@@ -675,7 +703,7 @@ export function detectNewUserExecutable(
 ): string | null {
   for (const exe of current) {
     if (baseline.has(exe)) continue;
-    if (IGNORED_SYSTEM_EXECUTABLES.has(exe)) continue;
+    if (isNonGameExecutable(exe)) continue;
     return exe;
   }
   return null;
@@ -724,7 +752,7 @@ function matchProfileForExecutable(
       return profile.id;
     }
   }
-  if (IGNORED_HELPER_EXECUTABLES.has(lowerExe) || IGNORED_SYSTEM_EXECUTABLES.has(lowerExe)) {
+  if (isNonGameExecutable(lowerExe)) {
     return null;
   }
   const stem = normalizeAlphaNumeric(exeName.replace(/\.exe$/i, ''));

@@ -500,7 +500,7 @@ export function SystemPage({
                 Disconnect the controller from the bridge before running this repair.
               </p>
               <ul>
-                <li>Removes stale Windows DualSense, DualSense Edge, SenseBridge USB/HID, audio endpoint, and Bluetooth pairing records.</li>
+                <li>Removes stale Windows DualSense, DualSense Edge, DS5 Bridge USB/HID, audio endpoint, and Bluetooth pairing records.</li>
                 <li>Controller identity based profiles in Steam, emulators, or other tools may need to be assigned again.</li>
                 <li>DualSense controllers paired directly to Windows over Bluetooth may need to be paired again.</li>
               </ul>

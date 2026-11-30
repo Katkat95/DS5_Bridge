@@ -1,4 +1,4 @@
-/** The SenseBridge mark: rounded tile with DualSense silhouette + wireless bridge arc. */
+/** The DS5 Bridge mark: rounded tile with DualSense silhouette + wireless bridge arc. */
 export function BridgeMark() {
   return (
     <svg className="bridge-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">

@@ -188,8 +188,8 @@ const LOW_BATTERY_PERCENT = 20;
 // The battery level arrives a moment after the controller connects; the
 // connect toast waits this long for it before going out without it.
 const CONNECT_TOAST_BATTERY_WAIT_MS = 3000;
-const BUNDLED_FIRMWARE_VERSION = '2.0.1';
-const MIN_SUPPORTED_FIRMWARE_VERSION = '1.6.1';
+const BUNDLED_FIRMWARE_VERSION = '1.0.0';
+const MIN_SUPPORTED_FIRMWARE_VERSION = '0.9.0';
 const FIRMWARE_UPDATE_REQUIRED_MESSAGE = `Firmware ${MIN_SUPPORTED_FIRMWARE_VERSION} update required`;
 const AUDIO_DEBUG_LOG_LINE_LIMIT = 300;
 const TRIGGER_TRACE_LOG_LINE_LIMIT = 300;
@@ -1382,6 +1382,7 @@ export class BridgeService extends EventEmitter {
   private gameProcessPollTimer: NodeJS.Timeout | null = null;
   private gameProcessPollInFlight = false;
   private lastAppliedGameProfileId: string | null = null;
+  private baseHostPersonaModeBeforeGame: HostPersonaMode | null = null;
   private readonly presetCatalogUpdater: PresetCatalogUpdater;
   private baselineUserProcesses: Set<string> | null = null;
   private learnedGameExecutable: string | null = null;
@@ -3790,8 +3791,9 @@ export class BridgeService extends EventEmitter {
       : [...current.gameProfiles, nextProfile];
     this.snapshot.settings = this.settingsStore.update({ gameProfiles: nextProfiles });
     this.presetCatalogUpdater.applyMergedCatalog();
+    const savedProfile = this.snapshot.settings.gameProfiles.find((p) => p.id === nextProfile.id) ?? nextProfile;
     if (current.activeGameProfileId === nextProfile.id && this.snapshot.state === 'connected') {
-      await this.applyGameProfileToBridge(nextProfile);
+      await this.applyGameProfileToBridge(savedProfile);
     }
     this.emitSnapshot();
     return this.getSnapshot();
@@ -3907,8 +3909,20 @@ export class BridgeService extends EventEmitter {
       await this.sendCommand(COMMAND_ID.SET_POLLING_RATE_MODE, pollingRateModeValue(profile.pollingRateMode), {
         expectSettingsRevisionChange: false
       });
-      if (profile.hostPersonaMode && profile.hostPersonaMode !== this.currentHostPersonaMode()) {
-        await this.setHostPersonaMode(profile.hostPersonaMode);
+      const currentPersonaMode = this.currentHostPersonaMode();
+      if (profile.hostPersonaMode && profile.hostPersonaMode !== currentPersonaMode) {
+        if (this.baseHostPersonaModeBeforeGame === null) {
+          this.baseHostPersonaModeBeforeGame = currentPersonaMode;
+        }
+        await this.setHostPersonaMode(profile.hostPersonaMode, { persistSetting: false });
+      } else if (
+        !profile.hostPersonaMode
+        && this.baseHostPersonaModeBeforeGame !== null
+        && this.baseHostPersonaModeBeforeGame !== currentPersonaMode
+      ) {
+        const restorePersona = this.baseHostPersonaModeBeforeGame;
+        this.baseHostPersonaModeBeforeGame = null;
+        await this.setHostPersonaMode(restorePersona, { persistSetting: false });
       }
     } catch {
       // Best-effort application; reconnect/reapply handles transient failures.
@@ -3937,6 +3951,16 @@ export class BridgeService extends EventEmitter {
       await this.sendCommand(COMMAND_ID.SET_POLLING_RATE_MODE, pollingRateModeValue(base.pollingRateMode), {
         expectSettingsRevisionChange: false
       });
+      if (
+        this.baseHostPersonaModeBeforeGame !== null
+        && this.baseHostPersonaModeBeforeGame !== this.currentHostPersonaMode()
+      ) {
+        const restorePersona = this.baseHostPersonaModeBeforeGame;
+        this.baseHostPersonaModeBeforeGame = null;
+        await this.setHostPersonaMode(restorePersona, { persistSetting: false });
+      } else {
+        this.baseHostPersonaModeBeforeGame = null;
+      }
     } catch {
       // Ignore transient errors during restore.
     }
@@ -4132,7 +4156,14 @@ export class BridgeService extends EventEmitter {
     return this.getSnapshot();
   }
 
-  async setHostPersonaMode(mode: HostPersonaMode): Promise<BridgeSnapshot> {
+  async setHostPersonaMode(
+    mode: HostPersonaMode,
+    options: { persistSetting?: boolean } = {}
+  ): Promise<BridgeSnapshot> {
+    const persistSetting = options.persistSetting !== false;
+    if (persistSetting) {
+      this.baseHostPersonaModeBeforeGame = null;
+    }
     const normalizedMode = normalizeHostPersonaMode(mode);
     const previousMode = this.snapshot.status?.hostPersonaMode ?? this.snapshot.settings.hostPersonaMode;
     const shouldRestoreDefaultRender = previousMode !== normalizedMode
@@ -4142,7 +4173,9 @@ export class BridgeService extends EventEmitter {
       expectSettingsRevisionChange: true
     });
     if (ack.resultCode === ACK_RESULT.OK) {
-      this.snapshot.settings = this.settingsStore.update({ hostPersonaMode: normalizedMode });
+      if (persistSetting) {
+        this.snapshot.settings = this.settingsStore.update({ hostPersonaMode: normalizedMode });
+      }
       if (previousMode !== normalizedMode) {
         if (shouldRestoreDefaultRender) {
           this.queueHostPersonaDefaultRenderRestore(normalizedMode);
@@ -4190,6 +4223,8 @@ export class BridgeService extends EventEmitter {
   async restoreDefaults(): Promise<BridgeSnapshot> {
     const ack = await this.sendCommand(COMMAND_ID.RESTORE_DEFAULTS, 0, { expectSettingsRevisionChange: true });
     if (ack.resultCode === ACK_RESULT.OK) {
+      this.baseHostPersonaModeBeforeGame = null;
+      this.lastAppliedGameProfileId = null;
       this.snapshot.settings = this.settingsStore.restoreDefaults();
       await this.updateSystemAudioHapticsEngine();
       this.emitSnapshot();

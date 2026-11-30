@@ -96,7 +96,7 @@ function PendingConfirmation({ confirmation, onCancel }: {
         <div className="bootloader-confirmation-copy">
           <h2 id="bootloader-confirmation-title">{title}</h2>
           {enrollment ? (
-            <p>This pairs this PC with the bridge so only SenseBridge on this computer can put it into update mode.</p>
+            <p>This pairs this PC with the bridge so only DS5 Bridge on this computer can put it into update mode.</p>
           ) : null}
           <p id="bootloader-confirmation-instructions">
             Press these buttons in order on the controller connected to the bridge.

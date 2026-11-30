@@ -15,10 +15,10 @@ const releaseWorkflow = readFileSync(
 );
 
 describe('beta release workflow', () => {
-  it('always releases the tagged port-dev head as a GitHub prerelease', () => {
-    expect(betaWorkflow).toContain('ref: port-dev');
-    expect(betaWorkflow).toContain('git fetch origin port-dev --tags --force');
-    expect(betaWorkflow).toContain('$sourceCommit = (git rev-parse origin/port-dev).Trim()');
+  it('always releases the tagged main head as a GitHub prerelease', () => {
+    expect(betaWorkflow).toContain('ref: main');
+    expect(betaWorkflow).toContain('git fetch origin main --tags --force');
+    expect(betaWorkflow).toContain('$sourceCommit = (git rev-parse origin/main).Trim()');
     expect(betaWorkflow).toContain('$buildVersion = "$firmwareVersion-beta.$env:BETA_NUMBER"');
     expect(betaWorkflow).toContain('--draft `');
     expect(betaWorkflow).toContain('--prerelease `');

@@ -1,5 +1,5 @@
 name: Publish beta release
-run-name: Publish beta ${{ inputs.beta_number }} from port-dev
+run-name: Publish beta ${{ inputs.beta_number }} from main
 
 on:
   workflow_dispatch:
@@ -13,22 +13,22 @@ permissions:
   contents: write
 
 concurrency:
-  group: beta-release-port-dev
+  group: beta-release-main
   cancel-in-progress: false
 
 jobs:
   prepare:
-    name: Tag port-dev and create draft prerelease
+    name: Tag main and create draft prerelease
     runs-on: ubuntu-latest
     outputs:
       tag_name: ${{ steps.release.outputs.tag_name }}
       build_version: ${{ steps.release.outputs.build_version }}
 
     steps:
-      - name: Checkout port-dev
+      - name: Checkout main
         uses: actions/checkout@v5
         with:
-          ref: port-dev
+          ref: main
           fetch-depth: 0
           submodules: recursive
 
@@ -61,14 +61,14 @@ jobs:
 
           $buildVersion = "$firmwareVersion-beta.$env:BETA_NUMBER"
           $tagName = "v$buildVersion"
-          git fetch origin port-dev --tags --force
-          $sourceCommit = (git rev-parse origin/port-dev).Trim()
+          git fetch origin main --tags --force
+          $sourceCommit = (git rev-parse origin/main).Trim()
 
           git rev-parse -q --verify "refs/tags/$($tagName)^{commit}" 2>$null
           if ($LASTEXITCODE -eq 0) {
             $tagCommit = (git rev-list -n 1 $tagName).Trim()
             if ($tagCommit -ne $sourceCommit) {
-              throw "$tagName already points to $tagCommit instead of current port-dev $sourceCommit. Use a new beta number."
+              throw "$tagName already points to $tagCommit instead of current main $sourceCommit. Use a new beta number."
             }
           } else {
             git config user.name 'github-actions[bot]'

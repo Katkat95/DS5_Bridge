@@ -60,7 +60,7 @@ describe('RendererFailureBoundary', () => {
     );
 
     const alert = container?.querySelector<HTMLElement>('[role="alert"]');
-    expect(alert?.textContent).toContain('SenseBridge could not finish loading');
+    expect(alert?.textContent).toContain('DS5 Bridge could not finish loading');
     expect(alert?.textContent).toContain('TypeError: bootstrap exploded');
     expect(consoleError.mock.calls).toContainEqual([
       '[renderer] Uncaught render failure.',

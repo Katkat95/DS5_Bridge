@@ -59,7 +59,7 @@ describe('BootloaderConfirmationDialog', () => {
     expect(dialog()?.getAttribute('aria-modal')).toBe('true');
     expect(container.querySelector('#bootloader-confirmation-title')?.textContent).toBe("Confirm it's you");
     expect(dialog()?.textContent).toContain(
-      'This pairs this PC with the bridge so only SenseBridge on this computer can put it into update mode.'
+      'This pairs this PC with the bridge so only DS5 Bridge on this computer can put it into update mode.'
     );
     expect(dialog()?.textContent).toContain('No controller? Hold BOOTSEL while plugging in the Pico.');
   });

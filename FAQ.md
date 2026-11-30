@@ -21,12 +21,12 @@ Detailed guide for **Raspberry Pi Pico 2 W (RP2350)** hardware setup, **Windows 
 
 #### How do I flash the firmware onto the Pico 2 W in BOOTSEL mode?
 
-1. Download **`ds5-bridge-pico2w.uf2`** from the **GitHub Releases** tab (or the matching board firmware if using a Waveshare RP2350B-Plus-W).
+1. Download **`DS5-Bridge-Firmware-v<version>.uf2`** (for Pico 2 W) or **`DS5-Bridge-Firmware-Waveshare-v<version>.uf2`** (for Waveshare RP2350B-Plus-W) from the **GitHub Releases** tab.
 2. Unplug the Pico 2 W from all USB ports.
 3. Hold down the physical **`BOOTSEL`** button on the board.
 4. Plug the Pico 2 W into your computer using a **data-capable** USB cable (charge-only cables will not work).
 5. Release **`BOOTSEL`** as soon as a removable drive named **`RP2350`** appears in your file explorer.
-6. Copy `ds5-bridge-pico2w.uf2` to the root of the **`RP2350`** drive. The board will reboot automatically within a few seconds.
+6. Copy `DS5-Bridge-Firmware-v<version>.uf2` (or `DS5-Bridge-Firmware-Waveshare-v<version>.uf2`) to the root of the **`RP2350`** drive. The board will reboot automatically within a few seconds.
 
 > [!TIP]
 > For future firmware updates, you can either repeat the **`BOOTSEL`** procedure or use the built-in updater in `DS5 Bridge.exe` (**System** tab), which requires physical controller confirmation before switching the board into flash mode.
@@ -56,7 +56,6 @@ The RP2350 firmware stores **2 complete profiles in flash memory**, each holding
 | :--- | :--- |
 | **Short press on `BOOTSEL`** | Opens the Bluetooth pairing window |
 | **Quick double-click on `BOOTSEL`** | Toggles between **Profile 1 (PC)** and **Profile 2 (Steam Deck Dock)** |
-| **`PS + Mute` shortcut** *(if configured)* | Toggles between **Profile 1** and **Profile 2** directly from the controller |
 | **`PS + Create` (3 s on controller)** | Puts the DualSense into Bluetooth pairing mode |
 
 > [!NOTE]
@@ -68,7 +67,7 @@ The RP2350 firmware stores **2 complete profiles in flash memory**, each holding
 
 #### What do `DS5 Bridge.exe` and `AudioHelper` do?
 
-- **`DS5 Bridge.exe` (Companion App):** Configuration UI (*Overview*, *Game Profiles*, *Triggers*, *Audio*, *Lighting*, *Remapping*, *System*). It monitors running game processes in real time to automatically apply the right profile from the **90 calibrated presets** (plus your custom profiles), and restores your base profile when the game exits.
+- **`DS5 Bridge.exe` (Companion App):** Configuration UI (*Overview*, *Game Profiles*, *Triggers*, *Audio*, *Lighting*, *Remapping*, *System*). It monitors running game processes in real time to automatically apply the right profile from the **2,064 calibrated presets** (plus your custom profiles), and restores your base profile when the game exits.
 - **`AudioHelper` (bundled .NET WASAPI helper):** Captures Windows audio (or a specific game session) and routes it to the bridge's USB audio device to power the **controller speaker** and **audio-driven haptics** wirelessly.
 
 #### How do I disable Steam Input per game in Steam?
@@ -84,10 +83,10 @@ The RP2350 firmware stores **2 complete profiles in flash memory**, each holding
 
 #### Native DualSense Games vs. Genre-Calibrated Games
 
-- **Native DualSense Games (43 calibrated titles):**
+- **Native DualSense Games (125 calibrated titles):**
   - The bridge exposes a native **`DualSense`** USB device with 48 kHz USB audio enabled (`quietMode: false`).
   - **Real-time cohabitation:** The game directly drives adaptive trigger resistance, 48 kHz haptic audio, and dynamic lightbar colors, while DS5 Bridge enforces your max intensity caps (e.g., 90–100%) and radial deadzones without interfering.
-- **Genre-Calibrated Games (47 calibrated titles) & Unlisted Games:**
+- **Genre-Calibrated Games (1,939 calibrated titles) & Unlisted Games:**
   - DS5 Bridge selects the optimal USB persona (`DualSense`, `DS4`, or `Xbox 360 / XInput`).
   - Adaptive triggers are set to **0% parasitic resistance** (smooth free travel).
   - **Quiet mode (`quietMode`)** mutes the unused audio stage to prevent idle speaker hiss when no native controller audio stream is present.
@@ -114,7 +113,7 @@ You do **not** need to install `DS5 Bridge.exe` or `AudioHelper.exe` on Steam De
 
 1. Pre-configure **Profile 2** in `DS5 Bridge.exe` on Windows (recommended: **`DualSense`** mode, `1000 Hz` polling, preferred trigger intensity).
 2. Plug the Pico 2 W into a USB port on your **Steam Deck Dock**.
-3. Switch the bridge to **Profile 2 (Steam Deck Dock)** via a **double-click on `BOOTSEL`** or **`PS + Mute`**.
+3. Switch the bridge to **Profile 2 (Steam Deck Dock)** via a quick **double-click on `BOOTSEL`**.
 4. Turn on your DualSense: it connects to the Pico 2 W and SteamOS detects it immediately as a wired USB DualSense.
 5. On Proton games with native DualSense support, **disable Steam Input** in the game's Controller properties on SteamOS.
 
@@ -143,7 +142,7 @@ If SteamOS keeps switching audio back to the controller on reconnect:
 #### How does DS5 Bridge work on Linux Desktop?
 
 - **Kernel Support:** The Linux kernel includes the native **`hid-playstation`** driver, which immediately recognizes the USB DualSense exposed by the Pico 2 W (including in Steam / Proton).
-- **Companion Scope:** `DS5 Bridge.exe` and `AudioHelper` are **Windows** binaries (Electron + .NET WASAPI). On Linux, you get full hardware bridge functionality (Profile 1 / Profile 2 in flash, `BOOTSEL` / `PS + Mute` switching, native triggers, and vibration).
+- **Companion Scope:** `DS5 Bridge.exe` and `AudioHelper` are **Windows** binaries (Electron + .NET WASAPI). On Linux, you get full hardware bridge functionality (Profile 1 / Profile 2 in flash, `BOOTSEL` double-click switching, native triggers, and vibration).
 
 <details>
 <summary>Optional: Linux udev rule if HID access fails for standard users</summary>
@@ -173,7 +172,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 The Git repository only tracks source code, open assets, and build scripts (large compiled binaries are not committed to Git).
 To get ready-to-use binaries:
 - Open the **Releases** tab on **`Katkat95/DS5_Bridge`**.
-- Download **`ds5-bridge-pico2w.uf2`** (for Pico 2 W) and the **Windows installer / archive** containing `DS5 Bridge.exe`.
+- Download **`DS5-Bridge-Firmware-v<version>.uf2`** (for Pico 2 W) or **`DS5-Bridge-Firmware-Waveshare-v<version>.uf2`** (for Waveshare RP2350B-Plus-W) and the **Windows installer / archive** containing `DS5 Bridge.exe`.
 
 #### Why are launchers and updaters ignored during the library scan?
 
@@ -204,12 +203,12 @@ Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP
 
 #### Comment flasher le firmware sur le Pico 2 W en mode BOOTSEL ?
 
-1. Téléchargez **`ds5-bridge-pico2w.uf2`** depuis l'onglet **Releases** du dépôt GitHub (ou le fichier adapté si vous utilisez une carte Waveshare RP2350B-Plus-W).
+1. Téléchargez **`DS5-Bridge-Firmware-v<version>.uf2`** (pour Pico 2 W) ou **`DS5-Bridge-Firmware-Waveshare-v<version>.uf2`** (pour Waveshare RP2350B-Plus-W) depuis l'onglet **Releases** du dépôt GitHub.
 2. Débranchez le Pico 2 W de tout port USB.
 3. Maintenez le bouton physique **`BOOTSEL`** enfoncé sur la carte.
 4. Branchez le Pico 2 W à votre ordinateur avec un câble **compatible données** (les câbles « charge seule » ne fonctionnent pas).
 5. Relâchez **`BOOTSEL`** dès qu'un lecteur amovible nommé **`RP2350`** apparaît dans votre explorateur de fichiers.
-6. Copiez-collez `ds5-bridge-pico2w.uf2` à la racine du lecteur **`RP2350`**. La carte redémarre automatiquement en quelques secondes.
+6. Copiez-collez `DS5-Bridge-Firmware-v<version>.uf2` (ou `DS5-Bridge-Firmware-Waveshare-v<version>.uf2`) à la racine du lecteur **`RP2350`**. La carte redémarre automatiquement en quelques secondes.
 
 > [!TIP]
 > Pour une **mise à jour ultérieure** du firmware, vous pouvez soit répéter la procédure **`BOOTSEL`**, soit utiliser l'outil intégré dans `DS5 Bridge.exe` (onglet **System**), qui demande une confirmation physique sur la manette avant de basculer la carte en mode flash.
@@ -239,7 +238,6 @@ Le firmware RP2350 embarque **2 profils complets en mémoire flash**, chacun pou
 | :--- | :--- |
 | **Appui bref sur `BOOTSEL`** | Ouvre la fenêtre d'appairage Bluetooth |
 | **Double-clic rapide sur `BOOTSEL`** | Bascule entre **Profil 1 (PC)** et **Profil 2 (Steam Deck Dock)** |
-| **Raccourci `PS + Mute`** *(si configuré)* | Bascule entre **Profil 1** et **Profil 2** directement depuis la manette |
 | **`PS + Create` (3 s sur manette)** | Met la DualSense en mode appairage Bluetooth |
 
 > [!NOTE]
@@ -251,7 +249,7 @@ Le firmware RP2350 embarque **2 profils complets en mémoire flash**, chacun pou
 
 #### Quel est le rôle de `DS5 Bridge.exe` et d'`AudioHelper` ?
 
-- **`DS5 Bridge.exe` (Application Companion)** : interface de configuration du pont (*Overview*, *Game Profiles*, *Triggers*, *Audio*, *Lighting*, *Remapping*, *System*). Elle surveille les processus de jeu en cours pour appliquer automatiquement le bon profil parmi les **90 profils calibrés** (et vos profils personnalisés), puis restaure votre profil de base à la sortie du jeu.
+- **`DS5 Bridge.exe` (Application Companion)** : interface de configuration du pont (*Overview*, *Game Profiles*, *Triggers*, *Audio*, *Lighting*, *Remapping*, *System*). Elle surveille les processus de jeu en cours pour appliquer automatiquement le bon profil parmi les **2 064 profils calibrés** (et vos profils personnalisés), puis restaure votre profil de base à la sortie du jeu.
 - **`AudioHelper` (utilitaire WASAPI .NET intégré)** : capture le flux audio Windows (ou d'un jeu spécifique) et le redirige vers le périphérique audio USB du pont afin d'alimenter le **haut-parleur de la manette** et l'**haptique audio** sans câble.
 
 #### Comment désactiver Steam Input par jeu dans Steam ?
@@ -267,10 +265,10 @@ Le firmware RP2350 embarque **2 profils complets en mémoire flash**, chacun pou
 
 #### Jeux DualSense natifs vs Jeux calibrés par genre
 
-- **Jeux DualSense natifs (43 titres calibrés)** :
+- **Jeux DualSense natifs (125 titres calibrés)** :
   - Le pont expose la manette en mode **`DualSense`** USB natif avec l'audio USB 48 kHz actif (`quietMode: false`).
   - **Cohabitation en temps réel :** le jeu pilote lui-même la résistance des gâchettes adaptatives, les effets audio haptiques 48 kHz et la couleur dynamique de la barre lumineuse. En parallèle, DS5 Bridge applique votre enveloppe d'intensité maximale (ex. 90–100 %) et vos zones mortes radiales sans altérer la logique du jeu.
-- **Jeux calibrés par genre (47 titres calibrés) & jeux hors catalogue** :
+- **Jeux calibrés par genre (1 939 titres calibrés) & jeux hors catalogue** :
   - Selon le jeu, DS5 Bridge choisit le mode de sortie optimal (`DualSense`, `DS4` ou `Xbox 360 / XInput`).
   - Les gâchettes adaptatives sont forcées à **0 % de résistance parasite** (course libre fluide).
   - Le **mode silencieux (`quietMode`)** coupe l'étage audio inutilisé pour éviter tout bruit de fond ou souffle sur le haut-parleur de la manette lorsqu'aucun flux haptique natif n'est envoyé.
@@ -297,7 +295,7 @@ Vous n'avez besoin d'installer **ni `DS5 Bridge.exe` ni `AudioHelper.exe`** sur 
 
 1. Configurez au préalable votre **Profil 2** dans `DS5 Bridge.exe` sur Windows (recommandé : mode **`DualSense`**, polling `1000 Hz`, intensité des gâchettes adaptée à vos préférences).
 2. Branchez le Pico 2 W sur un port USB du **dock du Steam Deck**.
-3. Basculez le pont sur le **Profil 2 (Steam Deck Dock)** via un **double-clic sur `BOOTSEL`** ou le raccourci **`PS + Mute`**.
+3. Basculez le pont sur le **Profil 2 (Steam Deck Dock)** via un **double-clic rapide sur `BOOTSEL`**.
 4. Allumez votre DualSense : elle se connecte au Pico 2 W et SteamOS la détecte immédiatement comme une DualSense filaire USB.
 5. Sur les jeux compatibles DualSense natifs sous Proton, pensez à **désactiver Steam Input** dans les propriétés du jeu sur SteamOS.
 
@@ -326,7 +324,7 @@ Si SteamOS continue de rediriger le son vers la manette à chaque reconnexion :
 #### Comment fonctionne DS5 Bridge sous Linux Desktop ?
 
 - **Prise en charge noyau :** le noyau Linux inclut le pilote natif **`hid-playstation`**, qui reconnaît immédiatement la DualSense USB émulée par le Pico 2 W (y compris sous Steam / Proton).
-- **Périmètre du Companion :** `DS5 Bridge.exe` et `AudioHelper` sont des binaires **Windows** (Electron + .NET WASAPI). Sous Linux, vous profitez pleinement du pont matériel (Profil 1 / Profil 2 en flash, bascule `BOOTSEL` / `PS + Mute`, gâchettes natives et vibrations).
+- **Périmètre du Companion :** `DS5 Bridge.exe` et `AudioHelper` sont des binaires **Windows** (Electron + .NET WASAPI). Sous Linux, vous profitez pleinement du pont matériel (Profil 1 / Profil 2 en flash, bascule par double-clic `BOOTSEL`, gâchettes natives et vibrations).
 
 <details>
 <summary>Optionnel : Règle udev Linux si le périphérique HID n'est pas accessible en utilisateur standard</summary>
@@ -356,7 +354,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 Le dépôt Git contient uniquement les sources, les assets libres et les scripts de build (les gros binaires compilés ne sont pas versionnés dans Git).
 Pour récupérer les fichiers prêts à l'emploi :
 - Rendez-vous dans l'onglet **Releases** du dépôt GitHub **`Katkat95/DS5_Bridge`**.
-- Vous y trouverez le firmware **`ds5-bridge-pico2w.uf2`** (pour le Pico 2 W) ainsi que l'**installateur / archive Windows** contenant `DS5 Bridge.exe`.
+- Vous y trouverez le firmware **`DS5-Bridge-Firmware-v<version>.uf2`** (pour Pico 2 W) ou **`DS5-Bridge-Firmware-Waveshare-v<version>.uf2`** (pour Waveshare RP2350B-Plus-W) ainsi que l'**installateur / archive Windows** contenant `DS5 Bridge.exe`.
 
 #### Pourquoi certains exécutables (launchers, updaters) sont-ils ignorés lors du scan de bibliothèque ?
 

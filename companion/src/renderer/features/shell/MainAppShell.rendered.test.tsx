@@ -77,8 +77,8 @@ describe('MainAppShell', () => {
 
     const brand = shell.querySelector('.hero-card .sidebar-brand')!;
     expect(brand.getAttribute('data-l10n')).toBe('off');
-    expect(brand.getAttribute('aria-label')).toBe('SenseBridge');
-    expect(brand.querySelector('.sidebar-brand-primary')?.textContent).toBe('Sense');
+    expect(brand.getAttribute('aria-label')).toBe('DS5 Bridge');
+    expect(brand.querySelector('.sidebar-brand-primary')?.textContent).toBe('DS5');
     expect(brand.querySelector('.sidebar-brand-accent')?.textContent).toBe('Bridge');
     expect(brand.querySelector('svg.bridge-mark')).not.toBeNull();
 
@@ -89,8 +89,8 @@ describe('MainAppShell', () => {
   it('labels the X button Quit when Quit on Close is on', () => {
     const host = render(<ShellHarness closeButtonQuits />);
     const close = host.querySelectorAll('.window-actions button')[2];
-    expect(close.getAttribute('aria-label')).toBe('Quit SenseBridge');
-    expect(close.getAttribute('title')).toBe('Quit SenseBridge');
+    expect(close.getAttribute('aria-label')).toBe('Quit DS5 Bridge');
+    expect(close.getAttribute('title')).toBe('Quit DS5 Bridge');
   });
 
   it('groups navigation like Kitsune Input and pins Settings alone below the list', () => {

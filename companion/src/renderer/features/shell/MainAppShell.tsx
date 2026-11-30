@@ -59,7 +59,7 @@ export function MainAppShell({
   closeButtonQuits = false,
   appActionPending = false
 }: MainAppShellProps) {
-  const closeLabel = closeButtonQuits ? 'Quit SenseBridge' : 'Hide to tray';
+  const closeLabel = closeButtonQuits ? 'Quit DS5 Bridge' : 'Hide to tray';
   function handleWindowChromeMouseDown(event: ReactMouseEvent<HTMLElement>): void {
     const target = event.target as HTMLElement;
     if (target.closest(INTERACTIVE_CHROME)) return;

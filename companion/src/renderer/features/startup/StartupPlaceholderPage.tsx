@@ -25,12 +25,12 @@ export function StartupPlaceholderPage({ title }: { readonly title: string }) {
       className="control-page startup-placeholder-page active"
       role="status"
       aria-busy="true"
-      aria-label="Starting SenseBridge"
+      aria-label="Starting DS5 Bridge"
     >
       <div className="feature-heading">
         <div>
           <h2>{title}</h2>
-          <p>Starting SenseBridge…</p>
+          <p>Starting DS5 Bridge…</p>
         </div>
       </div>
       <div className="startup-placeholder-grid" aria-hidden="true">

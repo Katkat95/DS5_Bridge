@@ -52,7 +52,7 @@ export class RendererFailureBoundary extends Component<
       <main className="shell renderer-failure" role="alert" aria-live="assertive">
         <section className="renderer-failure-card" aria-labelledby="renderer-failure-title">
           <span className="renderer-failure-eyebrow">Renderer stopped</span>
-          <h1 id="renderer-failure-title">SenseBridge could not finish loading</h1>
+          <h1 id="renderer-failure-title">DS5 Bridge could not finish loading</h1>
           <p>
             Reload the app to try again. If this keeps happening, keep the terminal output so the
             renderer error can be diagnosed.

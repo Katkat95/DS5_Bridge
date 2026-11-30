@@ -462,8 +462,6 @@ function ensureMainWindow(): BrowserWindow {
   }
   const window = createWindow(appSettingsStore?.get().uiScalePercent ?? currentUiScalePercent());
   mainWindow = window;
-  window.on('maximize', sendWindowMaximizedState);
-  window.on('unmaximize', sendWindowMaximizedState);
   // Snapshots are not pushed to a hidden window; catch it up when it returns.
   const sendLatestSnapshot = () => {
     if (bridgeService) {
@@ -1300,9 +1298,13 @@ function registerIpc(service: BridgeService): void {
     const bannerDir = path.join(app.getPath('userData'), 'game-banners');
     return importCustomGameBanner(result.filePaths[0], String(profileId), bannerDir);
   });
-  ipcMain.handle('bridge:getGameBannerDataUrl', (_event, bannerPath: string | null) => (
-    readBannerAsDataUrl(bannerPath)
-  ));
+  ipcMain.handle('bridge:getGameBannerDataUrl', (_event, bannerPath: string | null) => {
+    if (typeof bannerPath !== 'string' || bannerPath.trim().length === 0) {
+      return null;
+    }
+    const bannerDir = path.join(app.getPath('userData'), 'game-banners');
+    return readBannerAsDataUrl(bannerPath, bannerDir);
+  });
   ipcMain.handle('bridge:setNotifyMicMute', (_event, value: boolean) => (
     service.setNotifyMicMute(Boolean(value))
   ));
