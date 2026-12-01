@@ -31,7 +31,7 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 ```text
 ┌──────────────────────────┐        Bluetooth        ┌───────────────────────────────┐        USB HID + 48 kHz Audio        ┌────────────────────────────────────┐
 │  DualSense / Edge        │ ◄─────────────────────► │  Raspberry Pi Pico 2 W        │ ◄──────────────────────────────────► │  Windows PC · Steam Deck Dock ·    │
-│  (Wireless, 1000 Hz)     │   L2CAP HID + Haptics   │  (RP2350 · 2 flash profiles)  │   Native USB enumeration (0 drivers) │  Linux Desktop (Plug & Play)       │
+│  (Wireless, 1000 Hz)     │   L2CAP HID + Haptics   │  (RP2350 · 2 flash profiles)  │   Native USB enumeration (0 drivers) │  ROG Ally Dock · Linux             │
 └──────────────────────────┘                         └───────────────────────────────┘                                      └────────────────────────────────────┘
                                                                     ▲
                                                                     │ USB Vendor HID (optional, Windows)
@@ -80,8 +80,8 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 
 - **Microcontroller Board:** Raspberry Pi **Pico 2 W** (or **Waveshare RP2350B-Plus-W**)
 - **Controller:** Sony **DualSense** or **DualSense Edge**
-- **Cable / Adapter:** Data-capable **USB-A / USB-C to Micro-B** cable (or OTG adapter) to connect the Pico 2 W to your PC or Steam Deck dock
-- **Host OS:** Windows 10 / 11 (x64) for the Companion App, or SteamOS / Linux in standalone mode
+- **Cable / Adapter:** Data-capable **USB-A / USB-C to Micro-B** cable (or OTG/dock adapter) to connect the Pico 2 W to your PC, **Steam Deck Dock**, or **ASUS ROG Ally** dock
+- **Host OS:** Windows 10 / 11 (x64, including **ASUS ROG Ally** on Windows) for the Companion App, or **SteamOS / Bazzite / Linux** in standalone mode
 
 ### Setup in 4 Steps
 
@@ -125,7 +125,7 @@ The Companion app monitors running game processes in real time, applies the matc
 
 ## Full FAQ & Detailed Guides
 
-Looking for step-by-step instructions for **docked Steam Deck**, **Linux Desktop**, **SteamOS HDMI/TV audio routing**, **Steam Input / audio troubleshooting**, or **`AGPL-3.0` customization rules**?
+Looking for step-by-step instructions for **docked Steam Deck**, **ASUS ROG Ally** (Windows / Armoury Crate & SteamOS/Bazzite), **Linux Desktop**, **HDMI/TV audio routing**, or **`AGPL-3.0` customization rules**?
 
 👉 **[Read the Full FAQ — English & Français (FAQ.md)](./FAQ.md)**
 

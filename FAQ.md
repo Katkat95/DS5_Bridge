@@ -6,13 +6,13 @@
 
 ## English
 
-Detailed guide for **Raspberry Pi Pico 2 W (RP2350)** hardware setup, **Windows PC** usage, **docked Steam Deck (SteamOS)** & **Linux**, and **`AGPL-3.0`** customization rules.
+Detailed guide for **Raspberry Pi Pico 2 W (RP2350)** hardware setup, **Windows PC** usage, **docked Steam Deck & ASUS ROG Ally**, **Linux**, and **`AGPL-3.0`** customization rules.
 
 ### Contents (EN)
 
 1. [Hardware, Flashing & Pairing (Pico 2 W / RP2350)](#1-hardware-flashing--pairing-pico-2-w--rp2350)
 2. [Windows PC & Gaming Usage](#2-windows-pc--gaming-usage)
-3. [Steam Deck (SteamOS) & Linux](#3-steam-deck-steamos--linux)
+3. [Handhelds (Steam Deck, ASUS ROG Ally) & Linux](#3-handhelds-steam-deck-asus-rog-ally--linux)
 4. [Repository, Releases & Customization](#4-repository-releases--customization)
 
 ---
@@ -52,10 +52,12 @@ Detailed guide for **Raspberry Pi Pico 2 W (RP2350)** hardware setup, **Windows 
 
 The RP2350 firmware stores **2 complete profiles in flash memory**, each holding a USB persona (`DualSense`, `DualSense Edge`, `DS4`, `Xbox 360`), trigger/speaker levels, quiet mode, and deadzones:
 
-| Hardware Action | Effect |
+| Hardware / Controller Action | Effect |
 | :--- | :--- |
 | **Short press on `BOOTSEL`** | Opens the Bluetooth pairing window |
 | **Quick double-click on `BOOTSEL`** | Toggles between **Profile 1 (PC)** and **Profile 2 (Steam Deck Dock)** |
+| **`PS + Touchpad` (2.5 s on controller)** | Toggles **Profile 1 / Profile 2** wirelessly (3 LED flashes + brief rumble) |
+| **`Mute + D-Pad Up / Down`** | Adjusts speaker gain (`±10%`) or haptics gain (`±20%` in Quiet Mode / Profile 2) |
 | **`PS + Create` (3 s on controller)** | Puts the DualSense into Bluetooth pairing mode |
 
 > [!NOTE]
@@ -105,7 +107,15 @@ The RP2350 firmware stores **2 complete profiles in flash memory**, each holding
 
 ---
 
-### 3. Steam Deck (SteamOS) & Linux
+### 3. Handhelds (Steam Deck, ASUS ROG Ally) & Linux
+
+#### How do I use DS5 Bridge on an ASUS ROG Ally (Windows 11 or SteamOS / Bazzite)?
+
+- **On Windows 11 (Stock ROG Ally / ROG Ally X):**
+  1. Connect the Pico 2 W to your ROG Ally's USB-C dock or OTG adapter.
+  2. Open **Armoury Crate Command Center** (left quick-menu button) and toggle **Embedded Controller → Off** so Windows games assign **Player 1** to your DualSense instead of the built-in gamepad.
+  3. Install and run `DS5 Bridge.exe` (and `AudioHelper`) just like on a Windows PC to get automatic per-game switching across all **2,064 calibrated presets** and WASAPI audio/haptics.
+- **On SteamOS / Bazzite:** Use **Profile 2** in standalone mode (`BOOTSEL` double-click or `PS + Touchpad` for 2.5 s) exactly like a docked Steam Deck — no companion software needed.
 
 #### How do I use DS5 Bridge on a docked Steam Deck?
 
@@ -188,13 +198,13 @@ Yes, under the terms of **`AGPL-3.0-only`** and trademark law:
 
 ## Français
 
-Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP2350)**, l'utilisation sur **PC Windows**, le jeu sur **Steam Deck docké (SteamOS)** et **Linux**, ainsi que les règles de personnalisation sous licence **`AGPL-3.0`**.
+Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP2350)**, l'utilisation sur **PC Windows**, les consoles portables (**Steam Deck docké & ASUS ROG Ally**), **Linux**, et les règles de personnalisation sous licence **`AGPL-3.0`**.
 
 ### Sommaire (FR)
 
 1. [Matériel, Flashage & Appairage (Pico 2 W / RP2350)](#1-matériel-flashage--appairage-pico-2-w--rp2350)
 2. [Utilisation sur PC Windows & Jeu](#2-utilisation-sur-pc-windows--jeu)
-3. [Steam Deck (SteamOS) & Linux](#3-steam-deck-steamos--linux)
+3. [Consoles portables (Steam Deck, ASUS ROG Ally) & Linux](#3-consoles-portables-steam-deck-asus-rog-ally--linux)
 4. [Dépôt, Releases & Personnalisation](#4-dépôt-releases--personnalisation)
 
 ---
@@ -234,10 +244,12 @@ Guide détaillé pour l'installation matérielle sur **Raspberry Pi Pico 2 W (RP
 
 Le firmware RP2350 embarque **2 profils complets en mémoire flash**, chacun pouvant mémoriser un mode de sortie USB (`DualSense`, `DualSense Edge`, `DS4`, `Xbox 360`), des niveaux de gâchettes/haut-parleur, le mode silencieux et des zones mortes :
 
-| Action matérielle | Effet |
+| Action matérielle / manette | Effet |
 | :--- | :--- |
 | **Appui bref sur `BOOTSEL`** | Ouvre la fenêtre d'appairage Bluetooth |
 | **Double-clic rapide sur `BOOTSEL`** | Bascule entre **Profil 1 (PC)** et **Profil 2 (Steam Deck Dock)** |
+| **`PS + Pavé tactile` (2,5 s sur manette)** | Bascule **Profil 1 / Profil 2** sans fil (3 flashs LED + brève vibration) |
+| **`Mute + D-Pad Haut / Bas`** | Ajuste le gain haut-parleur (`±10 %`) ou haptique (`±20 %` en Mode Silencieux / Profil 2) |
 | **`PS + Create` (3 s sur manette)** | Met la DualSense en mode appairage Bluetooth |
 
 > [!NOTE]
@@ -287,7 +299,15 @@ Le firmware RP2350 embarque **2 profils complets en mémoire flash**, chacun pou
 
 ---
 
-### 3. Steam Deck (SteamOS) & Linux
+### 3. Consoles portables (Steam Deck, ASUS ROG Ally) & Linux
+
+#### Comment utiliser DS5 Bridge sur une ASUS ROG Ally (Windows 11 ou SteamOS / Bazzite) ?
+
+- **Sous Windows 11 (ROG Ally / ROG Ally X d'origine) :**
+  1. Branchez le Pico 2 W sur le dock USB-C ou l'adaptateur OTG de la ROG Ally.
+  2. Ouvrez le **Centre de commande Armoury Crate** (bouton d'accès rapide gauche) et désactivez **Contrôleur intégré → Désactivé** (*Embedded Controller: Off*) afin que les jeux assignent le **Joueur 1** à votre DualSense plutôt qu'aux contrôles de la console.
+  3. Installez et lancez `DS5 Bridge.exe` (et `AudioHelper`) comme sur un PC Windows pour profiter des **2 064 profils calibrés**, de la bascule automatique et de l'audio/haptique WASAPI.
+- **Sous SteamOS / Bazzite :** utilisez le **Profil 2** en mode autonome (double-clic `BOOTSEL` ou `PS + Pavé tactile` pendant 2,5 s) exactement comme sur un Steam Deck docké, sans logiciel compagnon.
 
 #### Comment utiliser DS5 Bridge sur Steam Deck docké ?
 
