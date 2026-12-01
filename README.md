@@ -9,13 +9,14 @@
 *Native USB adaptive triggers, cable-free 48 kHz audio & haptics, dual on-flash hardware profiles, and a 2,064-title calibrated catalog — 100% open source and offline-first.*
 
 <p>
+  <a href="https://github.com/Katkat95/DS5_Bridge/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Release-v1.1.0-f59e0b?style=flat-square" alt="Release: v1.1.0" /></a>
   <img src="https://img.shields.io/badge/Hardware-RP2350%20%2F%20Pico%202%20W-2563eb?style=flat-square" alt="Hardware: RP2350 / Pico 2 W" />
   <img src="https://img.shields.io/badge/Platforms-Windows%20%C2%B7%20SteamOS%20%C2%B7%20Linux-0ea5e9?style=flat-square" alt="Platforms: Windows, SteamOS, Linux" />
   <img src="https://img.shields.io/badge/Profiles-2%2C064%20Calibrated-7c3aed?style=flat-square" alt="Profiles: 2,064 Calibrated" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-10b981?style=flat-square" alt="License: AGPL-3.0" /></a>
 </p>
 
-[Overview](#overview) · [Comparison](#why-ds5-bridge) · [Quick Start](#quick-start) · [Features](#key-features) · [Full FAQ (EN / FR)](./FAQ.md) · [CHANGELOG.md](./CHANGELOG.md)
+[Overview](#overview) · [Comparison](#why-ds5-bridge) · [Quick Start](#quick-start) · [Features](#key-features) · [Compatibility](#portable-mode--hardware-compatibility) · [FAQ (EN / FR)](./FAQ.md) · [Changelog](./CHANGELOG.md)
 
 </div>
 
@@ -116,9 +117,9 @@ The Companion app monitors running game processes in real time, applies the matc
 - **Offline-First Updates:** optional catalog sync via `presets-manifest.json` with **SHA-256** verification and a hierarchical merge that never overwrites your custom profiles.
 
 ### 48 kHz USB Audio, Haptics & Dual On-Flash Hardware Profiles
-- **Cable-Free Audio & Haptics:** USB Audio Class 2.0 (4-channel 48 kHz) speaker + haptics, dedicated speaker DSP (`speaker_dsp.h`), RP2350-optimized Opus encoding, duplex microphone, and WASAPI audio mirroring via `AudioHelper`.
-- **2 On-Flash Profiles:** switch instantly between **Profile 1 (Windows PC)** and **Profile 2 (Steam Deck Dock)** with a quick double-click on **`BOOTSEL`**.
-- **Full Control:** independent radial stick deadzones, button remapping, chord shortcuts (`PS` / `LFN` / `RFN`), battery indicator on the lightbar, Wake-on-LAN (USB / 2.4 GHz Wi-Fi), and controller-confirmed bootloader entry.
+- **Cable-Free Audio & Haptics:** USB Audio Class 2.0 (4-channel 48 kHz) speaker + haptics, `5.1/7.1 + LFE` WASAPI downmix (`44.1–384 kHz`), soft-knee limiter, `175 ms` haptics safety watchdog, and dedicated speaker DSP (`speaker_dsp.h`).
+- **2 On-Flash Profiles & Controller Shortcuts:** Switch instantly between **Profile 1 (Windows PC)** and **Profile 2 (Steam Deck Dock)** via **`BOOTSEL` double-click** or **`PS + Touchpad` (2.5 s)**, and adjust speaker/haptics gain on the fly with **`Mute + D-Pad Up / Down`**.
+- **Full Control:** `StatusPillsBanner` with clickable status & temporary Quiet Mode, independent radial stick deadzones, button remapping, chord shortcuts (`PS` / `LFN` / `RFN`), Wake-on-LAN, and opt-in hardware backup mouse (`OFF` by default).
 
 ---
 
@@ -127,6 +128,26 @@ The Companion app monitors running game processes in real time, applies the matc
 Looking for step-by-step instructions for **docked Steam Deck**, **Linux Desktop**, **SteamOS HDMI/TV audio routing**, **Steam Input / audio troubleshooting**, or **`AGPL-3.0` customization rules**?
 
 👉 **[Read the Full FAQ — English & Français (FAQ.md)](./FAQ.md)**
+
+---
+
+## Portable Mode & Hardware Compatibility
+
+- **Portable Mode:** Create a `portable.flag` file or a `data/` folder next to `DS5 Bridge.exe` to store profiles, backups (`3` auto-backups max), rotating logs (`512 KB` / `500` lines), and preset cache locally instead of `%AppData%`. Always extract `.zip` archives completely before launching.
+- **Hardware Compatibility:**
+  - **Sony DualSense & DualSense Edge:** Full support (native adaptive triggers, HD haptics, speaker, 3.5 mm jack over Bluetooth, Edge rear paddles `LB/RB` & `Fn1/Fn2`).
+  - **Third-Party PS5 Controllers:** Basic HID input may work depending on the vendor, but proprietary Sony L2CAP audio, HD haptics, and adaptive triggers are not guaranteed.
+  - **USB-C Cable & Topology:** Use a **data-capable** cable (charge-only cables will power the RP2350 without enumerating HID/Audio), and keep the dongle away from USB 3.0 ports and `2.4 GHz` receivers when possible.
+
+### Windows Defender SmartScreen & SHA-256 Verification
+
+Unsigned open-source desktop binaries and `.NET 9.0` self-contained helpers may trigger **Windows Defender SmartScreen** (*Windows protected your PC*).
+- **SmartScreen:** Verify the SHA-256 hash below against the official GitHub Release notes, then click **More info** → **Run anyway**.
+- **Verify SHA-256 Integrity (PowerShell):**
+```powershell
+Get-FileHash .\DS5-Bridge-Companion-Setup-1.1.0.exe -Algorithm SHA256
+Get-FileHash .\DS5-Bridge-Firmware-v1.1.0.uf2 -Algorithm SHA256
+```
 
 ---
 
@@ -155,25 +176,7 @@ npm run build:app        # Build production main + renderer bundles
 
 </details>
 
-## Portable Mode, Hardware Compatibility & USB Topology (EN / FR)
-
-- **Portable Mode / Mode Portable:** Create a `portable.flag` file or a `data/` folder next to `DS5 Bridge.exe` to store profiles, backups (`3` auto-backups max), rotating logs (`512 KB` / `500` lines), and preset cache locally instead of `%AppData%`. Extract `.zip` archives completely before launching (running directly from `%TEMP%` is detected and flagged read-only).
-- **Hardware Compatibility / Compatibilité Matérielle:**
-  - **Sony DualSense & DualSense Edge:** Full support (native triggers, HD haptics, speaker, 3.5 mm jack over Bluetooth, Edge rear paddles `LB/RB` & `Fn1/Fn2`).
-  - **Third-Party PS5 Controllers / Manettes PS5 tierces:** Basic HID input may work depending on the vendor, but proprietary Sony L2CAP audio/HD haptics/adaptive triggers are not guaranteed.
-  - **USB-C Cable Note:** Use a **data-capable** USB-C cable (charge-only cables will power the RP2350 without enumerating HID/Audio).
-- **USB Topology / Topologie USB:** Keep the RP2350 dongle away from USB 3.0 ports and `2.4 GHz` wireless receivers to prevent radio interference; place USB 3.x capture cards on a separate root hub when possible.
-
-### Windows Defender SmartScreen, Antivirus False Positives & SHA-256 Verification
-
-Unsigned open-source desktop binaries and `.NET 9.0` self-contained helpers may trigger **Windows Defender SmartScreen** (*Windows protected your PC*) or heuristic antivirus warnings.
-- **SmartScreen:** Click **More info** (*Informations complémentaires*) → **Run anyway** (*Exécuter quand même*), only after verifying the file hash below.
-- **Verify SHA-256 Integrity (PowerShell):**
-```powershell
-Get-FileHash .\DS5-Bridge-Companion-Setup-1.1.0.exe -Algorithm SHA256
-Get-FileHash .\ds5_bridge.uf2 -Algorithm SHA256
-```
-Compare the output against the `.sha256` manifest published on the official GitHub Release.
+---
 
 ## License & Acknowledgments
 
