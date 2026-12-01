@@ -145,6 +145,13 @@ add_test(NAME cyw43_rx_packet_read_test COMMAND cyw43_rx_packet_read_test)
 add_test(NAME cyw43_tx_window_write_test COMMAND cyw43_tx_window_write_test)
 add_test(NAME cyw43_hci_receive_continuation_test COMMAND cyw43_hci_receive_continuation_test)
 add_test(NAME cyw43_hci_receive_unlimited_test COMMAND cyw43_hci_receive_unlimited_test)
+add_executable(v1_1_firmware_features_test
+    v1_1_firmware_features_test.cpp
+    ../../src/controller_output_policy.cpp
+)
+target_include_directories(v1_1_firmware_features_test PRIVATE ../../src)
+add_test(NAME v1_1_firmware_features_test COMMAND v1_1_firmware_features_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

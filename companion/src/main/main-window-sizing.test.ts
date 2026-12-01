@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAIN_WINDOW_BASE_HEIGHT,
   MAIN_WINDOW_BASE_WIDTH,
+  clampWindowBoundsToWorkArea,
   fitMainWindowToWorkArea
 } from './main-window-sizing';
 
@@ -32,5 +33,13 @@ describe('main window sizing', () => {
   it('falls back to the preferred zoom without a usable work area', () => {
     expect(fitMainWindowToWorkArea(60, null).zoomFactor).toBeCloseTo(0.75, 5);
     expect(fitMainWindowToWorkArea(60, { width: 0, height: Number.NaN }).zoomFactor).toBeCloseTo(0.75, 5);
+  });
+
+  it('clamps off-screen restored coordinates onto the visible work area', () => {
+    const clamped = clampWindowBoundsToWorkArea(
+      { x: 3200, y: -400, width: 1120, height: 630 },
+      { x: 0, y: 0, width: 1920, height: 1040 }
+    );
+    expect(clamped).toEqual({ x: 800, y: 0, width: 1120, height: 630 });
   });
 });

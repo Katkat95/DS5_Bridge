@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ALLOWED_BANNER_EXTENSIONS, isCanonicalBannerPathInDir } from './game-library-scanner';
+import { getFileLastWriteUtcMs, quarantineCorruptFile } from './profile-io-service';
 import {
   AUDIO_INTERLEAVE_DEFAULT,
   CHORD_ASSIGNABLE_BUTTON_IDS,
@@ -1255,6 +1256,7 @@ export class SettingsStore {
   private settings: CompanionSettings;
   private customSettings: CompanionSettings;
   private lastWrittenText: string | null = null;
+  private lastFileMtimeMs: number | null = null;
 
   constructor(public readonly userDataPath: string) {
     this.filePath = path.join(userDataPath, 'settings.json');
@@ -1262,6 +1264,18 @@ export class SettingsStore {
     const persisted = this.read();
     this.settings = persisted.settings;
     this.customSettings = persisted.customSettings;
+  }
+
+  hasExternalModification(): boolean {
+    const currentMtime = getFileLastWriteUtcMs(this.filePath);
+    return currentMtime !== null && this.lastFileMtimeMs !== null && currentMtime > this.lastFileMtimeMs;
+  }
+
+  reloadFromDisk(): CompanionSettings {
+    const persisted = this.read();
+    this.settings = persisted.settings;
+    this.customSettings = persisted.customSettings;
+    return this.get();
   }
 
   get(): CompanionSettings {
@@ -1526,6 +1540,7 @@ export class SettingsStore {
   private read(): { settings: CompanionSettings; customSettings: CompanionSettings } {
     try {
       const raw = fs.readFileSync(this.filePath, 'utf8');
+      this.lastFileMtimeMs = getFileLastWriteUtcMs(this.filePath);
       const parsed = migratePersistedSettings(JSON.parse(raw) as PersistedSettings);
       const settings = normalizeSettings(parsed, { allowedBannerDir: this.bannerDir });
       const fallbackCustom = settings.selectedPresetId === 'custom' ? settings : DEFAULT_SETTINGS;
@@ -1534,6 +1549,10 @@ export class SettingsStore {
         customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom, this.bannerDir)
       };
     } catch {
+      if (fs.existsSync(this.filePath)) {
+        quarantineCorruptFile(this.filePath);
+      }
+      this.lastFileMtimeMs = null;
       return {
         settings: cloneSettings(DEFAULT_SETTINGS),
         customSettings: customSettingsFrom(DEFAULT_SETTINGS, this.bannerDir)
@@ -1587,6 +1606,7 @@ export class SettingsStore {
       try { fs.rmSync(temporaryPath, { force: true }); } catch { /* best effort */ }
     }
     this.lastWrittenText = text;
+    this.lastFileMtimeMs = getFileLastWriteUtcMs(this.filePath);
   }
 }
 

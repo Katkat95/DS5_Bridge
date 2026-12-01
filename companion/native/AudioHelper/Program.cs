@@ -1489,8 +1489,10 @@ sealed class AudioHelper : IDisposable
         return hresult switch
         {
             AudioConstants.AudclntDeviceInUse => "device-in-use",
+            DS5Bridge.AudioHelper.WasapiResilienceGuard.AudclntEExclusiveModeNotAllowed => "exclusive-mode-not-allowed",
             AudioConstants.AudclntDeviceInvalidated => "device-invalidated",
             AudioConstants.AudclntUnsupportedFormat => "unsupported-format",
+            DS5Bridge.AudioHelper.WasapiResilienceGuard.ErrorDeviceNotConnected => "device-disconnected",
             _ => null
         };
     }
@@ -1780,8 +1782,7 @@ sealed class AudioHelper : IDisposable
         for (var frame = 0; frame < frameCount; frame++)
         {
             var offset = frame * frameBytes;
-            var left = ReadSample(buffer, byteCount, offset, format);
-            var right = channels > 1 ? ReadSample(buffer, byteCount, offset + bytesPerSample, format) : left;
+            ReadDownmixedStereoFrame(buffer, byteCount, offset, channels, bytesPerSample, format, out var left, out var right);
             if (AudioConstants.DiagnosticsEnabled)
             {
                 var peak = (int)Math.Round(Math.Max(Math.Abs(left), Math.Abs(right)) * 1000);
@@ -1795,7 +1796,9 @@ sealed class AudioHelper : IDisposable
             while (resampleCredit >= 1)
             {
                 var processed = ProcessReactiveHapticsSample(left, right);
-                AppendHapticsMirrorFrame(processed.Left, processed.Right);
+                AppendHapticsMirrorFrame(
+                    DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Left),
+                    DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Right));
                 resampleCredit -= 1;
             }
         }
@@ -1818,8 +1821,7 @@ sealed class AudioHelper : IDisposable
         for (var frame = 0; frame < frameCount; frame++)
         {
             var offset = frame * frameBytes;
-            var left = ReadSample(buffer, byteCount, offset, format);
-            var right = channels > 1 ? ReadSample(buffer, byteCount, offset + bytesPerSample, format) : left;
+            ReadDownmixedStereoFrame(buffer, byteCount, offset, channels, bytesPerSample, format, out var left, out var right);
             if (AudioConstants.DiagnosticsEnabled)
             {
                 var peak = (int)Math.Round(Math.Max(Math.Abs(left), Math.Abs(right)) * 1000);
@@ -1833,9 +1835,48 @@ sealed class AudioHelper : IDisposable
             while (resampleCredit >= 1)
             {
                 var processed = ProcessReactiveHapticsSample(left, right);
-                PushPicoInputSample(0, 0, processed.Left, processed.Right, true);
+                PushPicoInputSample(
+                    0,
+                    0,
+                    DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Left),
+                    DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Right),
+                    true);
                 resampleCredit -= 1;
             }
+        }
+    }
+
+    private static void ReadDownmixedStereoFrame(
+        byte[] buffer,
+        int byteCount,
+        int offset,
+        int channels,
+        int bytesPerSample,
+        WaveFormat format,
+        out float left,
+        out float right)
+    {
+        left = ReadSample(buffer, byteCount, offset, format);
+        right = channels > 1 ? ReadSample(buffer, byteCount, offset + bytesPerSample, format) : left;
+        if (channels == 6)
+        {
+            var fc = ReadSample(buffer, byteCount, offset + bytesPerSample * 2, format) * 0.7071f;
+            var lfe = ReadSample(buffer, byteCount, offset + bytesPerSample * 3, format) * 0.7071f;
+            var bl = ReadSample(buffer, byteCount, offset + bytesPerSample * 4, format) * 0.5f;
+            var br = ReadSample(buffer, byteCount, offset + bytesPerSample * 5, format) * 0.5f;
+            left += fc + lfe + bl;
+            right += fc + lfe + br;
+        }
+        else if (channels == 8)
+        {
+            var fc = ReadSample(buffer, byteCount, offset + bytesPerSample * 2, format) * 0.7071f;
+            var lfe = ReadSample(buffer, byteCount, offset + bytesPerSample * 3, format) * 0.7071f;
+            var bl = ReadSample(buffer, byteCount, offset + bytesPerSample * 4, format) * 0.45f;
+            var br = ReadSample(buffer, byteCount, offset + bytesPerSample * 5, format) * 0.45f;
+            var sl = ReadSample(buffer, byteCount, offset + bytesPerSample * 6, format) * 0.45f;
+            var sr = ReadSample(buffer, byteCount, offset + bytesPerSample * 7, format) * 0.45f;
+            left += fc + lfe + bl + sl;
+            right += fc + lfe + br + sr;
         }
     }
 

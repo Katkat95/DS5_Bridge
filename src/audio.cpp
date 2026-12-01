@@ -2324,7 +2324,12 @@ void __not_in_flash_func(audio_loop)() {
         audio_haptics_replace_rumble_clear_pending = false;
         controller_output_state_clear_classic_rumble();
     }
-    (void)controller_output_policy_poll_audio_haptics_producer(now);
+    if (
+        controller_output_policy_poll_haptics_watchdog(now)
+        || controller_output_policy_poll_audio_haptics_producer(now)
+    ) {
+        controller_output_state_clear_classic_rumble();
+    }
     process_mic_usb_output();
 
     if (!bt_is_controller_connected()) {
@@ -2334,6 +2339,14 @@ void __not_in_flash_func(audio_loop)() {
         if (speaker_route_active || last_audio_us != 0) {
             audio_handle_controller_disconnect();
         }
+        return;
+    }
+
+    if (usb_host_suspended_active()) {
+        controller_output_policy_reset_audio_haptics_producer();
+        controller_output_state_clear_classic_rumble();
+        clear_mic_queues();
+        discard_usb_audio_packets(AUDIO_LOOP_MAX_USB_READS);
         return;
     }
 

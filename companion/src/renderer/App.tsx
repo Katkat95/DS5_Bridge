@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import controllerImage from '../../../assets/controllers/dualsense-edge-front.svg';
+import { AppStateStore } from '../shared/app-state-store';
+import { BatteryPolicyCoordinator } from '../shared/battery-policy';
+import { ConnectionStateService } from '../shared/connection-state-service';
+import { useLocalization } from './common/localization';
 import { useDocumentVisible } from './common/use-document-visible';
 import { DeferredPage } from './common/DeferredPage';
+import { StatusPillsBanner } from './features/shell/StatusPillsBanner';
 import type { AppRuntime } from './composition/app-runtime';
 import { useAppActionLock } from './composition/use-app-action-lock';
 import { useAppAppearance } from './composition/use-app-appearance';
@@ -183,6 +188,63 @@ export function App() {
     notifications.focus(target);
   }
 
+  const { locale, translate } = useLocalization();
+  const isFrench = locale.toLowerCase().startsWith('fr');
+  const batteryCoordinator = useMemo(() => new BatteryPolicyCoordinator(), []);
+  const connectionService = useMemo(() => new ConnectionStateService(), []);
+
+  const statusPills = useMemo(() => {
+    if (!snapshot) {
+      return null;
+    }
+    const connSnap = connectionService.update({
+      bridgeConnected: connected,
+      controllerConnected,
+      controllerTransport: controllerConnected ? 'bluetooth' : 'none',
+      hidAccessState: connected ? 'ready' : 'disconnected'
+    });
+    const rawPowerState = snapshot.status?.rawPowerState ?? 0;
+    const chargeState = rawPowerState === 1 ? 'charging' : rawPowerState === 2 ? 'full' : 'discharging';
+    const batDecision = batteryCoordinator.evaluate({
+      rawPercent: snapshot.status?.batteryPercent ?? null,
+      chargeState,
+      ergonomicReductionEnabled: false,
+      ergonomicThresholdPercent: 20
+    });
+    const activeProfileName = snapshot.settings.gameProfiles.find(
+      (p) => p.id === snapshot.settings.activeGameProfileId
+    )?.name ?? null;
+    const controllerName = snapshot.status?.controllerType === 'dualsense-edge'
+      ? 'DualSense Edge'
+      : snapshot.status?.controllerType === 'dualsense'
+        ? 'DualSense'
+        : null;
+    const selectedBridgeName = snapshot.bridgeDevices?.bridges?.find((b) => b.selected)?.name ?? 'DS5 Bridge';
+    const pills = AppStateStore.buildPills({
+      bridgeConnected: connected,
+      bridgeBoardLabel: selectedBridgeName,
+      connection: connSnap,
+      battery: batDecision,
+      controllerName,
+      activeProfileName,
+      temporaryQuietMode: Boolean(snapshot.status?.quietModeEnabled || !snapshot.settings.speakerEnabled),
+      audioActive: Boolean(snapshot.status?.audioRecent),
+      wasapiExclusivePaused: false
+    });
+    const dongleText = connected
+      ? `${isFrench ? 'Dongle' : 'Dongle'} : ${selectedBridgeName}`
+      : (isFrench ? 'Dongle : Hors ligne' : 'Dongle: Offline');
+    const controllerText = controllerConnected
+      ? [controllerName ?? 'DualSense', batDecision.smoothedPercent !== null ? `${batDecision.smoothedPercent}%` : null]
+          .filter(Boolean)
+          .join(' · ')
+      : (isFrench ? 'Manette : En attente' : 'Controller: Waiting');
+    const profileText = activeProfileName
+      ? `${isFrench ? 'Profil' : 'Profile'} : ${activeProfileName}`
+      : (isFrench ? 'Profil : Par défaut' : 'Profile: Default');
+    return { ...pills, dongleText, controllerText, profileText };
+  }, [batteryCoordinator, connectionService, connected, controllerConnected, isFrench, snapshot]);
+
   // The shell renders at once; until the first snapshot arrives the device card
   // and page area show placeholders instead of a full-window splash screen.
   if (!snapshot || !settingsPage.model) {
@@ -263,7 +325,17 @@ export function App() {
       onToggleMaximize={() => void window.bridge.toggleMaximizeWindow()}
       onHide={() => void window.bridge.hideWindow()}
       closeButtonQuits={snapshot.settings.closeButtonQuits}
-      windowBarCenter={null}
+      windowBarCenter={statusPills ? (
+        <StatusPillsBanner
+          {...statusPills}
+          temporaryQuietMode={Boolean(snapshot.status?.quietModeEnabled || !snapshot.settings.speakerEnabled)}
+          regionLabel={translate('Bridge status summary')}
+          quietModeOnLabel={translate('Quiet Mode: ON')}
+          quietModeOffLabel={translate('Quiet Mode: OFF')}
+          onSelectTab={(tab) => selectControlTab(tab)}
+          onToggleQuietMode={() => void runAction('speaker-enabled', () => window.bridge.setSpeakerEnabled(!snapshot.settings.speakerEnabled))}
+        />
+      ) : null}
       windowBarTools={(
         <ShellNotifications
           rootRef={notifications.rootRef}

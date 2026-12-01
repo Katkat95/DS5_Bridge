@@ -155,6 +155,26 @@ npm run build:app        # Build production main + renderer bundles
 
 </details>
 
+## Portable Mode, Hardware Compatibility & USB Topology (EN / FR)
+
+- **Portable Mode / Mode Portable:** Create a `portable.flag` file or a `data/` folder next to `DS5 Bridge.exe` to store profiles, backups (`3` auto-backups max), rotating logs (`512 KB` / `500` lines), and preset cache locally instead of `%AppData%`. Extract `.zip` archives completely before launching (running directly from `%TEMP%` is detected and flagged read-only).
+- **Hardware Compatibility / Compatibilité Matérielle:**
+  - **Sony DualSense & DualSense Edge:** Full support (native triggers, HD haptics, speaker, 3.5 mm jack over Bluetooth, Edge rear paddles `LB/RB` & `Fn1/Fn2`).
+  - **Third-Party PS5 Controllers / Manettes PS5 tierces:** Basic HID input may work depending on the vendor, but proprietary Sony L2CAP audio/HD haptics/adaptive triggers are not guaranteed.
+  - **USB-C Cable Note:** Use a **data-capable** USB-C cable (charge-only cables will power the RP2350 without enumerating HID/Audio).
+- **USB Topology / Topologie USB:** Keep the RP2350 dongle away from USB 3.0 ports and `2.4 GHz` wireless receivers to prevent radio interference; place USB 3.x capture cards on a separate root hub when possible.
+
+### Windows Defender SmartScreen, Antivirus False Positives & SHA-256 Verification
+
+Unsigned open-source desktop binaries and `.NET 9.0` self-contained helpers may trigger **Windows Defender SmartScreen** (*Windows protected your PC*) or heuristic antivirus warnings.
+- **SmartScreen:** Click **More info** (*Informations complémentaires*) → **Run anyway** (*Exécuter quand même*), only after verifying the file hash below.
+- **Verify SHA-256 Integrity (PowerShell):**
+```powershell
+Get-FileHash .\DS5-Bridge-Companion-Setup-1.1.0.exe -Algorithm SHA256
+Get-FileHash .\ds5_bridge.uf2 -Algorithm SHA256
+```
+Compare the output against the `.sha256` manifest published on the official GitHub Release.
+
 ## License & Acknowledgments
 
 This repository is distributed under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

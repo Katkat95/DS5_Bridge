@@ -55,6 +55,7 @@ static_assert(PICO_FLASH_BANK_STORAGE_OFFSET >= 4 * FLASH_SECTOR_SIZE);
 static_assert(sizeof(FlashEnvelope) <= FLASH_PAGE_SIZE);
 
 HardwareProfile active_profile = HardwareProfile::PcWindows;
+ds5::hardware_profile::FlashWriteDebouncer profile_flash_debouncer;
 
 uintptr_t flash_read_base() {
 #if PICO_RP2040
@@ -179,6 +180,21 @@ HardwareProfile hardware_profile_set(HardwareProfile profile) {
         apply_profile_effects(active_profile, true);
     }
     return active_profile;
+}
+
+HardwareProfile hardware_profile_set_debounced(HardwareProfile profile, uint32_t now_ms) {
+    if (active_profile != profile) {
+        active_profile = profile;
+        profile_flash_debouncer.mark_dirty(now_ms);
+        apply_profile_effects(active_profile, true);
+    }
+    return active_profile;
+}
+
+void hardware_profile_poll(uint32_t now_ms) {
+    if (profile_flash_debouncer.poll_ready(now_ms)) {
+        (void)save_profile_to_flash(active_profile);
+    }
 }
 
 HardwareProfile hardware_profile_toggle() {

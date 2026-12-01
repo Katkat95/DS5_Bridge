@@ -7,6 +7,7 @@ void controller_output_policy_set_classic_rumble_gain(uint16_t gain_percent);
 uint16_t controller_output_policy_classic_rumble_gain();
 void controller_output_policy_set_classic_rumble_v1_enabled(bool enabled);
 bool controller_output_policy_classic_rumble_v1_enabled();
+void controller_output_policy_set_battery_status(uint8_t percent, uint8_t raw_power_state);
 // Audio Haptics Replace owns the actuators only while a producer is actually
 // delivering frames. Without a frame for this long, game rumble is restored.
 inline constexpr uint32_t kAudioHapticsProducerLeaseTimeoutUs = 250'000;
@@ -16,6 +17,8 @@ void controller_output_policy_set_audio_haptics_replace_requested(bool requested
 bool controller_output_policy_note_audio_haptics_producer_frame(uint32_t now_us);
 // Returns true when an expired producer lease was released.
 bool controller_output_policy_poll_audio_haptics_producer(uint32_t now_us);
+// Hardware safety watchdog (175 ms): returns true on trip when haptics frames stall.
+bool controller_output_policy_poll_haptics_watchdog(uint32_t now_us);
 void controller_output_policy_reset_audio_haptics_producer();
 bool controller_output_policy_audio_haptics_replace_active();
 uint8_t controller_output_policy_scale_classic_rumble_byte(uint8_t value);
@@ -44,5 +47,7 @@ bool controller_output_policy_sanitize_host_lightbar_payload(
 bool controller_output_policy_host_output_clears_lightbar(uint8_t const *payload, uint16_t len);
 // The host set a visible lightbar color, so the game owns the lightbar.
 bool controller_output_policy_host_output_sets_lightbar(uint8_t const *payload, uint16_t len);
+// Full mechanical reset frame on game exit / shutdown: zeroes motors, sets triggers Off, and clears lightbar.
+bool controller_output_policy_render_full_reset_payload(uint8_t *payload, uint16_t len);
 
 #endif // DS5_BRIDGE_CONTROLLER_OUTPUT_POLICY_H

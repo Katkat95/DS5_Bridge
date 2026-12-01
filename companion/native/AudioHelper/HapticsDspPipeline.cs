@@ -1,0 +1,190 @@
+using System;
+
+namespace DS5Bridge.AudioHelper;
+
+/// <summary>
+/// Zero-allocation audio-haptics DSP pipeline:
+/// - Surround 5.1 / 7.1 + LFE (.1) downmix to stereo
+/// - Subsonic 27.5 Hz 2nd-order Butterworth high-pass filter
+/// - Soft-knee audio-haptics compression & anti-saturation limiter
+/// - Bounded 20-30 ms drop-oldest ring buffer
+/// </summary>
+public sealed class HapticsDspPipeline
+{
+    public const int TargetSampleRate = 48000;
+    public const float SubsonicCutoffHz = 27.5f;
+    public const float SoftKneeThreshold = 0.70f;
+    public const float LimiterCeiling = 0.95f;
+    private const float DenormalThreshold = 1.0e-18f;
+
+    // 2nd-order Butterworth HPF @ 27.5 Hz, fs = 48000 Hz, Q = 1/sqrt(2)
+    private const float B0 = 0.9974576f;
+    private const float B1 = -1.9949152f;
+    private const float B2 = 0.9974576f;
+    private const float A1 = -1.9949087f;
+    private const float A2 = 0.9949217f;
+
+    private float z1L;
+    private float z2L;
+    private float z1R;
+    private float z2R;
+
+    public static bool IsSupportedInputSampleRate(int sampleRate) =>
+        sampleRate is 44100 or 48000 or 96000 or 192000 or 384000;
+
+    public void Reset()
+    {
+        z1L = z2L = z1R = z2R = 0f;
+    }
+
+    /// <summary>
+    /// Downmixes 1ch, 2ch, 4ch, 5.1 (6ch), or 7.1 (8ch) interleaved float frames
+    /// to stereo interleaved frames, folding LFE (.1) into both L and R channels.
+    /// </summary>
+    public static int DownmixToStereoWithLfe(
+        ReadOnlySpan<float> input,
+        int inputChannels,
+        Span<float> stereoOut)
+    {
+        if (inputChannels <= 0 || input.Length < inputChannels)
+        {
+            return 0;
+        }
+
+        int frameCount = Math.Min(input.Length / inputChannels, stereoOut.Length / 2);
+        for (int i = 0; i < frameCount; i++)
+        {
+            int src = i * inputChannels;
+            float l, r;
+            switch (inputChannels)
+            {
+                case 1:
+                    l = r = input[src];
+                    break;
+                case 2:
+                case 4:
+                    l = input[src];
+                    r = input[src + 1];
+                    break;
+                case 6: // 5.1: FL, FR, FC, LFE, BL, BR
+                {
+                    float fc = input[src + 2] * 0.7071f;
+                    float lfe = input[src + 3] * 0.7071f;
+                    float bl = input[src + 4] * 0.5f;
+                    float br = input[src + 5] * 0.5f;
+                    l = input[src] + fc + lfe + bl;
+                    r = input[src + 1] + fc + lfe + br;
+                    break;
+                }
+                case 8: // 7.1: FL, FR, FC, LFE, BL, BR, SL, SR
+                {
+                    float fc = input[src + 2] * 0.7071f;
+                    float lfe = input[src + 3] * 0.7071f;
+                    float bl = input[src + 4] * 0.45f;
+                    float br = input[src + 5] * 0.45f;
+                    float sl = input[src + 6] * 0.45f;
+                    float sr = input[src + 7] * 0.45f;
+                    l = input[src] + fc + lfe + bl + sl;
+                    r = input[src + 1] + fc + lfe + br + sr;
+                    break;
+                }
+                default:
+                    l = input[src];
+                    r = input[src + 1];
+                    break;
+            }
+
+            stereoOut[i * 2] = l;
+            stereoOut[i * 2 + 1] = r;
+        }
+
+        return frameCount;
+    }
+
+    public static float SoftKneeLimit(float x)
+    {
+        float absX = MathF.Abs(x);
+        if (absX <= SoftKneeThreshold)
+        {
+            return x;
+        }
+        float headroom = LimiterCeiling - SoftKneeThreshold;
+        float over = (absX - SoftKneeThreshold) / headroom;
+        float limited = SoftKneeThreshold + headroom * (over / (1.0f + over));
+        return x < 0f ? -limited : limited;
+    }
+
+    public void ProcessStereoInPlace(Span<float> stereoFrames)
+    {
+        int frames = stereoFrames.Length / 2;
+        for (int i = 0; i < frames; i++)
+        {
+            int idx = i * 2;
+            float inL = stereoFrames[idx];
+            float hpL = B0 * inL + z1L;
+            z1L = B1 * inL - A1 * hpL + z2L;
+            z2L = B2 * inL - A2 * hpL;
+            stereoFrames[idx] = SoftKneeLimit(hpL);
+
+            float inR = stereoFrames[idx + 1];
+            float hpR = B0 * inR + z1R;
+            z1R = B1 * inR - A1 * hpR + z2R;
+            z2R = B2 * inR - A2 * hpR;
+            stereoFrames[idx + 1] = SoftKneeLimit(hpR);
+        }
+
+        if (MathF.Abs(z1L) < DenormalThreshold) z1L = 0f;
+        if (MathF.Abs(z2L) < DenormalThreshold) z2L = 0f;
+        if (MathF.Abs(z1R) < DenormalThreshold) z1R = 0f;
+        if (MathF.Abs(z2R) < DenormalThreshold) z2R = 0f;
+    }
+}
+
+/// <summary>
+/// Bounded low-latency ring buffer (20-30 ms) using a drop-oldest policy
+/// to prevent audio-haptics lag accumulation without heap allocations.
+/// </summary>
+public sealed class BoundedLatencyRingBuffer
+{
+    private readonly float[] buffer;
+    private int head;
+    private int tail;
+    private int count;
+
+    public BoundedLatencyRingBuffer(int capacitySamples = 48000 * 2 * 25 / 1000) // 25 ms stereo @ 48 kHz
+    {
+        buffer = new float[Math.Max(2, capacitySamples)];
+    }
+
+    public int Capacity => buffer.Length;
+    public int Count => count;
+    public int DroppedSamples { get; private set; }
+
+    public void WriteDropOldest(ReadOnlySpan<float> samples)
+    {
+        for (int i = 0; i < samples.Length; i++)
+        {
+            if (count == buffer.Length)
+            {
+                tail = (tail + 1) % buffer.Length;
+                count--;
+                DroppedSamples++;
+            }
+            buffer[head] = samples[i];
+            head = (head + 1) % buffer.Length;
+            count++;
+        }
+    }
+
+    public int Read(Span<float> destination)
+    {
+        int toRead = Math.Min(destination.Length, count);
+        for (int i = 0; i < toRead; i++)
+        {
+            destination[i] = buffer[tail];
+            tail = (tail + 1) % buffer.Length;
+            count--;
+        }
+        return toRead;
+    }
+}

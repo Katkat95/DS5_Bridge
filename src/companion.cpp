@@ -1111,6 +1111,8 @@ void profile_switch_flash_loop() {
     apply_profile_switch_flash_step(profile_switch_gesture.poll_flash(now_ms));
 }
 
+void submit_classic_rumble_test_output(uint8_t right, uint8_t left);
+
 void trigger_profile_switch_rumble() {
     if (!bt_is_controller_connected()) {
         return;

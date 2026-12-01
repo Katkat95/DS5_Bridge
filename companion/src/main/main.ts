@@ -15,7 +15,13 @@ import {
   nukePicoFlash as copyPicoFlashNuke
 } from './pico-firmware-updater';
 import { DEFAULT_SETTINGS, SettingsStore } from './settings-store';
-import { fitMainWindowToWorkArea, type MainWindowPresentation } from './main-window-sizing';
+import { AppPathsProvider } from './app-paths-provider';
+import {
+  clampWindowBoundsToWorkArea,
+  fitMainWindowToWorkArea,
+  type MainWindowPresentation
+} from './main-window-sizing';
+import { RotatingLocalLogger } from './rotating-logger';
 import {
   TRAY_BATTERY_ICON_SCALE_FACTOR,
   TRAY_BATTERY_ICON_SIZE,
@@ -74,9 +80,9 @@ let bridgeService: BridgeService | null = null;
 let isQuitting = false;
 let shutdownComplete = false;
 // Ported from Kitsune Input: a tray start creates no window, and a window
-// left hidden this long is released (about 25-50 MiB of renderer memory)
+// left hidden this long is released (0% GPU/iGPU/UMA in tray)
 // and recreated on the next open.
-const MAIN_WINDOW_RETIRE_AFTER_HIDDEN_MS = 10 * 60_000;
+const MAIN_WINDOW_RETIRE_AFTER_HIDDEN_MS = 5_000;
 const MAIN_WINDOW_RETIRE_RETRY_MS = 60_000;
 let mainWindowRetireTimer: NodeJS.Timeout | null = null;
 let mainWindowShowPending = false;
@@ -148,12 +154,16 @@ function applyWindowScale(window: BrowserWindow, uiScalePercent: UiScalePercent,
   const { width, height, zoomFactor } = scaledWindowPresentation(uiScalePercent, workArea);
   const centerX = currentBounds.x + (currentBounds.width / 2);
   const centerY = currentBounds.y + (currentBounds.height / 2);
+  const clamped = clampWindowBoundsToWorkArea(
+    { x: currentBounds.x, y: currentBounds.y, width, height },
+    workArea
+  );
   const x = recenter
     ? Math.round(Math.max(workArea.x, Math.min(centerX - (width / 2), workArea.x + workArea.width - width)))
-    : currentBounds.x;
+    : clamped.x;
   const y = recenter
     ? Math.round(Math.max(workArea.y, Math.min(centerY - (height / 2), workArea.y + workArea.height - height)))
-    : currentBounds.y;
+    : clamped.y;
 
   window.webContents.setZoomFactor(zoomFactor);
   window.setMinimumSize(width, height);
@@ -288,6 +298,33 @@ function updateTrayIcon(snapshot: BridgeSnapshot): void {
   }
 }
 
+function trayLocaleLabels(localePreference: string | undefined) {
+  const isFrench = localePreference === 'fr'
+    || (localePreference === 'system' && app.getLocale().toLowerCase().startsWith('fr'));
+  if (isFrench) {
+    return {
+      gamePrefix: 'Jeu',
+      personaPrefix: 'Persona',
+      quietMode: 'Mode Silencieux (Audio Off)',
+      hardwareProfile: 'Profil matériel',
+      pcWindows: 'PC Windows',
+      steamDeckDock: 'Steam Deck Dock',
+      openApp: `Ouvrir ${APP_NAME}`,
+      quit: 'Quitter'
+    };
+  }
+  return {
+    gamePrefix: 'Game',
+    personaPrefix: 'Persona',
+    quietMode: 'Quiet Mode (Audio Off)',
+    hardwareProfile: 'Hardware Profile',
+    pcWindows: 'PC Windows',
+    steamDeckDock: 'Steam Deck Dock',
+    openApp: `Open ${APP_NAME}`,
+    quit: 'Quit'
+  };
+}
+
 function updateTrayMenu(snapshot: BridgeSnapshot): void {
   if (!tray) {
     return;
@@ -297,20 +334,22 @@ function updateTrayMenu(snapshot: BridgeSnapshot): void {
   const hwProfile = snapshot.status?.hardwareProfileMode ?? 'pc-windows';
   const persona = trayPersonaLabel(snapshot.status?.hostPersonaMode ?? snapshot.settings.hostPersonaMode);
   const activeGame = trayActiveGameName(snapshot);
-  const menuKey = `${connected}|${quietMode}|${hwProfile}|${persona}|${activeGame ?? ''}`;
+  const uiLocale = snapshot.settings.uiLocale;
+  const menuKey = `${uiLocale}|${connected}|${quietMode}|${hwProfile}|${persona}|${activeGame ?? ''}`;
   if (menuKey === lastTrayMenuKey) {
     return;
   }
   lastTrayMenuKey = menuKey;
+  const labels = trayLocaleLabels(uiLocale);
 
   const template: Electron.MenuItemConstructorOptions[] = [];
   if (activeGame) {
-    template.push({ label: `Game: ${activeGame}`, enabled: false });
+    template.push({ label: `${labels.gamePrefix}: ${activeGame}`, enabled: false });
   }
-  template.push({ label: `Persona: ${persona}`, enabled: false });
+  template.push({ label: `${labels.personaPrefix}: ${persona}`, enabled: false });
   template.push({ type: 'separator' });
   template.push({
-    label: 'Quiet Mode (Audio Off)',
+    label: labels.quietMode,
     type: 'checkbox',
     checked: quietMode,
     enabled: connected,
@@ -321,11 +360,11 @@ function updateTrayMenu(snapshot: BridgeSnapshot): void {
     }
   });
   template.push({
-    label: 'Hardware Profile',
+    label: labels.hardwareProfile,
     enabled: connected,
     submenu: [
       {
-        label: 'PC Windows',
+        label: labels.pcWindows,
         type: 'radio',
         checked: hwProfile === 'pc-windows',
         enabled: connected,
@@ -336,7 +375,7 @@ function updateTrayMenu(snapshot: BridgeSnapshot): void {
         }
       },
       {
-        label: 'Steam Deck Dock',
+        label: labels.steamDeckDock,
         type: 'radio',
         checked: hwProfile === 'steam-deck-dock',
         enabled: connected,
@@ -350,9 +389,9 @@ function updateTrayMenu(snapshot: BridgeSnapshot): void {
   });
   template.push(
     { type: 'separator' },
-    { label: `Open ${APP_NAME}`, click: showWindowCentered },
+    { label: labels.openApp, click: showWindowCentered },
     { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() }
+    { label: labels.quit, click: () => app.quit() }
   );
   tray.setContextMenu(Menu.buildFromTemplate(template));
 }
@@ -1488,6 +1527,24 @@ app.whenReady().then(async () => {
   app.setName(APP_NAME);
   ensureWindowsNotificationShortcut();
   Menu.setApplicationMenu(null);
+  const appPaths = new AppPathsProvider({
+    execPath: process.execPath,
+    appDataPath: app.getPath('appData')
+  });
+  if (appPaths.mode === 'portable') {
+    app.setPath('userData', appPaths.dataDir);
+  }
+  const appLogger = new RotatingLocalLogger(appPaths.logsDir);
+  if (appPaths.runningFromTempArchive) {
+    appLogger.append('WARN', 'Launched from an unextracted archive/temp folder; extract the ZIP before running.');
+    if (WINDOWS_REGISTRATION_ENABLED) {
+      void dialog.showMessageBox({
+        type: 'warning',
+        title: APP_NAME,
+        message: 'DS5 Bridge appears to be running directly from a temporary/compressed archive folder. Extract all files first so settings and backups persist.'
+      });
+    }
+  }
   const settingsStore = new SettingsStore(app.getPath('userData'));
   appSettingsStore = settingsStore;
   applyLaunchAtStartup(settingsStore.get().launchAtStartupEnabled);
@@ -1501,6 +1558,8 @@ app.whenReady().then(async () => {
   if (!shouldStartInTray()) {
     showWindowCentered();
   }
+  powerMonitor.on('suspend', () => bridgeService?.pausePollingFor(3000));
+  powerMonitor.on('lock-screen', () => bridgeService?.pausePollingFor(1500));
   powerMonitor.on('resume', () => scheduleMainWindowScaleRestore(true));
   powerMonitor.on('unlock-screen', () => scheduleMainWindowScaleRestore(true));
   screen.on('display-metrics-changed', () => scheduleMainWindowScaleRestore(true));

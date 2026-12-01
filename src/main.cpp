@@ -663,6 +663,10 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
     battery_led_home_pressed = controller_state.home;
     battery_led_mute_pressed = controller_state.mute;
     battery_led_last_percent = controller_state.battery_percent;
+    controller_output_policy_set_battery_status(
+        controller_state.battery_percent,
+        controller_state.raw_power_state
+    );
     poll_battery_led_indicator();
 
     critical_section_enter_blocking(&report_cs);
@@ -1081,6 +1085,7 @@ int main() {
         });
         RUN_MAIN_PHASE(WatchdogMainLoopPhase::Button, {
             button_check();
+            hardware_profile_poll(to_ms_since_boot(get_absolute_time()));
         });
         if (!wake_on_lan_quiet_gate()) {
             RUN_MAIN_PHASE(WatchdogMainLoopPhase::Lightbar, {

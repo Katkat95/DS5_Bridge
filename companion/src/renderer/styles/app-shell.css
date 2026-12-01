@@ -599,3 +599,116 @@
   color: var(--success);
   background: var(--success-bg);
 }
+
+/* Titlebar status pills (Dongle, Controller, Profile, Quiet Mode) */
+.status-pills-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.status-pill,
+.status-pill-quiet-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.status-pill:hover,
+.status-pill-quiet-toggle:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+
+.status-pill:focus-visible,
+.status-pill-quiet-toggle:focus-visible {
+  outline: 2px solid rgba(139, 92, 246, 0.75);
+  outline-offset: 2px;
+}
+
+.status-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background: #64748b;
+}
+
+.status-pill[data-pill-id="dongle"].status-pill--ok .status-pill__dot {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
+}
+
+.status-pill[data-pill-id="dongle"].status-pill--warning .status-pill__dot {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.55);
+}
+
+.status-pill[data-pill-id="dongle"].status-pill--error .status-pill__dot,
+.status-pill[data-pill-id="dongle"].status-pill--inactive .status-pill__dot {
+  background: #64748b;
+}
+
+.status-pill[data-pill-id="controller"].status-pill--ok .status-pill__dot,
+.status-pill[data-pill-id="controller"].status-pill--warning .status-pill__dot {
+  background: #8b5cf6;
+  box-shadow: 0 0 6px rgba(139, 92, 246, 0.6);
+}
+
+.status-pill[data-pill-id="controller"].status-pill--inactive .status-pill__dot,
+.status-pill[data-pill-id="controller"].status-pill--error .status-pill__dot {
+  background: #64748b;
+}
+
+.status-pill[data-pill-id="audio-profile"] {
+  background: rgba(139, 92, 246, 0.14);
+  border-color: rgba(139, 92, 246, 0.35);
+  color: #ede9fe;
+}
+
+.status-pill[data-pill-id="audio-profile"]:hover {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(139, 92, 246, 0.55);
+  color: #ffffff;
+}
+
+.status-pill[data-pill-id="audio-profile"] .status-pill__dot {
+  background: #8b5cf6;
+}
+
+.status-pill__icon,
+.status-pill-quiet-toggle__icon {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.status-pill-quiet-toggle.is-active {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fecaca;
+}
+
+.status-pill-quiet-toggle.is-active:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fee2e2;
+}

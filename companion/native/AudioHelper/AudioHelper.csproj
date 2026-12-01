@@ -10,6 +10,11 @@
     <Description>DS5 Bridge Audio Helper</Description>
     <Product>DS5 Bridge Audio Helper</Product>
     <Company>DS5 Bridge</Company>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <InformationalVersion>1.1.0</InformationalVersion>
+    <Copyright>Copyright (c) 2026 Katkat95 (AGPL-3.0-only)</Copyright>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">

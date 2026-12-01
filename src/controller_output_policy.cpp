@@ -1,6 +1,8 @@
 #include "controller_output_policy.h"
 
+#include "dualsense_battery_status.h"
 #include "dualsense_output.h"
+#include "haptics_watchdog.h"
 
 #if __has_include("pico.h")
 #include "pico.h"
@@ -17,6 +19,8 @@ bool classic_rumble_v1_enabled = false;
 bool audio_haptics_replace_requested = false;
 bool audio_haptics_replace_producer_active = false;
 uint32_t audio_haptics_replace_producer_last_frame_us = 0;
+ds5::haptics_watchdog::HapticsWatchdog haptics_safety_watchdog;
+ds5::dualsense_battery::Reading latest_battery_reading{};
 
 bool audio_haptics_replace_active() {
     return audio_haptics_replace_requested && audio_haptics_replace_producer_active;
@@ -40,6 +44,11 @@ bool controller_output_policy_classic_rumble_v1_enabled() {
     return classic_rumble_v1_enabled;
 }
 
+void controller_output_policy_set_battery_status(uint8_t percent, uint8_t raw_power_state) {
+    latest_battery_reading.percent = percent;
+    latest_battery_reading.raw_power_state = raw_power_state;
+}
+
 void controller_output_policy_set_audio_haptics_replace_requested(bool requested) {
     audio_haptics_replace_requested = requested;
 }
@@ -49,6 +58,7 @@ bool __not_in_flash_func(controller_output_policy_note_audio_haptics_producer_fr
     const bool activated = !audio_haptics_replace_producer_active;
     audio_haptics_replace_producer_active = true;
     audio_haptics_replace_producer_last_frame_us = now_us;
+    haptics_safety_watchdog.feed(now_us);
     return activated;
 }
 
@@ -65,9 +75,14 @@ bool controller_output_policy_poll_audio_haptics_producer(uint32_t now_us) {
     return true;
 }
 
+bool controller_output_policy_poll_haptics_watchdog(uint32_t now_us) {
+    return haptics_safety_watchdog.poll(now_us);
+}
+
 void controller_output_policy_reset_audio_haptics_producer() {
     audio_haptics_replace_producer_active = false;
     audio_haptics_replace_producer_last_frame_us = 0;
+    haptics_safety_watchdog.reset();
 }
 
 bool __not_in_flash_func(controller_output_policy_audio_haptics_replace_active)() {
@@ -76,7 +91,8 @@ bool __not_in_flash_func(controller_output_policy_audio_haptics_replace_active)(
 
 uint8_t controller_output_policy_scale_classic_rumble_byte(uint8_t value) {
     const uint32_t scaled = static_cast<uint32_t>(value) * classic_rumble_gain_percent;
-    return static_cast<uint8_t>(scaled >= 25500 ? 255 : (scaled + 50) / 100);
+    const uint8_t gained = static_cast<uint8_t>(scaled >= 25500 ? 255 : (scaled + 50) / 100);
+    return ds5::dualsense_battery::scale_actuator_for_critical_battery(gained, latest_battery_reading);
 }
 
 bool controller_output_policy_apply_classic_rumble_gain_payload(uint8_t *payload, uint16_t len) {
@@ -411,4 +427,30 @@ bool controller_output_policy_host_output_sets_lightbar(uint8_t const *payload, 
     return (flags & kFlag1LightbarControlEnable) != 0
         && (flags & kFlag1ReleaseLeds) == 0
         && (payload[kLightbarRedOffset] | payload[kLightbarGreenOffset] | payload[kLightbarBlueOffset]) != 0;
+}
+
+bool controller_output_policy_render_full_reset_payload(uint8_t *payload, uint16_t len) {
+    if (payload == nullptr || len <= kLightbarBlueOffset) {
+        return false;
+    }
+
+    for (uint16_t i = 0; i < len; ++i) {
+        payload[i] = 0;
+    }
+
+    payload[kValidFlag0Offset] = kFlag0CompatibleVibration
+        | kFlag0HapticsSelect
+        | kFlag0RightTriggerEffect
+        | kFlag0LeftTriggerEffect;
+    payload[kValidFlag1Offset] = kFlag1LightbarControlEnable | kFlag1ReleaseLeds;
+    payload[kMotorRightOffset] = 0;
+    payload[kMotorLeftOffset] = 0;
+    if (len > kTriggerEffectLeftOffset) {
+        payload[kTriggerEffectRightOffset] = kTriggerEffectOff;
+        payload[kTriggerEffectLeftOffset] = kTriggerEffectOff;
+    }
+    payload[kLightbarRedOffset] = 0;
+    payload[kLightbarGreenOffset] = 0;
+    payload[kLightbarBlueOffset] = 0;
+    return true;
 }

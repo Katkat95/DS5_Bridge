@@ -9,11 +9,36 @@ constexpr uint8_t kUnknownPercent = 0xff;
 constexpr uint8_t kPowerDischarging = 0x00;
 constexpr uint8_t kPowerCharging = 0x01;
 constexpr uint8_t kPowerFull = 0x02;
+constexpr uint8_t kCriticalSafetyThresholdPercent = 5;
+constexpr uint8_t kLowBatteryAlertThresholdPercent = 15;
 
 struct Reading {
     uint8_t percent = kUnknownPercent;
     uint8_t raw_power_state = kPowerDischarging;
 };
+
+inline bool is_charging_or_full(const Reading &reading) noexcept {
+    return reading.raw_power_state == kPowerCharging || reading.raw_power_state == kPowerFull;
+}
+
+inline bool is_low_battery_led_alert(const Reading &reading) noexcept {
+    return !is_charging_or_full(reading)
+        && reading.percent != kUnknownPercent
+        && reading.percent < kLowBatteryAlertThresholdPercent;
+}
+
+inline bool is_critical_safety_active(const Reading &reading) noexcept {
+    return !is_charging_or_full(reading)
+        && reading.percent != kUnknownPercent
+        && reading.percent < kCriticalSafetyThresholdPercent;
+}
+
+inline uint8_t scale_actuator_for_critical_battery(uint8_t raw_value, const Reading &reading) noexcept {
+    if (!is_critical_safety_active(reading)) {
+        return raw_value;
+    }
+    return static_cast<uint8_t>((static_cast<uint16_t>(raw_value) * 25u + 50u) / 100u);
+}
 
 inline Reading decode_status(uint8_t status) {
     Reading reading{};

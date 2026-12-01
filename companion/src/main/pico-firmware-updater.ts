@@ -187,12 +187,33 @@ export async function mountPicoBootloaderDrive(
   };
 }
 
+export const UF2_WRITE_MAX_ATTEMPTS = 3;
+
+export async function writeWithRetries<T>(
+  operation: (attempt: number) => Promise<T>,
+  maxAttempts = UF2_WRITE_MAX_ATTEMPTS,
+  delayMs = 200
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await operation(attempt);
+    } catch (error) {
+      lastError = error;
+      if (attempt < maxAttempts) {
+        await wait(delayMs);
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
 export async function flashPicoFirmwareUf2(
   sourcePath: string,
   options: PicoFirmwareUpdateOptions
 ): Promise<PicoFirmwareActionResult> {
   const drive = await ensurePicoBootloaderDrive(options);
-  const targetPath = await copyUf2ToDrive(sourcePath, drive);
+  const targetPath = await writeWithRetries(() => copyUf2ToDrive(sourcePath, drive));
   return {
     ok: true,
     action: 'flash',

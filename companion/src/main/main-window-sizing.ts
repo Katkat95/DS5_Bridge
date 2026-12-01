@@ -54,3 +54,35 @@ function presentationAtZoom(zoomFactor: number): MainWindowPresentation {
 function isUsableDimension(value: number): boolean {
   return Number.isFinite(value) && value > 0;
 }
+
+export interface WindowBoundsRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface WorkAreaRect extends WorkAreaSize {
+  x: number;
+  y: number;
+}
+
+/**
+ * Clamps restored window coordinates so a window saved on a disconnected
+ * secondary monitor is never placed off-screen.
+ */
+export function clampWindowBoundsToWorkArea(
+  bounds: WindowBoundsRect,
+  workArea: WorkAreaRect
+): WindowBoundsRect {
+  const width = Math.min(bounds.width, Math.max(1, workArea.width));
+  const height = Math.min(bounds.height, Math.max(1, workArea.height));
+  const maxX = workArea.x + workArea.width - width;
+  const maxY = workArea.y + workArea.height - height;
+  return {
+    x: Math.round(Math.max(workArea.x, Math.min(bounds.x, maxX))),
+    y: Math.round(Math.max(workArea.y, Math.min(bounds.y, maxY))),
+    width,
+    height
+  };
+}
