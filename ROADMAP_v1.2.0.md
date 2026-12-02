@@ -156,7 +156,7 @@
 - `[E]` **061** `[RADIO][Beta]` Gestion propre de l'ouverture/fermeture des canaux `L2CAP` contrôle (`PSM 0x0011`) et interruption (`PSM 0x0013`) en cas de déconnexion asymétrique *(déjà en `v1.1.0` : `bt.cpp`)*.
 - `[V]` **062** `[RADIO][Beta]` Reconnexion rapide et ordonnée après coupure de portée radio avec remise à zéro immédiate des entrées USB et bascule propre vers *bridge-only*.
 - `[V]` **063** `[RADIO][Beta]` Détection et élimination des trames d'entrée dupliquées ou hors séquence grâce au compteur de trame DualSense.
-- `[ ]` **064** `[RADIO][Beta]` Protection contre les tempêtes de reconnexion Bluetooth (temporisation progressive bornée entre tentatives en cas de rejet répété).
+- `[V]` **064** `[RADIO][Beta]` Protection contre les tempêtes de reconnexion Bluetooth (temporisation progressive bornée entre tentatives en cas de rejet répété).
 - `[ ]` **065** `[RADIO][Beta]` Exposition d'indicateurs de qualité de lien radio (RSSI lissé, compteurs de perte/retransmission, état AFH) dans la télémétrie sans injecter de gigue en jeu actif.
 
 ### 4.3 Sous-lot 2C — Transport Hybride & Alimentation Contrôleur (`RADIO` — Jalon `Beta`)

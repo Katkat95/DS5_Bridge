@@ -150,6 +150,7 @@ add_executable(ds5-bridge
         src/bt_link_key_purge.cpp
         src/bt_output_cadence.cpp
         src/bt_range_reconnect.cpp
+        src/bt_reconnect_backoff.cpp
         src/ab_boot_journal.cpp
         src/ab_boot_journal_flash.cpp
         src/brownout_guard.cpp

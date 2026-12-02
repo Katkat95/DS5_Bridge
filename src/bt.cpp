@@ -22,6 +22,7 @@
 #include "bt_output_cadence.h"
 #include "bt_output_send_dispatcher.h"
 #include "bt_range_reconnect.h"
+#include "bt_reconnect_backoff.h"
 #include "classic_rumble_delivery_policy.h"
 #include "controller_packet_compositor.h"
 #include "controller_output_policy.h"
@@ -472,6 +473,7 @@ static ds5::bt::BtOutputCadenceAdapter bt_output_cadence;
 static ds5::bt::BtL2capWatchdog bt_l2cap_watchdog;
 static ds5::bt::BtAclCreditTracker bt_acl_credits;
 static ds5::bt::BtRangeReconnectCoordinator bt_range_reconnect;
+static ds5::bt::BtReconnectBackoff bt_reconnect_backoff;
 static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static uint16_t hid_control_cid;
 static uint16_t hid_interrupt_cid;
@@ -687,6 +689,9 @@ static bool begin_connection_attempt() {
         return false;
     }
     if (pairing_transaction_recovery_failed) {
+        return false;
+    }
+    if (!bt_reconnect_backoff.allow_attempt(time_us_32())) {
         return false;
     }
     controller_disconnect_intent = BtControllerDisconnectIntentNone;
@@ -2545,6 +2550,7 @@ bool bt_power_off_controller() {
 }
 
 bool bt_request_scan() {
+    bt_reconnect_backoff.reset();
     if (wake_radio_quiet_requested || wake_on_lan_quiet_gate()) {
         return false;
     }
@@ -3551,9 +3557,12 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                 acl_connection_outbound = false;
                 acl_disconnect_on_completion = false;
                 fail_pending_connection_attempt();
-                DS5_LOG("[HCI] ACL connect failed status=0x%02X, restart inquiry\n", status);
+                const uint32_t retry_delay_us = bt_reconnect_backoff.record_rejection(time_us_32());
+                DS5_LOG("[HCI] ACL connect failed status=0x%02X, backoff=%lu us\n",
+                        status,
+                        static_cast<unsigned long>(retry_delay_us));
                 if (pairing_window_active) {
-                    schedule_inquiry_retry();
+                    schedule_inquiry_retry(retry_delay_us);
                 } else {
                     restore_passive_reconnect_scan();
                 }
@@ -4247,6 +4256,7 @@ static void finish_hid_session_if_ready() {
 
     DS5_LOG("Init DualSense\n");
     bt_range_reconnect.on_reconnected();
+    bt_reconnect_backoff.record_success();
     init_feature();
     reset_lightbar_setup();
     bt_set_lightbar_color(0x00, 0x00, 0xff, 100);
