@@ -1,4 +1,5 @@
 #include "wake_on_lan.h"
+#include "flash_bounds_ops.h"
 #include <cstring>
 #include "pico.h"
 #include "utils.h"
@@ -112,8 +113,18 @@ struct FlashMutation {
 };
 void __no_inline_not_in_flash_func(flash_mutate)(void *context) {
     const auto &m=*static_cast<FlashMutation *>(context);
-    if (m.erase) flash_range_erase(m.offset,FLASH_SECTOR_SIZE);
-    else flash_range_program(m.offset,m.page,FLASH_PAGE_SIZE);
+    if (m.erase) {
+        (void)ds5::flash_guard::guarded_flash_range_erase(
+            ds5::flash_guard::FlashWriteRegion::NvsFixed,
+            m.offset,
+            FLASH_SECTOR_SIZE);
+    } else {
+        (void)ds5::flash_guard::guarded_flash_range_program(
+            ds5::flash_guard::FlashWriteRegion::NvsFixed,
+            m.offset,
+            m.page,
+            FLASH_PAGE_SIZE);
+    }
 }
 bool flash_apply(FlashMutation &m) {
     WatchdogWindow window(WatchdogMainLoopPhase::WakeOnLanStorage);

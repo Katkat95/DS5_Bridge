@@ -138,6 +138,12 @@ add_executable(ds5-bridge
         src/audio.cpp
         src/bt.cpp
         src/firmware_log.cpp
+        src/ab_auto_rollback.cpp
+        src/ab_auto_rollback_target.cpp
+        src/ab_boot_journal.cpp
+        src/ab_boot_journal_flash.cpp
+        src/flash_bounds_ops.cpp
+        src/flash_slot_remap.cpp
         src/runtime_fail_fast.cpp
         src/watchdog_telemetry.cpp
         src/wake_on_lan.cpp
@@ -704,6 +710,40 @@ pico_add_linker_script_override_path(ds5-bridge
         FILES memory_scratch.incl section_extra_post_platform_end.incl
 )
 
+# Chantier 001: symmetric 64 KiB-aligned A/B flash slots + fixed 64 KiB NVS
+# tail (preserving v1.1.0 NVS offsets and the RP2350-E10 reserved sector).
+set(DS5_FLASH_BOOT_PT_BYTES 65536)
+set(DS5_FLASH_NVS_SIZE_BYTES 65536)
+if (WAVESHARE_RP2350B_PLUS_W_BUILD)
+    set(DS5_FLASH_TOTAL_BYTES 16777216)
+    set(DS5_FLASH_SLOT_SIZE_BYTES 8323072) # 0x007F0000 (8128 KiB)
+    set(DS5_PARTITION_TABLE_JSON "${CMAKE_CURRENT_SOURCE_DIR}/cmake/partitions/ds5_partitions_16mb.json")
+else ()
+    set(DS5_FLASH_TOTAL_BYTES 4194304)
+    set(DS5_FLASH_SLOT_SIZE_BYTES 2031616) # 0x001F0000 (1984 KiB)
+    set(DS5_PARTITION_TABLE_JSON "${CMAKE_CURRENT_SOURCE_DIR}/cmake/partitions/ds5_partitions_4mb.json")
+endif ()
+math(EXPR DS5_FLASH_NVS_OFFSET "${DS5_FLASH_TOTAL_BYTES} - ${DS5_FLASH_NVS_SIZE_BYTES}")
+message(STATUS "DS5 flash A/B layout: total=${DS5_FLASH_TOTAL_BYTES} B, slot=${DS5_FLASH_SLOT_SIZE_BYTES} B, nvs_offset=${DS5_FLASH_NVS_OFFSET} B")
+target_compile_definitions(ds5-bridge PRIVATE
+        DS5_FLASH_BOOT_PT_BYTES=${DS5_FLASH_BOOT_PT_BYTES}
+        DS5_FLASH_SLOT_SIZE_BYTES=${DS5_FLASH_SLOT_SIZE_BYTES}
+        DS5_FLASH_NVS_OFFSET=${DS5_FLASH_NVS_OFFSET}
+        DS5_FLASH_NVS_SIZE_BYTES=${DS5_FLASH_NVS_SIZE_BYTES}
+)
+target_link_options(ds5-bridge PRIVATE
+        "LINKER:--defsym=DS5_FLASH_TOTAL_BYTES=${DS5_FLASH_TOTAL_BYTES}"
+        "LINKER:--defsym=DS5_FLASH_BOOT_PT_BYTES=${DS5_FLASH_BOOT_PT_BYTES}"
+        "LINKER:--defsym=DS5_FLASH_SLOT_SIZE_BYTES=${DS5_FLASH_SLOT_SIZE_BYTES}"
+        "LINKER:--defsym=DS5_FLASH_NVS_OFFSET=${DS5_FLASH_NVS_OFFSET}"
+        "LINKER:--defsym=DS5_FLASH_NVS_SIZE_BYTES=${DS5_FLASH_NVS_SIZE_BYTES}"
+)
+pico_add_linker_script_override_path(ds5-bridge
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/linker/rp2350-flash-slot"
+        FILES memory_flash.incl section_extra_post_end.incl
+)
+pico_embed_pt_in_binary(ds5-bridge "${DS5_PARTITION_TABLE_JSON}")
+
 pico_set_program_name(ds5-bridge "ds5-bridge")
 pico_set_program_version(ds5-bridge "${DS5_FIRMWARE_VERSION}")
 
@@ -767,7 +807,24 @@ set_property(TARGET ds5-bridge APPEND PROPERTY LINK_DEPENDS
         "${CMAKE_SOURCE_DIR}/cmake/opus_sections.cmake"
         "${CMAKE_SOURCE_DIR}/cmake/verify_opus_strings.cmake"
         "${CMAKE_SOURCE_DIR}/cmake/verify_core1_sram.cmake"
+        "${CMAKE_SOURCE_DIR}/cmake/verify_flash_slot_budget.cmake"
+        "${CMAKE_SOURCE_DIR}/cmake/linker/rp2350-flash-slot/memory_flash.incl"
+        "${CMAKE_SOURCE_DIR}/cmake/linker/rp2350-flash-slot/section_extra_post_end.incl"
 )
 
 pico_add_extra_outputs(ds5-bridge)
+
+# Chantier 010: post-build Flash slot budget gate (256 KiB minimum reserved
+# headroom per symmetric A/B slot, accounting for the embedded CYW43439 blob).
+set(DS5_MIN_FLASH_SLOT_HEADROOM_BYTES 262144)
+add_custom_command(TARGET ds5-bridge POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+                "-DBIN=$<TARGET_FILE_DIR:ds5-bridge>/ds5-bridge.bin"
+                "-DMAP=$<TARGET_FILE:ds5-bridge>.map"
+                "-DSLOT_BYTES=${DS5_FLASH_SLOT_SIZE_BYTES}"
+                "-DMIN_HEADROOM_BYTES=${DS5_MIN_FLASH_SLOT_HEADROOM_BYTES}"
+                -P "${CMAKE_SOURCE_DIR}/cmake/verify_flash_slot_budget.cmake"
+        COMMENT "Verifying Flash A/B slot budget and reserved headroom"
+        VERBATIM
+)
 

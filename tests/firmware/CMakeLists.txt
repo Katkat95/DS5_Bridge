@@ -152,6 +152,27 @@ add_executable(v1_1_firmware_features_test
 target_include_directories(v1_1_firmware_features_test PRIVATE ../../src)
 add_test(NAME v1_1_firmware_features_test COMMAND v1_1_firmware_features_test)
 
+add_executable(flash_bounds_guard_test
+    flash_bounds_guard_test.cpp
+)
+target_include_directories(flash_bounds_guard_test PRIVATE ../../src)
+add_test(NAME flash_bounds_guard_test COMMAND flash_bounds_guard_test)
+
+add_executable(ab_boot_journal_test
+    ab_boot_journal_test.cpp
+    ../../src/ab_boot_journal.cpp
+)
+target_include_directories(ab_boot_journal_test PRIVATE ../../src)
+add_test(NAME ab_boot_journal_test COMMAND ab_boot_journal_test)
+
+add_executable(ab_auto_rollback_test
+    ab_auto_rollback_test.cpp
+    ../../src/ab_auto_rollback.cpp
+    ../../src/ab_boot_journal.cpp
+)
+target_include_directories(ab_auto_rollback_test PRIVATE ../../src)
+add_test(NAME ab_auto_rollback_test COMMAND ab_auto_rollback_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

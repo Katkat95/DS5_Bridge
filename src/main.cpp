@@ -25,7 +25,9 @@
 #include "controller_report.h"
 #include "dualsense_input_decoder.h"
 #include "dualsense_output.h"
+#include "ab_auto_rollback_target.h"
 #include "firmware_log.h"
+#include "flash_slot_remap.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
 #include "persona/host_persona.h"
@@ -952,6 +954,9 @@ int main() {
 #endif
 
     board_init();
+    ds5::flash_slot::flash_slot_remap_init();
+    watchdog_enable(4000, true);
+    ds5::ab_rollback::ab_auto_rollback_boot_eval();
     watchdog_telemetry_boot_capture();
     {
         // Synthetic persona identities are per bridge, so Steam and SDL never
@@ -976,11 +981,14 @@ int main() {
     // that store can erase, repair, or write its bank header safely.
     if (!audio_init()) {
         DS5_LOG("Failed to initialize core 1 flash safety\n");
+        ds5::ab_rollback::ab_auto_rollback_on_fatal_init_failure();
         return 1;
     }
 
+    watchdog_update();
     if (cyw43_arch_init()) {
         DS5_LOG("Failed to initialize CYW43\n");
+        ds5::ab_rollback::ab_auto_rollback_on_fatal_init_failure();
         return 1;
     }
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, false);
@@ -1025,6 +1033,7 @@ int main() {
     // Bluetooth send service, the only place deferred sends are re-issued.
     while (1) {
         watchdog_update();
+        ds5::ab_rollback::ab_auto_rollback_confirm_if_ready(true, tud_inited());
         RUN_MAIN_PHASE(WatchdogMainLoopPhase::Cyw43, {
             poll_bluetooth_once();
         });

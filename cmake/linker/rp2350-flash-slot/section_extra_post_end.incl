@@ -1,0 +1,16 @@
+/* Chantier 011: strict link-time barrier between __flash_binary_end (active
+ * A/B slot) and the fixed NVS partition at the end of QSPI flash.
+ */
+SECTIONS
+{
+    ASSERT(ORIGIN(FLASH) == 0x10000000 && LENGTH(FLASH) == DS5_FLASH_SLOT_SIZE_BYTES,
+           "DS5 Flash region must start at XIP_BASE and be bounded to one A/B slot")
+    ASSERT(__flash_binary_end >= 0x10000000 && __flash_binary_end <= (0x10000000 + DS5_FLASH_SLOT_SIZE_BYTES),
+           "Firmware __flash_binary_end exceeds active A/B slot boundary")
+    ASSERT((DS5_FLASH_BOOT_PT_BYTES + 2 * DS5_FLASH_SLOT_SIZE_BYTES) <= DS5_FLASH_NVS_OFFSET,
+           "A/B slots overlap the fixed NVS partition")
+    ASSERT((DS5_FLASH_NVS_OFFSET + DS5_FLASH_NVS_SIZE_BYTES) == DS5_FLASH_TOTAL_BYTES,
+           "Fixed NVS tail does not align with total QSPI flash size")
+    ASSERT((DS5_FLASH_SLOT_SIZE_BYTES % 65536) == 0 && (DS5_FLASH_NVS_OFFSET % 65536) == 0,
+           "A/B slot size and NVS offset must remain 64 KiB aligned")
+}

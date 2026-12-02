@@ -1,0 +1,8 @@
+/* Bound each firmware image to one symmetric 64 KiB-aligned A/B slot while
+ * keeping PICO_FLASH_SIZE_BYTES equal to the physical QSPI chip size for NVS
+ * offsets at the end of flash.
+ */
+MEMORY
+{
+    FLASH(rx) : ORIGIN = 0x10000000, LENGTH = DS5_FLASH_SLOT_SIZE_BYTES
+}
