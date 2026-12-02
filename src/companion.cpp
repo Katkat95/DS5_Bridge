@@ -198,6 +198,7 @@ enum CommandId : uint8_t {
     CommandWakeOnLan = 0x57,
     CommandReleaseBtForWiredHandoff = 0x58,
     CommandBeginProfileSession = 0x59,
+    CommandSetCompetitiveFastPath = 0x5A,
 };
 
 enum AckResult : uint8_t {
@@ -409,6 +410,7 @@ uint32_t mute_led_flash_until_us = 0;
 bool classic_rumble_test_active = false;
 uint32_t classic_rumble_test_until_us = 0;
 ds5::profile_switch::ProfileSwitchGesture profile_switch_gesture;
+bool competitive_fast_path_enabled = false;
 ds5::session::ProfileSessionIsolator profile_session_isolator;
 ds5::mute_volume::MuteVolumeGesture mute_volume_gesture;
 uint8_t trigger_effect_intensity_percent = 100;
@@ -3047,6 +3049,16 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             return;
         }
 
+        case CommandSetCompetitiveFastPath:
+            if (value > 1) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            companion_set_competitive_fast_path_enabled(value == 1);
+            settings_revision++;
+            set_ack(command_id, sequence, AckOk);
+            return;
+
         case CommandRequestControllerScan:
             if (value != 0) {
                 set_ack(command_id, sequence, AckInvalidValue);
@@ -3649,8 +3661,10 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
         return;
     }
 
-    button_debouncer.filter_dualsense_report(report, len, time_us_32());
-    trigger_input_conditioner.apply_dualsense_report(report, len);
+    if (!competitive_fast_path_enabled) {
+        button_debouncer.filter_dualsense_report(report, len, time_us_32());
+        trigger_input_conditioner.apply_dualsense_report(report, len);
+    }
 
     critical_section_enter_blocking(&companion_report_cs);
     memcpy(last_raw_stick_axes, report, sizeof(last_raw_stick_axes));
@@ -3660,6 +3674,10 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
 
     // Before chords and remapping, so sequence presses trigger nothing else.
     filter_bootloader_confirmation_buttons(report);
+
+    if (competitive_fast_path_enabled) {
+        return;
+    }
 
     bool home_pressed = (report[9] & kHomeButtonBit) != 0;
     const bool touchpad_pressed = (report[9] & kTouchpadButtonBit) != 0;
@@ -4069,6 +4087,14 @@ void companion_set_report(uint8_t report_id, hid_report_type_t report_type, uint
 
 bool companion_profile_switch_flash_active() {
     return profile_switch_gesture.is_flash_active();
+}
+
+bool companion_is_competitive_fast_path_enabled() {
+    return competitive_fast_path_enabled;
+}
+
+void companion_set_competitive_fast_path_enabled(bool enabled) {
+    competitive_fast_path_enabled = enabled;
 }
 
 void companion_purge_volatile_secrets(bool full_reset) {

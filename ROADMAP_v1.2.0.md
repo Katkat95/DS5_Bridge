@@ -200,7 +200,7 @@
 - `[ ]` **095** `[RADIO][Beta]` Lecture diagnostique non bloquante des octets d'état mécanique rapportés des gâchettes (après vérification sur révisions DualSense/Edge).
 
 ### 5.3 Sous-lot 3C — Mode Compétitif & Chemin Rapide (`FW` — Jalon `Beta` / `RC`)
-- `[ ]` **096** `[FW][Beta]` Mode compétitif `Zero-DSP / Direct-Register Fast-Path` court-circuitant tout traitement secondaire (`chords`, deadzones, gestes) sur la chaîne d'entrée.
+- `[V]` **096** `[FW][Beta]` Mode compétitif `Zero-DSP / Direct-Register Fast-Path` court-circuitant tout traitement secondaire (`chords`, deadzones, gestes) sur la chaîne d'entrée.
 - `[ ]` **097** `[FW][Beta]` Désactivation automatique des animations LED et effets cosmétiques gourmands en bande passante lorsque le mode compétitif est engagé.
 - `[ ]` **098** `[FW][Beta]` Garantie d'absence de calcul flottant sur le chemin critique compétitif `Fast-Path` (et absence de `double` soft-float sur le chemin standard utilisant la FPU matérielle).
 - `[ ]` **099** `[FW][Beta]` Garantie d'un budget d'exécution déterministe par trame HID (`time_us_32`) avec alerte télémétrique en cas de dépassement.
