@@ -86,7 +86,7 @@
 - `[V]` **005** `[FW][Alpha]` *Watchdog auto-rollback* matériel : retour automatique sur le slot sain précédent si le nouveau slot échoue à confirmer l'initialisation locale (`CYW43439` + USB/HID prêts) dans la fenêtre de boot.
 - `[V]` **006** `[FW][Alpha]` Exposition de la version firmware, du slot actif (`A`/`B`) et du niveau de protocole (`ABI`) réels après un *rollback* pour adaptation côté hôte.
 - `[V]` **007** `[FW][Alpha]` Validation pré-flash stricte du *Family ID* RP2350, de la cible matérielle et de l'en-tête UF2/binaire (avec maintien de l'autorisation `HMAC-SHA256` si flashage in-app hors `BOOTSEL`).
-- `[ ]` **008** `[FW][Alpha]` Contrôle pré-flash de la taille d'image et vérification de l'empreinte `SHA-256` / `CRC-32` du slot cible avant bascule.
+- `[V]` **008** `[FW][Alpha]` Contrôle pré-flash de la taille d'image et vérification de l'empreinte `SHA-256` / `CRC-32` du slot cible avant bascule.
 - `[ ]` **009** `[FW][Alpha]` Séquence de *quiesce* propre (pause Core 1, arrêt DMA, extinction radio `CYW43`, vidage tampons) avant bascule en mode `BOOTSEL` ou redémarrage de mise à jour.
 - `[V]` **010** `[FW][Alpha]` Gate de vérification budgétaire Flash post-build imposant une marge minimale réservée dans chaque slot A/B (prise en compte du double stockage du blob `CYW43439`).
 

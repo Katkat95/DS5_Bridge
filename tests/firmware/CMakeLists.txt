@@ -186,6 +186,13 @@ add_executable(preflash_image_validator_test
 target_include_directories(preflash_image_validator_test PRIVATE ../../src)
 add_test(NAME preflash_image_validator_test COMMAND preflash_image_validator_test)
 
+add_executable(slot_image_verifier_test
+    slot_image_verifier_test.cpp
+    ../../src/slot_image_verifier.cpp
+)
+target_include_directories(slot_image_verifier_test PRIVATE ../../src)
+add_test(NAME slot_image_verifier_test COMMAND slot_image_verifier_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
