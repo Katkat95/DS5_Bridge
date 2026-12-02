@@ -27,6 +27,7 @@
 #include "persona/host_persona.h"
 #include "controller_output_state.h"
 #include "profile_switch_gesture.h"
+#include "hid_frame_budget.h"
 #include "profile_session_isolation.h"
 #include "radial_deadzone.h"
 #include "micro_drift_guard.h"
@@ -411,6 +412,7 @@ bool classic_rumble_test_active = false;
 uint32_t classic_rumble_test_until_us = 0;
 ds5::profile_switch::ProfileSwitchGesture profile_switch_gesture;
 bool competitive_fast_path_enabled = false;
+ds5::hid_budget::HidFrameBudgetMonitor hid_frame_budget_monitor;
 ds5::session::ProfileSessionIsolator profile_session_isolator;
 ds5::mute_volume::MuteVolumeGesture mute_volume_gesture;
 uint8_t trigger_effect_intensity_percent = 100;
@@ -1993,6 +1995,10 @@ uint16_t build_radio_telemetry(uint8_t *buffer, uint16_t reqlen) {
         bt_is_controller_connected(),
         buffer
     );
+    const auto hid_budget = hid_frame_budget_monitor.snapshot();
+    buffer[34] = hid_budget.overrun_alert ? 1 : 0;
+    write_u32(buffer + 35, hid_budget.max_duration_us);
+    write_u32(buffer + 39, hid_budget.overrun_count);
     return COMPANION_PAYLOAD_SIZE;
 }
 
@@ -4098,6 +4104,26 @@ bool companion_is_competitive_fast_path_enabled() {
 
 void companion_set_competitive_fast_path_enabled(bool enabled) {
     competitive_fast_path_enabled = enabled;
+}
+
+void companion_record_hid_frame_duration(uint32_t start_us, uint32_t end_us) {
+    const bool overrun = hid_frame_budget_monitor.record_frame_timestamps(
+        start_us,
+        end_us,
+        competitive_fast_path_enabled
+    );
+    if (overrun) {
+        const auto snap = hid_frame_budget_monitor.snapshot();
+        if (snap.overrun_count == 1u || (snap.overrun_count % 64u) == 0u) {
+            firmware_log_printf(
+                "[HID] frame budget overrun: %lu us (budget=%lu us, max=%lu us, count=%lu)\n",
+                static_cast<unsigned long>(snap.last_duration_us),
+                static_cast<unsigned long>(snap.budget_us),
+                static_cast<unsigned long>(snap.max_duration_us),
+                static_cast<unsigned long>(snap.overrun_count)
+            );
+        }
+    }
 }
 
 void companion_purge_volatile_secrets(bool full_reset) {

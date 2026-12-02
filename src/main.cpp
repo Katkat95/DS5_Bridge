@@ -722,6 +722,15 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
     if (!controller_input_receive_batch.current(packet)) {
         return;
     }
+#ifdef ENABLE_COMPANION
+    const uint32_t hid_frame_start_us = time_us_32();
+    struct HidFrameBudgetScope {
+        uint32_t start_us;
+        ~HidFrameBudgetScope() {
+            companion_record_hid_frame_duration(start_us, time_us_32());
+        }
+    } hid_frame_budget_scope{hid_frame_start_us};
+#endif
     uint8_t controller_report[sizeof(packet.report)];
     memcpy(controller_report, packet.report, sizeof(controller_report));
     set_headset((controller_report[53] & 1) != 0);

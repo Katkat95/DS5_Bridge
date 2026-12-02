@@ -422,6 +422,12 @@ add_executable(profile_session_isolation_test
 target_include_directories(profile_session_isolation_test PRIVATE ../../src)
 add_test(NAME profile_session_isolation_test COMMAND profile_session_isolation_test)
 
+add_executable(hid_frame_budget_test
+    hid_frame_budget_test.cpp
+)
+target_include_directories(hid_frame_budget_test PRIVATE ../../src)
+add_test(NAME hid_frame_budget_test COMMAND hid_frame_budget_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

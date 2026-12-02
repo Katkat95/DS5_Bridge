@@ -51,6 +51,7 @@ void companion_update_controller_report(uint8_t const *report, uint16_t len);
 bool companion_profile_switch_flash_active();
 bool companion_is_competitive_fast_path_enabled();
 void companion_set_competitive_fast_path_enabled(bool enabled);
+void companion_record_hid_frame_duration(uint32_t start_us, uint32_t end_us);
 void companion_note_host_output_report(uint8_t const *report, uint16_t len);
 #if DS5_TRIGGER_TRACE_ENABLED
 void companion_note_trigger_trace_report(
