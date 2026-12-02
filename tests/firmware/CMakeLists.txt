@@ -239,6 +239,13 @@ add_executable(dma_pio_bounds_test
 target_include_directories(dma_pio_bounds_test PRIVATE ../../src)
 add_test(NAME dma_pio_bounds_test COMMAND dma_pio_bounds_test)
 
+add_executable(intercore_scratch_descriptors_test
+    intercore_scratch_descriptors_test.cpp
+    ../../src/intercore_scratch_descriptors.cpp
+)
+target_include_directories(intercore_scratch_descriptors_test PRIVATE ../../src)
+add_test(NAME intercore_scratch_descriptors_test COMMAND intercore_scratch_descriptors_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
