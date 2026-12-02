@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  readLastKnownGoodSync,
+  loadJsonWithLkgFallbackSync,
   writeCriticalConfigWithLkgSync
 } from './atomic-file-writer';
 import { ALLOWED_BANNER_EXTENSIONS, isCanonicalBannerPathInDir } from './game-library-scanner';
@@ -1543,40 +1543,33 @@ export class SettingsStore {
 
   private read(): { settings: CompanionSettings; customSettings: CompanionSettings } {
     try {
-      const raw = fs.readFileSync(this.filePath, 'utf8');
-      this.lastFileMtimeMs = getFileLastWriteUtcMs(this.filePath);
-      const parsed = migratePersistedSettings(JSON.parse(raw) as PersistedSettings);
-      const settings = normalizeSettings(parsed, { allowedBannerDir: this.bannerDir });
-      const fallbackCustom = settings.selectedPresetId === 'custom' ? settings : DEFAULT_SETTINGS;
-      return {
-        settings,
-        customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom, this.bannerDir)
-      };
+      const loaded = loadJsonWithLkgFallbackSync(
+        this.filePath,
+        isValidPersistedSettingsStructure,
+        (corruptPath) => quarantineCorruptFile(corruptPath)
+      );
+      if (loaded) {
+        const parsed = migratePersistedSettings(loaded.value);
+        const settings = normalizeSettings(parsed, { allowedBannerDir: this.bannerDir });
+        const fallbackCustom = settings.selectedPresetId === 'custom' ? settings : DEFAULT_SETTINGS;
+        this.lastFileMtimeMs = loaded.source === 'primary'
+          ? getFileLastWriteUtcMs(this.filePath)
+          : null;
+        return {
+          settings,
+          customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom, this.bannerDir)
+        };
+      }
     } catch {
       if (fs.existsSync(this.filePath)) {
         quarantineCorruptFile(this.filePath);
       }
-      const lkgRaw = readLastKnownGoodSync(this.filePath, isValidJsonBuffer);
-      if (lkgRaw) {
-        try {
-          const parsed = migratePersistedSettings(JSON.parse(lkgRaw.toString('utf8')) as PersistedSettings);
-          const settings = normalizeSettings(parsed, { allowedBannerDir: this.bannerDir });
-          const fallbackCustom = settings.selectedPresetId === 'custom' ? settings : DEFAULT_SETTINGS;
-          this.lastFileMtimeMs = null;
-          return {
-            settings,
-            customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom, this.bannerDir)
-          };
-        } catch {
-          // Fall through to defaults if LKG cannot be migrated.
-        }
-      }
-      this.lastFileMtimeMs = null;
-      return {
-        settings: cloneSettings(DEFAULT_SETTINGS),
-        customSettings: customSettingsFrom(DEFAULT_SETTINGS, this.bannerDir)
-      };
     }
+    this.lastFileMtimeMs = null;
+    return {
+      settings: cloneSettings(DEFAULT_SETTINGS),
+      customSettings: customSettingsFrom(DEFAULT_SETTINGS, this.bannerDir)
+    };
   }
 
   private nextButtonRemappingProfileName(): string {
@@ -1623,10 +1616,14 @@ export class SettingsStore {
 
 const DEFAULT_BRIDGE_WORKSPACE: BridgeWorkspace = captureBridgeWorkspace(DEFAULT_SETTINGS);
 
+function isValidPersistedSettingsStructure(parsed: unknown): parsed is PersistedSettings {
+  return Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed));
+}
+
 function isValidJsonBuffer(content: Buffer): boolean {
   try {
-    const parsed = JSON.parse(content.toString('utf8'));
-    return Boolean(parsed && typeof parsed === 'object');
+    const parsed: unknown = JSON.parse(content.toString('utf8'));
+    return isValidPersistedSettingsStructure(parsed);
   } catch {
     return false;
   }

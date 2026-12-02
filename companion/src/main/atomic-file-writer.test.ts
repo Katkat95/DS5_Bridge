@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   lkgBackupPath,
+  loadJsonWithLkgFallbackSync,
   readLastKnownGoodSync,
   writeCriticalConfigWithLkgSync,
   writeFileAtomicSync
@@ -81,5 +82,30 @@ describe('atomic-file-writer', () => {
     writeCriticalConfigWithLkgSync(targetPath, '{"version":3}\n', { validateExisting: isJson });
     expect(fs.readFileSync(targetPath, 'utf8')).toBe('{"version":3}\n');
     expect(readLastKnownGoodSync(targetPath, isJson)?.toString('utf8')).toBe('{"version":1}\n');
+  });
+
+  it('validates JSON structure at startup and falls back to .lkg on truncated or structurally invalid files', () => {
+    const dir = makeTempDir();
+    const targetPath = path.join(dir, 'config.json');
+    const isValidConfig = (parsed: unknown): parsed is { version: number; profile: string } => {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+      const obj = parsed as { version?: unknown; profile?: unknown };
+      return typeof obj.version === 'number' && typeof obj.profile === 'string';
+    };
+
+    writeFileAtomicSync(lkgBackupPath(targetPath), JSON.stringify({ version: 2, profile: 'fps' }));
+
+    // Case 1: Truncated JSON primary -> quarantined and falls back to .lkg
+    fs.writeFileSync(targetPath, '{"version": 3, "pro', 'utf8');
+    const quarantined: string[] = [];
+    const fromTruncated = loadJsonWithLkgFallbackSync(targetPath, isValidConfig, (p) => quarantined.push(p));
+    expect(fromTruncated).toEqual({ value: { version: 2, profile: 'fps' }, source: 'lkg' });
+    expect(quarantined).toEqual([targetPath]);
+
+    // Case 2: Structurally invalid JSON primary (valid JSON array, wrong schema) -> falls back to .lkg
+    fs.writeFileSync(targetPath, '["not","an","object"]', 'utf8');
+    const fromWrongShape = loadJsonWithLkgFallbackSync(targetPath, isValidConfig, (p) => quarantined.push(p));
+    expect(fromWrongShape).toEqual({ value: { version: 2, profile: 'fps' }, source: 'lkg' });
+    expect(quarantined).toEqual([targetPath, targetPath]);
   });
 });

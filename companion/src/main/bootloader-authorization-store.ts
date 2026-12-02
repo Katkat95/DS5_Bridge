@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { writeCriticalConfigWithLkgSync } from './atomic-file-writer';
+import {
+  loadJsonWithLkgFallbackSync,
+  writeCriticalConfigWithLkgSync
+} from './atomic-file-writer';
 
 // Ported from Kitsune Input. Keeps this computer's bootloader authorization
 // key for each bridge, encrypted with Windows protected storage (DPAPI via
@@ -113,27 +116,18 @@ export class BootloaderAuthorizationStore implements BootloaderAuthorizationStor
   }
 
   private read(): ProtectedStoreFile {
-    let text: string;
-    try {
-      text = fs.readFileSync(this.filePath, 'utf8');
-    } catch (error) {
-      if (isMissingFile(error)) return { version: 1, records: {} };
-      throw error;
-    }
-    try {
-      const parsed = JSON.parse(text) as Partial<ProtectedStoreFile>;
-      if (parsed.version === 1 && typeof parsed.records === 'object'
-        && parsed.records !== null && !Array.isArray(parsed.records)) {
-        return { version: 1, records: { ...parsed.records } };
+    const loaded = loadJsonWithLkgFallbackSync(
+      this.filePath,
+      isValidProtectedStoreStructure,
+      (corruptPath) => {
+        const quarantinePath = `${corruptPath}.corrupt-${new Date().toISOString().replace(/[-:.]/g, '')}`;
+        fs.renameSync(corruptPath, quarantinePath);
+        console.warn(`[BootloaderAuthorizationStore] Moved an unreadable store to ${quarantinePath}; bridges will be re-enrolled.`);
       }
-    } catch {
-      // Torn or zero-filled text is handled with any other invalid store below.
+    );
+    if (loaded) {
+      return { version: 1, records: { ...loaded.value.records } };
     }
-    // An unreadable store holds no usable key. Keep it for diagnosis and start
-    // empty, so the next authorization re-enrolls instead of failing forever.
-    const quarantinePath = `${this.filePath}.corrupt-${new Date().toISOString().replace(/[-:.]/g, '')}`;
-    fs.renameSync(this.filePath, quarantinePath);
-    console.warn(`[BootloaderAuthorizationStore] Moved an unreadable store to ${quarantinePath}; bridges will be re-enrolled.`);
     return { version: 1, records: {} };
   }
 
@@ -154,6 +148,17 @@ export class BootloaderAuthorizationStore implements BootloaderAuthorizationStor
       }
     );
   }
+}
+
+function isValidProtectedStoreStructure(parsed: unknown): parsed is ProtectedStoreFile {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return false;
+  }
+  const candidate = parsed as Partial<ProtectedStoreFile>;
+  return candidate.version === 1
+    && typeof candidate.records === 'object'
+    && candidate.records !== null
+    && !Array.isArray(candidate.records);
 }
 
 function isMissingFile(error: unknown): boolean {

@@ -74,6 +74,50 @@ export function readLastKnownGoodSync(
   }
 }
 
+export interface JsonLkgLoadResult<T> {
+  value: T;
+  source: 'primary' | 'lkg';
+}
+
+/**
+ * Loads and structurally validates a JSON configuration file at startup.
+ * If the primary file is truncated, corrupt, or fails structural validation,
+ * quarantines/notifies via `onCorruptPrimary` and automatically falls back to `.lkg`.
+ */
+export function loadJsonWithLkgFallbackSync<T>(
+  targetPath: string,
+  validateStructure: (parsed: unknown) => parsed is T,
+  onCorruptPrimary?: (corruptPath: string) => void
+): JsonLkgLoadResult<T> | null {
+  if (fs.existsSync(targetPath)) {
+    try {
+      const raw = fs.readFileSync(targetPath, 'utf8');
+      const parsed: unknown = JSON.parse(raw);
+      if (validateStructure(parsed)) {
+        return { value: parsed, source: 'primary' };
+      }
+    } catch {
+      // Fall through to corrupt handling and LKG fallback.
+    }
+    onCorruptPrimary?.(targetPath);
+  }
+
+  const backupPath = lkgBackupPath(targetPath);
+  if (fs.existsSync(backupPath)) {
+    try {
+      const lkgRaw = fs.readFileSync(backupPath, 'utf8');
+      const lkgParsed: unknown = JSON.parse(lkgRaw);
+      if (validateStructure(lkgParsed)) {
+        return { value: lkgParsed, source: 'lkg' };
+      }
+    } catch {
+      // LKG is also unusable; caller will fall back to defaults.
+    }
+  }
+
+  return null;
+}
+
 /**
  * Atomically writes a configuration, profile, or local cache file using
  * temp file creation + fsync + rename, with no direct-write fallback.
