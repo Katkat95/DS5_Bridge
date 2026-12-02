@@ -386,6 +386,12 @@ add_executable(bt_radio_telemetry_test
 target_include_directories(bt_radio_telemetry_test PRIVATE ../../src)
 add_test(NAME bt_radio_telemetry_test COMMAND bt_radio_telemetry_test)
 
+add_executable(dualsense_battery_hysteresis_test
+    dualsense_battery_hysteresis_test.cpp
+)
+target_include_directories(dualsense_battery_hysteresis_test PRIVATE ../../src)
+add_test(NAME dualsense_battery_hysteresis_test COMMAND dualsense_battery_hysteresis_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

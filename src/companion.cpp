@@ -1761,6 +1761,8 @@ void adaptive_trigger_test_loop() {
     }
 }
 
+static ds5::dualsense_battery::BatteryHysteresisFilter companion_battery_filter;
+
 void get_battery(uint8_t &battery_percent, uint8_t &raw_power_state) {
     battery_percent = 255;
     raw_power_state = 0;
@@ -1775,12 +1777,14 @@ void get_battery(uint8_t &battery_percent, uint8_t &raw_power_state) {
     critical_section_exit(&companion_report_cs);
 
     if (!has_report || !bt_is_controller_connected()) {
+        companion_battery_filter.reset();
         return;
     }
 
-    const auto battery = ds5::dualsense_battery::decode_status(report[52]);
-    battery_percent = battery.percent;
-    raw_power_state = battery.raw_power_state;
+    const auto raw_battery = ds5::dualsense_battery::decode_status(report[52]);
+    const auto filtered = companion_battery_filter.update(raw_battery);
+    battery_percent = filtered.percent;
+    raw_power_state = filtered.raw_power_state;
 }
 
 uint16_t build_status(uint8_t *buffer, uint16_t reqlen) {

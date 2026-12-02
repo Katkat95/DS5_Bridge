@@ -17,6 +17,7 @@
 #include "resample.h"
 #include "audio.h"
 #include "battery_led_indicator.h"
+#include "dualsense_battery_status.h"
 #include "bt_input_sequence_filter.h"
 #include "hardware_profile.h"
 #include "usb.h"
@@ -656,6 +657,7 @@ void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
 }
 
 static ds5::battery_led::BatteryLedIndicator battery_led_indicator;
+static ds5::dualsense_battery::BatteryHysteresisFilter main_battery_filter;
 static bool battery_led_home_pressed = false;
 static bool battery_led_mute_pressed = false;
 static uint8_t battery_led_last_percent = 0xff;
@@ -671,6 +673,7 @@ static void apply_battery_led_step(ds5::battery_led::StepResult const &step) {
 static void poll_battery_led_indicator() {
     if (!bt_is_controller_connected()) {
         battery_led_indicator.reset();
+        main_battery_filter.reset();
         battery_led_home_pressed = false;
         battery_led_mute_pressed = false;
         return;
@@ -714,12 +717,18 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
     if (!dualsense_decode_usb_input_report(controller_report, sizeof(controller_report), controller_state)) {
         return;
     }
+    const auto filtered_battery = main_battery_filter.update(
+        ds5::dualsense_battery::Reading{
+            controller_state.battery_percent,
+            controller_state.raw_power_state
+        }
+    );
     battery_led_home_pressed = controller_state.home;
     battery_led_mute_pressed = controller_state.mute;
-    battery_led_last_percent = controller_state.battery_percent;
+    battery_led_last_percent = filtered_battery.percent;
     controller_output_policy_set_battery_status(
-        controller_state.battery_percent,
-        controller_state.raw_power_state
+        filtered_battery.percent,
+        filtered_battery.raw_power_state
     );
     poll_battery_led_indicator();
 
