@@ -177,7 +177,7 @@
 
 ### 5.1 Sous-lot 3A — Fidélité des Entrées & Calibration (`RADIO` — Jalon `Beta`)
 - `[E]` **076** `[RADIO][Beta]` Calibration radiale des sticks analogiques avec correction d'excentricité et normalisation circulaire sans déformation diagonale *(déjà en `v1.1.0` : `radial_deadzone.h`, `companion.cpp`)*.
-- `[ ]` **077** `[RADIO][Beta]` Compensation fine par quadrant et zones mortes interne/externe configurables sans perte de résolution utile.
+- `[V]` **077** `[RADIO][Beta]` Compensation fine par quadrant et zones mortes interne/externe configurables sans perte de résolution utile.
 - `[ ]` **078** `[RADIO][Beta]` Option d'anti-dérive dynamique légère (*micro-drift guard*) désactivable instantanément pour les joueurs souhaitant un signal brut.
 - `[ ]` **079** `[RADIO][Beta]` Filtrage anti-rebond asymétrique sub-milliseconde sur les boutons numériques (front d'appui immédiat, filtrage au relâchement).
 - `[E]` **080** `[RADIO][Beta]` Préservation intégrale de la résolution 12 bits et des deux points de contact du pavé tactile capacitif (`Touchpad`) *(déjà en `v1.1.0` : `dualsense_input_decoder.cpp` `read_touch_point`)*.

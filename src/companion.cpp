@@ -379,6 +379,8 @@ bool speaker_volume_shortcut_enabled = false;
 bool edge_profile_switching_blocked = false;
 uint8_t left_stick_radial_deadzone_percent = 0;
 uint8_t right_stick_radial_deadzone_percent = 0;
+ds5::radial_deadzone::StickCalibrationConfig left_stick_calibration{};
+ds5::radial_deadzone::StickCalibrationConfig right_stick_calibration{};
 bool shortcut_binding_last_pressed[kShortcutBindingCount]{};
 uint32_t shortcut_binding_last_step_us[kShortcutBindingCount]{};
 ds5::home_chord_gate::State home_chord_gate{};
@@ -905,6 +907,8 @@ void restore_defaults() {
     edge_profile_switching_blocked = false;
     left_stick_radial_deadzone_percent = 0;
     right_stick_radial_deadzone_percent = 0;
+    left_stick_calibration = ds5::radial_deadzone::StickCalibrationConfig{};
+    right_stick_calibration = ds5::radial_deadzone::StickCalibrationConfig{};
     std::fill(shortcut_binding_last_pressed, shortcut_binding_last_pressed + kShortcutBindingCount, false);
     std::fill(shortcut_binding_last_step_us, shortcut_binding_last_step_us + kShortcutBindingCount, 0);
     home_chord_gate = {};
@@ -2866,6 +2870,8 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             }
             left_stick_radial_deadzone_percent = buffer[10];
             right_stick_radial_deadzone_percent = buffer[11];
+            left_stick_calibration.inner_deadzone_percent = buffer[10];
+            right_stick_calibration.inner_deadzone_percent = buffer[11];
             settings_revision++;
             set_ack(command_id, sequence, AckOk);
             return;
@@ -3733,15 +3739,15 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
 
     mute_button_last_pressed = mute_pressed;
     apply_button_remap(report, len);
-    const auto left_stick = ds5::radial_deadzone::apply(
+    const auto left_stick = ds5::radial_deadzone::apply_calibrated(
         report[0],
         report[1],
-        left_stick_radial_deadzone_percent
+        left_stick_calibration
     );
-    const auto right_stick = ds5::radial_deadzone::apply(
+    const auto right_stick = ds5::radial_deadzone::apply_calibrated(
         report[2],
         report[3],
-        right_stick_radial_deadzone_percent
+        right_stick_calibration
     );
     report[0] = left_stick.x;
     report[1] = left_stick.y;

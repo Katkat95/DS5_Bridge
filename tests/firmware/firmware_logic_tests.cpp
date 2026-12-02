@@ -1798,6 +1798,52 @@ void radial_deadzone_preserves_direction_and_rescales_remaining_travel() {
     EXPECT_TRUE(diagonal.x < 192);
 }
 
+void stick_calibration_applies_quadrant_compensation_and_inner_outer_deadzones() {
+    using ds5::radial_deadzone::StickCalibrationConfig;
+    using ds5::radial_deadzone::apply_calibrated;
+
+    StickCalibrationConfig cfg{};
+    // Default config is bit-exact passthrough.
+    const auto passthrough = apply_calibrated(145, 111, cfg);
+    EXPECT_EQ(passthrough.x, 145);
+    EXPECT_EQ(passthrough.y, 111);
+
+    // Inner (10%) + outer (20% -> outer limit 0.80) deadzones rescale [0.10, 0.80] -> [0, 1].
+    cfg.inner_deadzone_percent = 10;
+    cfg.outer_deadzone_percent = 20;
+    // 140 -> ~0.094 <= 0.10 -> neutral
+    const auto inside_inner = apply_calibrated(140, 128, cfg);
+    EXPECT_EQ(inside_inner.x, 128);
+    EXPECT_EQ(inside_inner.y, 128);
+
+    // 230 -> (230 - 128) / 127 = 0.803 >= 0.80 -> full scale 255 without clipping resolution inside [inner, outer].
+    const auto at_outer = apply_calibrated(230, 128, cfg);
+    EXPECT_EQ(at_outer.x, 255);
+    EXPECT_EQ(at_outer.y, 128);
+
+    // Midpoint (0.45 -> (0.45 - 0.10) / (0.80 - 0.10) = 0.50) -> ~192.
+    const auto midpoint = apply_calibrated(185, 128, cfg);
+    EXPECT_TRUE(midpoint.x >= 190 && midpoint.x <= 194);
+    EXPECT_EQ(midpoint.y, 128);
+
+    // Per-quadrant fine compensation: boost Q0 (+X,+Y) by +15% (1150) while leaving Q2 (-X,-Y) at 1000.
+    StickCalibrationConfig quad_cfg{};
+    quad_cfg.quadrant_gain_milli[0] = 1150;
+    const auto q0 = apply_calibrated(192, 192, quad_cfg);
+    const auto q2 = apply_calibrated(64, 64, quad_cfg);
+    EXPECT_TRUE((q0.x - 128) > (128 - q2.x));
+    EXPECT_EQ(q0.x, q0.y);
+    EXPECT_EQ(q2.x, q2.y);
+
+    // Center offset removes small resting bias.
+    StickCalibrationConfig offset_cfg{};
+    offset_cfg.center_offset_x = 4;
+    offset_cfg.center_offset_y = -4;
+    const auto recentered = apply_calibrated(132, 124, offset_cfg);
+    EXPECT_EQ(recentered.x, 128);
+    EXPECT_EQ(recentered.y, 128);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -1856,6 +1902,7 @@ std::vector<TestCase> tests{
     {"dualsense persona feature reports cover identity probe surface", dualsense_persona_feature_reports_cover_identity_probe_surface},
     {"ds4 feature reports cover native probe surface", ds4_feature_reports_cover_native_probe_surface},
     {"radial deadzone preserves direction and rescales remaining travel", radial_deadzone_preserves_direction_and_rescales_remaining_travel},
+    {"stick calibration applies quadrant compensation and inner outer deadzones", stick_calibration_applies_quadrant_compensation_and_inner_outer_deadzones},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };
