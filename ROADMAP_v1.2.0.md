@@ -123,7 +123,7 @@
 - `[E]` **036** `[COMP][Alpha]` Isolation stricte des droits d'accès aux canaux IPC et fichiers locaux au contexte utilisateur courant (pas d'élévation administrateur requise) *(déjà en `v1.1.0` : `winusb-companion-transport.ts`, `userData`)*.
 - `[E]` **037** `[COMP][Alpha]` Versionnement explicite des capacités exposées par le pont au démarrage afin de gérer proprement les écarts mineurs entre firmware et hôte *(déjà en `v1.1.0` : `companion.cpp`, `protocol.ts`, `bridge-service.ts`)*.
 - `[V]` **038** `[COMP][Alpha]` Compteurs de santé IPC (trames rejetées, reconnexions, latence d'aller-retour) exposés dans `BridgeSnapshot.diagnostics`.
-- `[ ]` **039** `[FW][Alpha]` Validation d'intégrité de la SRAM *no-init* au boot et remontée structurée du dernier motif de faute vers le Companion.
+- `[V]` **039** `[FW][Alpha]` Validation d'intégrité de la SRAM *no-init* au boot et remontée structurée du dernier motif de faute vers le Companion.
 - `[ ]` **040** `[FW][Alpha]` Vérification d'absence de dérive mémoire statique entre compilations via contrôle automatisé de la carte des symboles (`ELF` / `.map`) dans CMake.
 
 ---

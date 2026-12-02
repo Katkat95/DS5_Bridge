@@ -804,6 +804,28 @@ export const RESET_EVIDENCE_REASONS = [
   'container-contract', 'cyw43-rx-overflow', 'wifi-teardown'
 ] as const;
 
+export const FAULT_CRUMB_KINDS = [
+  'none',
+  'hardfault',
+  'memmanage',
+  'watchdog',
+  'usagefault'
+] as const;
+
+export interface FaultCrumbPayload {
+  kind: string;
+  coreId: number;
+  cfsr: number;
+  hfsr: number;
+  mmfar: number;
+  bfar: number;
+  pc: number;
+  lr: number;
+  sp: number;
+  psr: number;
+  watchdogReason: number;
+}
+
 /** Why the bridge last reset, as the firmware captured it at boot. */
 export interface ResetEvidencePayload {
   /** The current boot followed a watchdog reset: a crash, a hang or a deliberate recovery. */
@@ -820,6 +842,12 @@ export interface ResetEvidencePayload {
   detail: number;
   /** The bridge's uptime when this report was read. */
   uptimeMs: number;
+  /** No-init SRAM fault crumb survived CRC-32 validation at boot. */
+  noInitSramValid?: boolean;
+  /** No-init SRAM had non-zero bytes that failed magic/CRC-32 validation at boot. */
+  noInitSramCorrupt?: boolean;
+  /** Structured fault crumb captured from no-init SRAM, when present. */
+  faultCrumb?: FaultCrumbPayload | null;
 }
 
 export function parseResetEvidenceReport(report: ArrayLike<number>): ResetEvidencePayload {
@@ -830,6 +858,25 @@ export function parseResetEvidenceReport(report: ArrayLike<number>): ResetEviden
   }
   const flags = report[8];
   const evidenceValid = (flags & 0x02) !== 0;
+  const noInitSramValid = (flags & 0x04) !== 0;
+  const noInitSramCorrupt = (flags & 0x08) !== 0;
+  const faultCrumb: FaultCrumbPayload | null =
+    noInitSramValid && report.length >= 62
+      ? {
+          kind: FAULT_CRUMB_KINDS[report[24]] ?? 'unknown',
+          coreId: report[25],
+          cfsr: readU32(report, 26),
+          hfsr: readU32(report, 30),
+          mmfar: readU32(report, 34),
+          bfar: readU32(report, 38),
+          pc: readU32(report, 42),
+          lr: readU32(report, 46),
+          sp: readU32(report, 50),
+          psr: readU32(report, 54),
+          watchdogReason: readU32(report, 58)
+        }
+      : null;
+
   return {
     watchdogReset: (flags & 0x01) !== 0,
     evidenceValid,
@@ -838,7 +885,10 @@ export function parseResetEvidenceReport(report: ArrayLike<number>): ResetEviden
     consecutiveAbnormalResets: report[11],
     uptimeBeforeResetMs: evidenceValid ? readU32(report, 12) : 0,
     detail: evidenceValid ? readU32(report, 16) : 0,
-    uptimeMs: readU32(report, 20)
+    uptimeMs: readU32(report, 20),
+    ...(noInitSramValid ? { noInitSramValid } : {}),
+    ...(noInitSramCorrupt ? { noInitSramCorrupt } : {}),
+    ...(faultCrumb ? { faultCrumb } : {})
   };
 }
 

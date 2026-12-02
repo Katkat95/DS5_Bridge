@@ -14,6 +14,7 @@
 #include "dualsense_output.h"
 #include "ab_auto_rollback_target.h"
 #include "dualsense_battery_status.h"
+#include "fault_crumb_noinit.h"
 #include "firmware_identity_abi.h"
 #include "flash_slot_remap.h"
 #include "reboot_quiesce_target.h"
@@ -1934,6 +1935,7 @@ uint16_t build_reset_evidence(uint8_t *buffer, uint16_t reqlen) {
     write_u32(buffer + 11, snapshot.prior_uptime_ms);
     write_u32(buffer + 15, snapshot.prior_detail);
     write_u32(buffer + 19, to_ms_since_boot(get_absolute_time()));
+    ds5::fault_crumb::fault_crumb_write_reset_evidence_tail(buffer, COMPANION_PAYLOAD_SIZE);
     return COMPANION_PAYLOAD_SIZE;
 }
 

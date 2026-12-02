@@ -15,6 +15,13 @@ enum class FaultKind : uint8_t {
     UsageFault = 4,
 };
 
+enum class NoInitIntegrityStatus : uint8_t {
+    Empty = 0,
+    Valid = 1,
+    Corrupt = 2,
+    SynthesizedWatchdog = 3,
+};
+
 struct alignas(32) FaultCrumbRecord {
     uint32_t magic = 0;
     uint16_t version = 0;
@@ -52,6 +59,13 @@ void fault_crumb_record_cpu_fault(
     uint32_t psr
 );
 bool fault_crumb_prior_valid();
+bool fault_crumb_prior_sram_corrupt();
+NoInitIntegrityStatus fault_crumb_prior_integrity();
 const FaultCrumbRecord &fault_crumb_prior_record();
+const char *fault_kind_name(FaultKind kind);
+
+// Writes no-init SRAM integrity flags into buffer[7] (bits 0x04/0x08) and the
+// structured fault crumb into buffer[23..60] of the 64-byte RESET_EVIDENCE payload.
+void fault_crumb_write_reset_evidence_tail(uint8_t *buffer, uint16_t buffer_len);
 
 } // namespace ds5::fault_crumb
