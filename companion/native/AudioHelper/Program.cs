@@ -575,6 +575,7 @@ sealed class AudioHelper : IDisposable
     private WasapiSilenceShortCircuit silenceShortCircuit;
     private readonly DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine autoRebindStateMachine = new();
     private readonly DS5Bridge.AudioHelper.AudiosrvMonitor audiosrvMonitor = new();
+    private readonly DS5Bridge.AudioHelper.MixFormatTransitionTracker mixFormatTracker = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -1726,6 +1727,14 @@ sealed class AudioHelper : IDisposable
 
     private void ProcessPcm(byte[] buffer, int byteCount, WaveFormat format, AudioClientBufferFlags flags = AudioClientBufferFlags.None)
     {
+        _ = mixFormatTracker.ObserveFormat(format, (previous, next) =>
+        {
+            resampleCredit = 0;
+            picoBlockFrameIndex = 0;
+            picoBlockHasHaptics = false;
+            LogHelperEvent("mix-format-changed", $"from={previous.SampleRate}Hz/{previous.Channels}ch to={next.SampleRate}Hz/{next.Channels}ch");
+        });
+
         var channels = Math.Max(1, format.Channels);
         var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
         var frameBytes = channels * bytesPerSample;
