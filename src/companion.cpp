@@ -25,7 +25,9 @@
 #include "keyboard_tap_sequencer.h"
 #include "mute_volume_gesture.h"
 #include "persona/host_persona.h"
+#include "controller_output_state.h"
 #include "profile_switch_gesture.h"
+#include "profile_session_isolation.h"
 #include "radial_deadzone.h"
 #include "trigger_motor_power.h"
 #include "volatile_purge.h"
@@ -190,6 +192,7 @@ enum CommandId : uint8_t {
     // is queued here and run from the main loop (companion_wake_command_poll).
     CommandWakeOnLan = 0x57,
     CommandReleaseBtForWiredHandoff = 0x58,
+    CommandBeginProfileSession = 0x59,
 };
 
 enum AckResult : uint8_t {
@@ -393,6 +396,7 @@ uint32_t mute_led_flash_until_us = 0;
 bool classic_rumble_test_active = false;
 uint32_t classic_rumble_test_until_us = 0;
 ds5::profile_switch::ProfileSwitchGesture profile_switch_gesture;
+ds5::session::ProfileSessionIsolator profile_session_isolator;
 ds5::mute_volume::MuteVolumeGesture mute_volume_gesture;
 uint8_t trigger_effect_intensity_percent = 100;
 uint8_t adaptive_trigger_test_mode = kTriggerTestModeFeedback;
@@ -2986,6 +2990,30 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             set_ack(command_id, sequence, AckOk);
             return;
 
+        case CommandBeginProfileSession: {
+            const uint32_t payload_profile_id = (bufsize >= 14)
+                ? (static_cast<uint32_t>(buffer[10])
+                   | (static_cast<uint32_t>(buffer[11]) << 8)
+                   | (static_cast<uint32_t>(buffer[12]) << 16)
+                   | (static_cast<uint32_t>(buffer[13]) << 24))
+                : 0u;
+            const uint32_t profile_id = (payload_profile_id != 0u)
+                ? payload_profile_id
+                : static_cast<uint32_t>(value);
+            const bool force_scrub = (bufsize >= 15) && (buffer[14] != 0);
+            if (profile_session_isolator.begin_profile_session(profile_id, force_scrub)) {
+                reset_adaptive_trigger_test();
+                clear_cached_game_trigger_effects();
+                lightbar_override_enabled = false;
+                profile_switch_gesture.reset();
+                controller_output_state_isolate_profile_session();
+                bt_reset_adaptive_triggers();
+                bt_restore_saved_lightbar_color();
+            }
+            set_ack(command_id, sequence, AckOk);
+            return;
+        }
+
         case CommandRequestControllerScan:
             if (value != 0) {
                 set_ack(command_id, sequence, AckInvalidValue);
@@ -3570,6 +3598,7 @@ void companion_loop() {
         // chord window, on the next controller session.
         home_chord_gate = {};
         profile_switch_gesture.reset();
+        profile_session_isolator.reset();
         mute_volume_gesture.reset();
     }
     controller_was_connected = controller_connected;
@@ -3620,6 +3649,15 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
     }
     if (profile_switch_result.toggle_triggered) {
         const auto next_profile = hardware_profile_toggle();
+        (void)profile_session_isolator.begin_profile_session(
+            static_cast<uint32_t>(next_profile) + 1u,
+            true
+        );
+        reset_adaptive_trigger_test();
+        clear_cached_game_trigger_effects();
+        lightbar_override_enabled = false;
+        controller_output_state_isolate_profile_session();
+        bt_reset_adaptive_triggers();
         const auto color = ds5::hardware_profile::led_color_for_profile(next_profile);
         apply_profile_switch_flash_step(
             profile_switch_gesture.start_flash({color.r, color.g, color.b}, now_ms)

@@ -5,6 +5,7 @@
 
 void controller_output_state_reset_cached_triggers();
 void controller_output_state_reset_cached_player_leds();
+void controller_output_state_isolate_profile_session();
 void controller_output_state_reset();
 void controller_output_state_apply_host_payload(uint8_t const *data, uint8_t len);
 bool controller_output_state_classic_rumble_active();

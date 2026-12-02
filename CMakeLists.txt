@@ -159,6 +159,7 @@ add_executable(ds5-bridge
         src/dma_pio_ring_drain.cpp
         src/fault_crumb_noinit.cpp
         src/hid_report_validator.cpp
+        src/profile_session_isolation.cpp
         src/flash_bounds_ops.cpp
         src/flash_slot_remap.cpp
         src/intercore_scratch_descriptors.cpp

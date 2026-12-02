@@ -392,6 +392,15 @@ add_executable(dualsense_battery_hysteresis_test
 target_include_directories(dualsense_battery_hysteresis_test PRIVATE ../../src)
 add_test(NAME dualsense_battery_hysteresis_test COMMAND dualsense_battery_hysteresis_test)
 
+add_executable(profile_session_isolation_test
+    profile_session_isolation_test.cpp
+    ../../src/profile_session_isolation.cpp
+    ../../src/controller_output_state.cpp
+    ../../src/controller_output_policy.cpp
+)
+target_include_directories(profile_session_isolation_test PRIVATE ../../src)
+add_test(NAME profile_session_isolation_test COMMAND profile_session_isolation_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

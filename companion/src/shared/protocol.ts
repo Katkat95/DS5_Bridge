@@ -118,7 +118,8 @@ export const COMMAND_ID = {
   BOOTLOADER_AUTH_PHYSICAL_BEGIN: 0x55,
   // The Wake-on-LAN opcode travels in value (see wake-on-lan-protocol.ts).
   WAKE_ON_LAN: 0x57,
-  RELEASE_BT_FOR_WIRED_HANDOFF: 0x58
+  RELEASE_BT_FOR_WIRED_HANDOFF: 0x58,
+  BEGIN_PROFILE_SESSION: 0x59
 } as const;
 
 export const RADIAL_DEADZONE_MAX_PERCENT = 50;

@@ -227,6 +227,23 @@ void controller_output_state_reset_cached_player_leds() {
     host_released_player_leds = false;
 }
 
+void controller_output_state_isolate_profile_session() {
+    controller_output_state_clear_triggers(state_data);
+    controller_output_state_reset_cached_triggers();
+    controller_output_state_reset_cached_player_leds();
+    controller_output_state_clear_classic_rumble();
+    state_data[kValidFlag1Offset] = static_cast<uint8_t>(
+        (state_data[kValidFlag1Offset] & static_cast<uint8_t>(~kFlag1LightbarControlEnable))
+        | kFlag1ReleaseLeds
+    );
+    state_data[kValidFlag2Offset] = static_cast<uint8_t>(
+        state_data[kValidFlag2Offset] & static_cast<uint8_t>(~kLightbarSetupControlMask)
+    );
+    state_data[kLightbarRedOffset] = 0;
+    state_data[kLightbarGreenOffset] = 0;
+    state_data[kLightbarBlueOffset] = 0;
+}
+
 void controller_output_state_reset() {
     const uint8_t defaults[kAudioStateSnapshotSize] = {
         0xfd, 0xf7, 0x0, 0x0,

@@ -165,7 +165,7 @@
 - `[V]` **068** `[RADIO][Beta]` Filtrage par hystérésis du pourcentage et de l'état de charge batterie DualSense pour supprimer les oscillations d'alerte batterie faible.
 - `[E]` **069** `[RADIO][Beta]` Sécurité de réduction/extinction des moteurs/gâchettes lorsque la batterie de la manette passe sous le seuil critique de protection *(déjà en `v1.1.0` : `dualsense_battery_status.h`, `controller_output_policy.cpp`)*.
 - `[E]` **070** `[RADIO][Beta]` Réinitialisation automatique des actionneurs de la manette en cas de perte prolongée de battement de cœur (`heartbeat`, 175 ms) avec l'hôte PC *(déjà en `v1.1.0` : `haptics_watchdog.h`, `controller_output_policy.cpp`)*.
-- `[ ]` **071** `[RADIO][Beta]` Isolation des états de session multi-profils pour éviter toute fuite d'état de gâchette ou LED lors d'un changement de profil à la volée.
+- `[V]` **071** `[RADIO][Beta]` Isolation des états de session multi-profils pour éviter toute fuite d'état de gâchette ou LED lors d'un changement de profil à la volée.
 - `[E]` **072** `[RADIO][Beta]` Validation des bornes de fréquence de *polling* USB HID (`bInterval`) exposées à Windows selon le mode actif *(déjà en `v1.1.0` : `usb.cpp`, `usb_descriptors.c`)*.
 - `[ ]` **073** `[RADIO][Beta]` Synchronisation de l'horodatage de réception HID (`time_us_32`) avec l'horloge monotone du pont pour mesurer la gigue de transport RX→USB.
 - `[E]` **074** `[RADIO][Beta]` Traitement dédié des trames de statut étendu DualSense (jack casque, micro, état chargeur) sans perturber le chemin d'entrée principal *(déjà en `v1.1.0` : `dualsense_input_decoder.cpp`, `main.cpp`)*.
