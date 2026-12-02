@@ -235,7 +235,7 @@
 - `[V]` **120** `[AUDIO][Beta]` Compatibilité avec les moteurs de spatialisation Windows (`Windows Sonic`, `Dolby Atmos`, `DTS Headphone:X`, y compris formats > 8 canaux) sans perte ni saturation de canaux.
 - `[V]` **121** `[AUDIO][Beta]` Protection de la session `AudioHelper` contre les effets d'atténuation automatique des communications Windows (`Communication Ducking` via `SetDuckingPreference`) en respectant la limite native de capture loopback.
 - `[E]` **122** `[AUDIO][Beta]` Garde anti-bouclage (`loopback feedback-loop guard`) empêchant toute capture récursive d'une sortie virtuelle liée au pont *(déjà en `v1.1.0` : `Program.cs`, `EndpointManager.IsKnownBridgeEndpoint`)*.
-- `[ ]` **123** `[AUDIO][Beta]` Normalisation bornée du volume maître Windows (gain max ≤ +24 dB et seuil de silence) pour conserver une intensité haptique cohérente sans amplifier le bruit de fond.
+- `[V]` **123** `[AUDIO][Beta]` Normalisation bornée du volume maître Windows (gain max ≤ +24 dB et seuil de silence) pour conserver une intensité haptique cohérente sans amplifier le bruit de fond.
 - `[E]` **124** `[AUDIO][Beta]` Conversion propre des flux multicanaux (`5.1` / `7.1`) vers les canaux haptiques gauche/droite avec pondération des graves (`LFE`) *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `DownmixToStereoWithLfe`)*.
 - `[ ]` **125** `[AUDIO][Beta]` Détection et assainissement immédiat des valeurs numériques anormales (`NaN`, `Infinity` via `float.IsFinite`, en plus des dénormaux) en entrée de flux audio.
 - `[ ]` **126** `[AUDIO][Beta]` Rééchantillonnage léger sans allocation (interpolation linéaire/cubique) lorsque la cadence de capture diffère de la cadence cible du moteur haptique.

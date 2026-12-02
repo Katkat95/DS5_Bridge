@@ -595,6 +595,7 @@ sealed class AudioHelper : IDisposable
     private IMMNotificationClient? endpointNotificationClient;
     private WasapiCapture? capture;
     private WasapiOut? hapticsMirrorOutput;
+    private float masterVolumeCompensationGain = 1.0f;
     private BufferedWaveProvider? hapticsMirrorBuffer;
     private WaveFormat? hapticsMirrorFormat;
     private byte[] hapticsMirrorScratch = Array.Empty<byte>();
@@ -991,6 +992,7 @@ sealed class AudioHelper : IDisposable
         }
 
         RegisterDefaultRenderNotification(enumerator);
+        UpdateMasterVolumeCompensation(sourceDevice);
 
         directCaptureAudioClient = sourceDevice.AudioClient;
         var captureFormat = directCaptureAudioClient.MixFormat;
@@ -1924,9 +1926,12 @@ sealed class AudioHelper : IDisposable
             }
 
             resampleCredit += outputPerInput;
+            var masterCompGain = Volatile.Read(ref masterVolumeCompensationGain);
             while (resampleCredit >= 1)
             {
-                var processed = ProcessReactiveHapticsSample(left, right);
+                var normLeft = DS5Bridge.AudioHelper.HapticsDspPipeline.NormalizeMasterVolumeSample(left, masterCompGain);
+                var normRight = DS5Bridge.AudioHelper.HapticsDspPipeline.NormalizeMasterVolumeSample(right, masterCompGain);
+                var processed = ProcessReactiveHapticsSample(normLeft, normRight);
                 AppendHapticsMirrorFrame(
                     DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Left),
                     DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Right));
@@ -1963,9 +1968,12 @@ sealed class AudioHelper : IDisposable
             }
 
             resampleCredit += outputPerInput;
+            var masterCompGain = Volatile.Read(ref masterVolumeCompensationGain);
             while (resampleCredit >= 1)
             {
-                var processed = ProcessReactiveHapticsSample(left, right);
+                var normLeft = DS5Bridge.AudioHelper.HapticsDspPipeline.NormalizeMasterVolumeSample(left, masterCompGain);
+                var normRight = DS5Bridge.AudioHelper.HapticsDspPipeline.NormalizeMasterVolumeSample(right, masterCompGain);
+                var processed = ProcessReactiveHapticsSample(normLeft, normRight);
                 PushPicoInputSample(
                     0,
                     0,
@@ -2798,6 +2806,37 @@ sealed class AudioHelper : IDisposable
     private static int VolumePercentToPermille(int percent)
     {
         return Math.Clamp(percent, 0, 100) * 10;
+    }
+
+    private void UpdateMasterVolumeCompensation(MMDevice device)
+    {
+        try
+        {
+            var endpointVolume = device.AudioEndpointVolume;
+            if (endpointVolume is null)
+            {
+                Volatile.Write(ref masterVolumeCompensationGain, 1.0f);
+                return;
+            }
+
+            Volatile.Write(
+                ref masterVolumeCompensationGain,
+                DS5Bridge.AudioHelper.HapticsDspPipeline.ComputeMasterVolumeCompensationGain(
+                    endpointVolume.MasterVolumeLevelScalar,
+                    endpointVolume.Mute));
+            endpointVolume.OnVolumeNotification += data =>
+            {
+                Volatile.Write(
+                    ref masterVolumeCompensationGain,
+                    DS5Bridge.AudioHelper.HapticsDspPipeline.ComputeMasterVolumeCompensationGain(
+                        data.MasterVolume,
+                        data.Muted));
+            };
+        }
+        catch
+        {
+            Volatile.Write(ref masterVolumeCompensationGain, 1.0f);
+        }
     }
 
     private static byte FloatToInt8(float sample)

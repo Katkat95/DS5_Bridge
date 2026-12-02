@@ -15,6 +15,10 @@ public sealed class HapticsDspPipeline
     public const float SubsonicCutoffHz = 27.5f;
     public const float SoftKneeThreshold = 0.70f;
     public const float LimiterCeiling = 0.95f;
+    public const float MaxMasterVolumeCompensationDb = 24.0f;
+    public static readonly float MaxMasterVolumeCompensationGain = MathF.Pow(10.0f, MaxMasterVolumeCompensationDb / 20.0f);
+    public const float MasterVolumeSilenceThreshold = 0.01f;
+    public const float NoiseFloorSilenceThreshold = 1.0e-4f;
     private const float DenormalThreshold = 1.0e-18f;
 
     // 2nd-order Butterworth HPF @ 27.5 Hz, fs = 48000 Hz, Q = 1/sqrt(2)
@@ -170,6 +174,73 @@ public sealed class HapticsDspPipeline
         float over = (absX - SoftKneeThreshold) / headroom;
         float limited = SoftKneeThreshold + headroom * (over / (1.0f + over));
         return x < 0f ? -limited : limited;
+    }
+
+    /// <summary>
+    /// Computes bounded Windows master volume compensation gain (capped at +24 dB)
+    /// and returns 0 when muted or below the silence threshold.
+    /// </summary>
+    public static float ComputeMasterVolumeCompensationGain(float masterVolumeScalar, bool isMuted)
+    {
+        if (isMuted || !float.IsFinite(masterVolumeScalar) || masterVolumeScalar < MasterVolumeSilenceThreshold)
+        {
+            return 0.0f;
+        }
+
+        if (masterVolumeScalar >= 1.0f)
+        {
+            return 1.0f;
+        }
+
+        float compensation = 1.0f / masterVolumeScalar;
+        return Math.Clamp(compensation, 1.0f, MaxMasterVolumeCompensationGain);
+    }
+
+    public static float NormalizeMasterVolumeSample(
+        float sample,
+        float compensationGain,
+        float noiseFloorThreshold = NoiseFloorSilenceThreshold)
+    {
+        if (compensationGain <= 0.0f || !float.IsFinite(sample))
+        {
+            return 0.0f;
+        }
+
+        if (compensationGain <= 1.0f)
+        {
+            return sample;
+        }
+
+        if (MathF.Abs(sample) <= noiseFloorThreshold)
+        {
+            return 0.0f;
+        }
+
+        return SoftKneeLimit(sample * compensationGain);
+    }
+
+    public static void NormalizeStereoWithMasterVolume(
+        Span<float> stereoInterleaved,
+        float masterVolumeScalar,
+        bool isMuted,
+        float noiseFloorThreshold = NoiseFloorSilenceThreshold)
+    {
+        float gain = ComputeMasterVolumeCompensationGain(masterVolumeScalar, isMuted);
+        if (gain <= 0.0f)
+        {
+            stereoInterleaved.Clear();
+            return;
+        }
+
+        if (gain <= 1.0f)
+        {
+            return;
+        }
+
+        for (int i = 0; i < stereoInterleaved.Length; i++)
+        {
+            stereoInterleaved[i] = NormalizeMasterVolumeSample(stereoInterleaved[i], gain, noiseFloorThreshold);
+        }
     }
 
     public void ProcessStereoInPlace(Span<float> stereoFrames)
