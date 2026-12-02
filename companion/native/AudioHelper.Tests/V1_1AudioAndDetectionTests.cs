@@ -34,6 +34,21 @@ public class V1_1AudioAndDetectionTests
         frames = HapticsDspPipeline.DownmixToStereoWithLfe(input71, 8, stereo);
         Assert.Equal(1, frames);
         Assert.True(stereo[0] > 0.85f);
+
+        // 7.1.4 (12ch) spatial audio: height channels (8..11) are preserved without saturation.
+        float[] input714 = [0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f];
+        frames = HapticsDspPipeline.DownmixToStereoWithLfe(input714, 12, stereo);
+        Assert.Equal(1, frames);
+        Assert.True(stereo[0] > 0.3f);
+        Assert.True(stereo[1] > 0.3f);
+
+        // Full-scale 16ch spatial audio burst does not saturate above LimiterCeiling.
+        float[] input16 = new float[16];
+        Array.Fill(input16, 1.0f);
+        frames = HapticsDspPipeline.DownmixToStereoWithLfe(input16, 16, stereo);
+        Assert.Equal(1, frames);
+        Assert.InRange(stereo[0], -HapticsDspPipeline.LimiterCeiling, HapticsDspPipeline.LimiterCeiling);
+        Assert.InRange(stereo[1], -HapticsDspPipeline.LimiterCeiling, HapticsDspPipeline.LimiterCeiling);
     }
 
     [Fact]

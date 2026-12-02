@@ -38,8 +38,8 @@ public sealed class HapticsDspPipeline
     }
 
     /// <summary>
-    /// Downmixes 1ch, 2ch, 4ch, 5.1 (6ch), or 7.1 (8ch) interleaved float frames
-    /// to stereo interleaved frames, folding LFE (.1) into both L and R channels.
+    /// Downmixes 1ch, 2ch, 4ch, 5.1 (6ch), 7.1 (8ch), or spatial >8ch (e.g. 7.1.2/7.1.4/Atmos)
+    /// interleaved float frames to stereo interleaved frames without channel loss or saturation.
     /// </summary>
     public static int DownmixToStereoWithLfe(
         ReadOnlySpan<float> input,
@@ -52,6 +52,13 @@ public sealed class HapticsDspPipeline
         }
 
         int frameCount = Math.Min(input.Length / inputChannels, stereoOut.Length / 2);
+        float extraWeight = 0f;
+        if (inputChannels > 8)
+        {
+            int extraPairs = Math.Max(1, (inputChannels - 8 + 1) / 2);
+            extraWeight = 0.35f / MathF.Sqrt(extraPairs);
+        }
+
         for (int i = 0; i < frameCount; i++)
         {
             int src = i * inputChannels;
@@ -62,9 +69,12 @@ public sealed class HapticsDspPipeline
                     l = r = input[src];
                     break;
                 case 2:
-                case 4:
                     l = input[src];
                     r = input[src + 1];
+                    break;
+                case 4: // Quad: FL, FR, BL, BR
+                    l = input[src] + input[src + 2] * 0.5f;
+                    r = input[src + 1] + input[src + 3] * 0.5f;
                     break;
                 case 6: // 5.1: FL, FR, FC, LFE, BL, BR
                 {
@@ -89,8 +99,56 @@ public sealed class HapticsDspPipeline
                     break;
                 }
                 default:
-                    l = input[src];
-                    r = input[src + 1];
+                    if (inputChannels > 8)
+                    {
+                        float fc = input[src + 2] * 0.7071f;
+                        float lfe = input[src + 3] * 0.7071f;
+                        float bl = input[src + 4] * 0.45f;
+                        float br = input[src + 5] * 0.45f;
+                        float sl = input[src + 6] * 0.45f;
+                        float sr = input[src + 7] * 0.45f;
+                        l = input[src] + fc + lfe + bl + sl;
+                        r = input[src + 1] + fc + lfe + br + sr;
+                        for (int ch = 8; ch < inputChannels; ch++)
+                        {
+                            float s = input[src + ch] * extraWeight;
+                            if ((ch & 1) == 0)
+                            {
+                                l += s;
+                            }
+                            else
+                            {
+                                r += s;
+                            }
+                        }
+                        l = SoftKneeLimit(l);
+                        r = SoftKneeLimit(r);
+                    }
+                    else
+                    {
+                        // Odd channel counts (3, 5, 7): fold remaining channels evenly without loss.
+                        l = input[src];
+                        r = inputChannels > 1 ? input[src + 1] : l;
+                        for (int ch = 2; ch < inputChannels; ch++)
+                        {
+                            float s = input[src + ch] * 0.5f;
+                            if (ch == 2)
+                            {
+                                l += s * 0.7071f;
+                                r += s * 0.7071f;
+                            }
+                            else if ((ch & 1) == 0)
+                            {
+                                l += s;
+                            }
+                            else
+                            {
+                                r += s;
+                            }
+                        }
+                        l = SoftKneeLimit(l);
+                        r = SoftKneeLimit(r);
+                    }
                     break;
             }
 

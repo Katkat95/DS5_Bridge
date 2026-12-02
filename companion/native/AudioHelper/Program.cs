@@ -1980,7 +1980,12 @@ sealed class AudioHelper : IDisposable
     {
         left = ReadSample(buffer, byteCount, offset, format);
         right = channels > 1 ? ReadSample(buffer, byteCount, offset + bytesPerSample, format) : left;
-        if (channels == 6)
+        if (channels == 4)
+        {
+            left += ReadSample(buffer, byteCount, offset + bytesPerSample * 2, format) * 0.5f;
+            right += ReadSample(buffer, byteCount, offset + bytesPerSample * 3, format) * 0.5f;
+        }
+        else if (channels == 6)
         {
             var fc = ReadSample(buffer, byteCount, offset + bytesPerSample * 2, format) * 0.7071f;
             var lfe = ReadSample(buffer, byteCount, offset + bytesPerSample * 3, format) * 0.7071f;
@@ -1989,7 +1994,7 @@ sealed class AudioHelper : IDisposable
             left += fc + lfe + bl;
             right += fc + lfe + br;
         }
-        else if (channels == 8)
+        else if (channels >= 8)
         {
             var fc = ReadSample(buffer, byteCount, offset + bytesPerSample * 2, format) * 0.7071f;
             var lfe = ReadSample(buffer, byteCount, offset + bytesPerSample * 3, format) * 0.7071f;
@@ -1999,6 +2004,25 @@ sealed class AudioHelper : IDisposable
             var sr = ReadSample(buffer, byteCount, offset + bytesPerSample * 7, format) * 0.45f;
             left += fc + lfe + bl + sl;
             right += fc + lfe + br + sr;
+            if (channels > 8)
+            {
+                int extraPairs = Math.Max(1, (channels - 8 + 1) / 2);
+                float extraWeight = 0.35f / MathF.Sqrt(extraPairs);
+                for (int ch = 8; ch < channels; ch++)
+                {
+                    var s = ReadSample(buffer, byteCount, offset + bytesPerSample * ch, format) * extraWeight;
+                    if ((ch & 1) == 0)
+                    {
+                        left += s;
+                    }
+                    else
+                    {
+                        right += s;
+                    }
+                }
+                left = DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(left);
+                right = DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(right);
+            }
         }
     }
 
