@@ -103,7 +103,7 @@
 ### 3.3 Sous-lot 1C — Déterminisme Inter-Cœurs, DMA/PIO, Horloges & Alimentation (`FW` — Jalon `Alpha`)
 - `[V]` **019** `[FW][Alpha]` Alignement strict sur 32 bits (`alignas(4)`) et vérification de bornes des descripteurs et tampons `DMA` / `PIO`.
 - `[V]` **020** `[FW][Alpha]` Placement des descripteurs/pointeurs critiques inter-cœurs dans `SCRATCH_X` (`1 Ko` disponible dans `SRAM8`/`SRAM9`, `SCRATCH_Y` étant réservé à la pile `Core 0`) et conservation des anneaux volumineux en RAM principale sans contention.
-- `[ ]` **021** `[FW][Alpha]` Procédure de drain et de réalignement des pointeurs de *ring buffer* lors d'un abandon ou d'une réinitialisation de canal `DMA` / `PIO`.
+- `[V]` **021** `[FW][Alpha]` Procédure de drain et de réalignement des pointeurs de *ring buffer* lors d'un abandon ou d'une réinitialisation de canal `DMA` / `PIO`.
 - `[ ]` **022** `[FW][Alpha]` Remplacement des attentes bloquantes sur *spinlocks* et FIFO inter-cœurs (`Core 0` ↔ `Core 1`) par des files `SPSC` *lock-free* ou des gardes bornés avec compteur de diagnostic.
 - `[ ]` **023** `[FW][Alpha]` Discipline d'horloge logicielle asservie sur le signal `USB SOF` (1 ms, unifiée avec `usb_bus_idle()` sur `SOF_RD`) pour éliminer la dérive de cadence entre le pont et l'hôte.
 - `[E]` **024** `[FW][Alpha]` Utilisation généralisée d'horloges monotones (`time_us_64` / `Stopwatch`) pour tous les délais, *timeouts* et mesures de latence *(déjà en `v1.1.0` : `main.cpp`, `audio.cpp`, `bt.cpp`, `usb.cpp`, `Program.cs`)*.
