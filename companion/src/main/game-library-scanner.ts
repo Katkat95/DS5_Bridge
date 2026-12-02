@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { writeFileAtomicSync } from './atomic-file-writer';
 import {
   GAME_PRESET_CATALOG,
   type GamePresetDefinition,
@@ -604,7 +605,7 @@ export async function ensureGameBanner(
     if (!response.ok) return null;
     const arrayBuffer = await response.arrayBuffer();
     if (arrayBuffer.byteLength === 0) return null;
-    fs.writeFileSync(targetPath, Buffer.from(arrayBuffer));
+    writeFileAtomicSync(targetPath, Buffer.from(arrayBuffer));
     return targetPath;
   } catch {
     return null;

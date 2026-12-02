@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { GameProfile } from '../shared/types';
 import { redactLocalPaths } from './app-paths-provider';
+import { writeFileAtomicSync } from './atomic-file-writer';
 
 export const PROFILE_EXPORT_SCHEMA_VERSION = 1;
 export const MIN_REQUIRED_FREE_BYTES = 5 * 1024 * 1024; // 5 MiB
@@ -201,11 +202,7 @@ export function quarantineCorruptFile(filePath: string): string | null {
 }
 
 export function writeFileAtomic(filePath: string, content: string): void {
-  const dir = path.dirname(filePath);
-  fs.mkdirSync(dir, { recursive: true });
-  const tempPath = path.join(dir, `${path.basename(filePath)}.tmp-${process.pid}-${Date.now()}`);
-  fs.writeFileSync(tempPath, content, 'utf8');
-  fs.renameSync(tempPath, filePath);
+  writeFileAtomicSync(filePath, content);
 }
 
 export interface BackupMetadata {

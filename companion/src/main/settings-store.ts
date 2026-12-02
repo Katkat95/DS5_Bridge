@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomicSync } from './atomic-file-writer';
 import { ALLOWED_BANNER_EXTENSIONS, isCanonicalBannerPathInDir } from './game-library-scanner';
 import { getFileLastWriteUtcMs, quarantineCorruptFile } from './profile-io-service';
 import {
@@ -1593,18 +1594,8 @@ export class SettingsStore {
     if (text === this.lastWrittenText) {
       return;
     }
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    // Write a sibling and rename it over the file, so a crash or power loss
-    // mid-write cannot leave a truncated settings.json that loads as defaults.
-    const temporaryPath = `${this.filePath}.tmp`;
-    try {
-      fs.writeFileSync(temporaryPath, text, 'utf8');
-      fs.renameSync(temporaryPath, this.filePath);
-    } catch {
-      // A scanner or sync client can hold the file; fall back to a direct write.
-      fs.writeFileSync(this.filePath, text, 'utf8');
-      try { fs.rmSync(temporaryPath, { force: true }); } catch { /* best effort */ }
-    }
+    // Write a sibling temp file, fsync, and rename over the target, with no direct fallback.
+    writeFileAtomicSync(this.filePath, text);
     this.lastWrittenText = text;
     this.lastFileMtimeMs = getFileLastWriteUtcMs(this.filePath);
   }
