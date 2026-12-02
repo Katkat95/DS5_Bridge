@@ -216,7 +216,7 @@
 ## 6. Lot 4 — Stabilité Temps Réel Audio & WASAPI `.NET 9.0` (`106` à `135`)
 
 ### 6.1 Sous-lot 4A — Chemin Chaud Zero-Allocation & Ordonnancement (`AUDIO` — Jalon `Alpha`)
-- `[ ]` **106** `[AUDIO][Alpha]` Élimination complète des allocations managées dans `Program.cs` sur la boucle chaude capture/DSP/rendu/IPC via tampons pré-alloués (`ArrayPool` / `Span` / structs).
+- `[V]` **106** `[AUDIO][Alpha]` Élimination complète des allocations managées dans `Program.cs` sur la boucle chaude capture/DSP/rendu/IPC via tampons pré-alloués (`ArrayPool` / `Span` / structs).
 - `[ ]` **107** `[AUDIO][Alpha]` Vérification par profilage mémoire `.NET 9.0` (`dotnet-counters` / `GC.CollectionCount`) de l'absence de collections `GC Gen0 / Gen1 / Gen2` pendant une session audio active.
 - `[E]` **108** `[AUDIO][Alpha]` Enregistrement des threads moteur audio auprès de Windows `MMCSS` sous le profil `Pro Audio` avec priorité élevée *(déjà en `v1.1.0` : `Program.cs` `MmcssRegistration.TryRegister("Pro Audio")`, aligner `ProcessQueuedPcm`)*.
 - `[E]` **109** `[AUDIO][Alpha]` Activation *scoped* du timer multimédia haute résolution uniquement pendant les sessions actives (libération immédiate en veille/inactivité) *(déjà en `v1.1.0` : `Program.cs` `TryBeginTimerResolution` / `TryEndTimerResolution`)*.

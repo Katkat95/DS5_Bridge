@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -86,7 +87,7 @@ if (options.CompanionTransportServer)
 {
     if (!HelperSingleInstanceGuard.TryAcquire(
             "companion-transport-server",
-            EndpointManager.TargetBridgeContainer,
+            EndpointManager.TargetBridgeContainer?.ToString("D"),
             options.CompanionDevicePath,
             out var transportGuard))
     {
@@ -149,7 +150,7 @@ if (options.SetDefaultRenderBridge)
 var residentRole = options.HapticsOnly ? "haptics-only" : "audio-bridge";
 if (!HelperSingleInstanceGuard.TryAcquire(
         residentRole,
-        EndpointManager.TargetBridgeContainer,
+        EndpointManager.TargetBridgeContainer?.ToString("D"),
         options.CompanionDevicePath,
         out var residentGuard))
 {
@@ -569,6 +570,7 @@ sealed class AudioHelper : IDisposable
     private readonly byte[] report = new byte[AudioConstants.CompactFrameBytes];
     private readonly BlockingCollection<PcmCaptureChunk> pcmQueue = new(AudioConstants.MaxQueuedPcmChunks);
     private readonly BlockingCollection<byte[]> reportQueue = new(AudioConstants.MaxQueuedReports);
+    private readonly ExactFramePool reportFramePool = new(AudioConstants.CompactFrameBytes, AudioConstants.MaxQueuedReports + 4);
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -1326,15 +1328,16 @@ sealed class AudioHelper : IDisposable
             LogHelperEvent("bulk-pcm-gap", $"expected={bulkPcmExpectedSequence} actual={frame.Sequence} missing={missingPackets}");
             if (missingPackets <= AudioConstants.BulkPcmMaxGapFillPackets)
             {
-                var fillPayload = new byte[frame.Payload.Length];
                 for (var index = 0; index < missingPackets; index++)
                 {
+                    var fillPayload = HotPathBytePool.RentZeroed(frame.Payload.Length);
                     EnqueuePcmChunk(new PcmCaptureChunk(
-                        ClonePayload(fillPayload, frame.Payload.Length),
+                        fillPayload,
                         frame.Payload.Length,
                         format,
                         frame.Frames,
-                        AudioClientBufferFlags.Silent));
+                        AudioClientBufferFlags.Silent,
+                        IsPooled: true));
                     insertedPackets++;
                 }
                 Interlocked.Add(ref bulkPcmGapFillPackets, insertedPackets);
@@ -1343,7 +1346,11 @@ sealed class AudioHelper : IDisposable
 
         bulkPcmSequenceValid = true;
         bulkPcmExpectedSequence = unchecked((ushort)(frame.Sequence + 1));
-        bulkPcmLastPayload = ClonePayload(frame.Payload, frame.Payload.Length);
+        if (bulkPcmLastPayload is null || bulkPcmLastPayload.Length < frame.Payload.Length)
+        {
+            bulkPcmLastPayload = new byte[frame.Payload.Length];
+        }
+        Buffer.BlockCopy(frame.Payload, 0, bulkPcmLastPayload, 0, frame.Payload.Length);
         Interlocked.Increment(ref bulkPcmParsedPackets);
         if (frame.Silent)
         {
@@ -1433,8 +1440,11 @@ sealed class AudioHelper : IDisposable
                 }
 
                 var byteCount = checked(framesAvailable * format.BlockAlign);
-                var chunkBuffer = new byte[byteCount];
-                if ((flags & AudioClientBufferFlags.Silent) != AudioClientBufferFlags.Silent && buffer != IntPtr.Zero)
+                var isSilent = (flags & AudioClientBufferFlags.Silent) == AudioClientBufferFlags.Silent;
+                var chunkBuffer = isSilent
+                    ? HotPathBytePool.RentZeroed(byteCount)
+                    : ArrayPool<byte>.Shared.Rent(byteCount);
+                if (!isSilent && buffer != IntPtr.Zero)
                 {
                     Marshal.Copy(buffer, chunkBuffer, 0, byteCount);
                 }
@@ -1443,7 +1453,7 @@ sealed class AudioHelper : IDisposable
                 {
                     Interlocked.Increment(ref captureDiscontinuityPackets);
                 }
-                if ((flags & AudioClientBufferFlags.Silent) == AudioClientBufferFlags.Silent)
+                if (isSilent)
                 {
                     Interlocked.Increment(ref captureSilentPackets);
                 }
@@ -1451,7 +1461,7 @@ sealed class AudioHelper : IDisposable
                 packets++;
                 frames += framesAvailable;
                 bytes += byteCount;
-                EnqueuePcmChunk(new PcmCaptureChunk(chunkBuffer, byteCount, format, framesAvailable, flags));
+                EnqueuePcmChunk(new PcmCaptureChunk(chunkBuffer, byteCount, format, framesAvailable, flags, IsPooled: true));
             }
             finally
             {
@@ -1466,10 +1476,11 @@ sealed class AudioHelper : IDisposable
     {
         while (!pcmQueue.IsAddingCompleted && !pcmQueue.TryAdd(chunk))
         {
-            if (!pcmQueue.TryTake(out _))
+            if (!pcmQueue.TryTake(out var dropped))
             {
                 break;
             }
+            dropped.Return();
             Interlocked.Increment(ref pcmDroppedChunks);
         }
 
@@ -1485,17 +1496,24 @@ sealed class AudioHelper : IDisposable
             using var mmcss = MmcssRegistration.TryRegister("Audio", "encoder", MmcssThreadPriority.High);
             foreach (var chunk in pcmQueue.GetConsumingEnumerable())
             {
-                var dumpComplete = WriteRawCaptureDump(chunk.Buffer, chunk.ByteCount, chunk.Format);
-                if (options.CaptureDumpOnly)
+                try
                 {
-                    if (dumpComplete)
+                    var dumpComplete = WriteRawCaptureDump(chunk.Buffer, chunk.ByteCount, chunk.Format);
+                    if (options.CaptureDumpOnly)
                     {
-                        _ = Task.Run(Stop);
+                        if (dumpComplete)
+                        {
+                            _ = Task.Run(Stop);
+                        }
+                        continue;
                     }
-                    continue;
-                }
 
-                ProcessPcm(chunk.Buffer, chunk.ByteCount, chunk.Format);
+                    ProcessPcm(chunk.Buffer, chunk.ByteCount, chunk.Format);
+                }
+                finally
+                {
+                    chunk.Return();
+                }
             }
         }
         catch (Exception error)
@@ -2107,15 +2125,16 @@ sealed class AudioHelper : IDisposable
             encodedReports++;
         }
         BuildReport(report, opusScratch, encodedBytes, hasHaptics, hapticLeftBlock, hapticRightBlock);
-        var frame = new byte[AudioConstants.CompactFrameBytes];
+        var frame = reportFramePool.Rent();
         Buffer.BlockCopy(report, 0, frame, 0, frame.Length);
         frameDump?.WriteFrame(frame);
         while (reportQueue.Count >= AudioConstants.MaxBufferedReports)
         {
-            if (!reportQueue.TryTake(out _))
+            if (!reportQueue.TryTake(out var dropped))
             {
                 break;
             }
+            reportFramePool.Return(dropped);
             if (AudioConstants.DiagnosticsEnabled)
             {
                 droppedReports++;
@@ -2123,12 +2142,18 @@ sealed class AudioHelper : IDisposable
         }
         if (!reportQueue.TryAdd(frame))
         {
-            _ = reportQueue.TryTake(out _);
+            if (reportQueue.TryTake(out var dropped))
+            {
+                reportFramePool.Return(dropped);
+            }
             if (AudioConstants.DiagnosticsEnabled)
             {
                 droppedReports++;
             }
-            _ = reportQueue.TryAdd(frame);
+            if (!reportQueue.TryAdd(frame))
+            {
+                reportFramePool.Return(frame);
+            }
         }
     }
 
@@ -2389,14 +2414,21 @@ sealed class AudioHelper : IDisposable
                 }
 
                 var frameWritten = false;
-                if (bridgeTransport is not null || hidStream is not null)
+                try
                 {
-                    frameWritten = TryWriteFrameToHid(frame);
+                    if (bridgeTransport is not null || hidStream is not null)
+                    {
+                        frameWritten = TryWriteFrameToHid(frame);
+                    }
+                    else
+                    {
+                        LegacyFramePacketizer.WriteStdoutFrame(stdout, writePrefix, frame);
+                        frameWritten = true;
+                    }
                 }
-                else
+                finally
                 {
-                    LegacyFramePacketizer.WriteStdoutFrame(stdout, writePrefix, frame);
-                    frameWritten = true;
+                    reportFramePool.Return(frame);
                 }
                 if (!frameWritten)
                 {
@@ -2690,12 +2722,22 @@ sealed class AudioHelper : IDisposable
     }
 }
 
-sealed record PcmCaptureChunk(
+readonly record struct PcmCaptureChunk(
     byte[] Buffer,
     int ByteCount,
     WaveFormat Format,
     int Frames,
-    AudioClientBufferFlags Flags);
+    AudioClientBufferFlags Flags,
+    bool IsPooled = false)
+{
+    public void Return()
+    {
+        if (IsPooled)
+        {
+            HotPathBytePool.Return(Buffer);
+        }
+    }
+}
 
 sealed class DefaultRenderNotificationClient : IMMNotificationClient
 {
