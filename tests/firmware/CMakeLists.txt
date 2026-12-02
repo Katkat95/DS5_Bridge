@@ -335,6 +335,13 @@ add_executable(bt_afh_monitor_test
 target_include_directories(bt_afh_monitor_test PRIVATE ../../src)
 add_test(NAME bt_afh_monitor_test COMMAND bt_afh_monitor_test)
 
+add_executable(bt_output_cadence_test
+    bt_output_cadence_test.cpp
+    ../../src/bt_output_cadence.cpp
+)
+target_include_directories(bt_output_cadence_test PRIVATE ../../src)
+add_test(NAME bt_output_cadence_test COMMAND bt_output_cadence_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

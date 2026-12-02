@@ -17,6 +17,7 @@
 #include "bt_afh_monitor.h"
 #include "bt_inquiry_filter.h"
 #include "bt_link_key_purge.h"
+#include "bt_output_cadence.h"
 #include "bt_output_send_dispatcher.h"
 #include "classic_rumble_delivery_policy.h"
 #include "controller_packet_compositor.h"
@@ -464,6 +465,7 @@ static bool wake_radio_scan_read_stale = false;
 static const hci_cmd_t wake_read_scan_enable = {0x0c19, ""};
 static const hci_cmd_t hci_read_afh_channel_map_cmd = {0x1406, "H"};
 static ds5::bt::BtAfhMonitor bt_afh_monitor;
+static ds5::bt::BtOutputCadenceAdapter bt_output_cadence;
 static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static uint16_t hid_control_cid;
 static uint16_t hid_interrupt_cid;
@@ -2408,6 +2410,7 @@ void bt_signal_strength_loop() {
     if (acl_handle == HCI_CON_HANDLE_INVALID || hid_interrupt_cid == 0) {
         reset_signal_strength_session();
         bt_afh_monitor.reset();
+        bt_output_cadence.reset();
         return;
     }
 
@@ -3454,6 +3457,9 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                 ) {
                     bt_afh_monitor.note_unsupported();
                 }
+            } else if (opcode == hci_read_link_quality.opcode && status == ERROR_CODE_SUCCESS && size >= 9) {
+                uint8_t const *params = hci_event_command_complete_get_return_parameters(packet);
+                bt_output_cadence.record_link_quality(params[3]);
             }
             DS5_LOG("[HCI] CmdComplete %s(0x%04X) status=0x%02X\n", opcode_to_str(opcode), opcode, status);
             break;
@@ -4006,7 +4012,7 @@ static __attribute__((noinline, noclone, optimize("O2"))) bool __not_in_flash_fu
         const OutputSchedulerInputs scheduler_inputs{
             audio_available,
             urgent_ready,
-            state_pending && !urgent_queued,
+            state_pending && !urgent_queued && bt_output_cadence.allow_non_critical_send(now),
             consecutive_audio_sends,
             state_age_us
         };
@@ -4244,13 +4250,14 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
     );
     if (status != 0) {
         DS5_LOG("[L2CAP] Interrupt Error, Status: 0x%02X\n", status);
+        critical_section_enter_blocking(&queue_lock);
+        bt_output_cadence.record_l2cap_send_result(false, now);
         if (interrupt_send_packet.packet_class == OutputPacketAudio) {
-            critical_section_enter_blocking(&queue_lock);
             if (output_counters.audio_l2cap_send_fail_count != 0xffffffffu) {
                 output_counters.audio_l2cap_send_fail_count++;
             }
-            critical_section_exit(&queue_lock);
         }
+        critical_section_exit(&queue_lock);
         if (requeue_managed_rumble_on_send_failure(interrupt_send_packet, now)) {
             // The failed transition remains at the head until its bounded
             // backoff expires. Audio may continue meanwhile.
@@ -4260,6 +4267,10 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
         }
     } else if (!interrupt_send_packet.data.empty()) {
         critical_section_enter_blocking(&queue_lock);
+        bt_output_cadence.record_l2cap_send_result(true, now);
+        if (interrupt_send_packet.packet_class == OutputPacketState) {
+            bt_output_cadence.note_non_critical_sent(now);
+        }
         commit_interrupt_output_packet_sent(interrupt_send_packet);
         note_output_packet_sent(interrupt_send_packet, time_us_32());
         has_more = has_more || output_pending_locked();
