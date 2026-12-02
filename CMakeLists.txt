@@ -150,6 +150,7 @@ add_executable(ds5-bridge
         src/preflash_image_validator.cpp
         src/reboot_quiesce.cpp
         src/reboot_quiesce_target.cpp
+        src/runtime_heap_lock.cpp
         src/slot_image_verifier.cpp
         src/stack_guard_m33_target.cpp
         src/runtime_fail_fast.cpp
@@ -745,6 +746,7 @@ target_link_options(ds5-bridge PRIVATE
         "LINKER:--defsym=DS5_FLASH_SLOT_SIZE_BYTES=${DS5_FLASH_SLOT_SIZE_BYTES}"
         "LINKER:--defsym=DS5_FLASH_NVS_OFFSET=${DS5_FLASH_NVS_OFFSET}"
         "LINKER:--defsym=DS5_FLASH_NVS_SIZE_BYTES=${DS5_FLASH_NVS_SIZE_BYTES}"
+        "LINKER:--wrap=_sbrk"
 )
 pico_add_linker_script_override_path(ds5-bridge
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/linker/rp2350-flash-slot"

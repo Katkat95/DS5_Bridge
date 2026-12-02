@@ -226,6 +226,13 @@ add_executable(fault_crumb_noinit_test
 target_include_directories(fault_crumb_noinit_test PRIVATE ../../src)
 add_test(NAME fault_crumb_noinit_test COMMAND fault_crumb_noinit_test)
 
+add_executable(runtime_heap_lock_test
+    runtime_heap_lock_test.cpp
+    ../../src/runtime_heap_lock.cpp
+)
+target_include_directories(runtime_heap_lock_test PRIVATE ../../src)
+add_test(NAME runtime_heap_lock_test COMMAND runtime_heap_lock_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

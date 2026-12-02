@@ -30,6 +30,7 @@
 #include "firmware_log.h"
 #include "flash_slot_remap.h"
 #include "mpu_xn_target.h"
+#include "runtime_heap_lock.h"
 #include "stack_guard_m33_target.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -1029,6 +1030,7 @@ int main() {
     bt_register_data_callback(on_bt_data);
     wake_on_lan_init();
     hardware_profile_init();
+    ds5::heap_lock::lock_runtime_heap();
 
     watchdog_enable(1000, true);
 

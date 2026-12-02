@@ -97,7 +97,7 @@
 - `[V]` **014** `[FW][Alpha]` Configuration des régions gardes `MPU` / `MSPLIM` Cortex-M33 pour détecter immédiatement les débordements de pile sur `Core 0` et `Core 1`.
 - `[V]` **015** `[FW][Alpha]` Marquage des zones purement données en SRAM (`.bss`, piles, tas, buffers DMA, zone `no-init`, alignées sur 32 octets) en non exécutables (`XN`) via MPU, sans affecter les ~323 Ko de code `.data` exécutés en SRAM.
 - `[V]` **016** `[FW][Alpha]` Réservation d'un bloc SRAM `no-init` protégé par CRC-32 pour conserver les registres de faute (`HARDFAULT`, `MEMMANAGE`, `WATCHDOG`) après redémarrage.
-- `[ ]` **017** `[FW][Alpha]` Verrouillage de l'absence d'allocation dynamique (`malloc`/`new`) après l'initialisation système pour éliminer la fragmentation du tas.
+- `[V]` **017** `[FW][Alpha]` Verrouillage de l'absence d'allocation dynamique (`malloc`/`new`) après l'initialisation système pour éliminer la fragmentation du tas.
 - `[ ]` **018** `[FW][Beta]` Purge volatile explicite des clés de liaison Bluetooth et données sensibles en SRAM avant mise en veille ou réinitialisation logicielle.
 
 ### 3.3 Sous-lot 1C — Déterminisme Inter-Cœurs, DMA/PIO, Horloges & Alimentation (`FW` — Jalon `Alpha`)
