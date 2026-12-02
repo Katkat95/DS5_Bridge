@@ -2640,6 +2640,34 @@ void assert_fast_path_is_float_free_and_no_double_promotion(
     }
 }
 
+void assert_competitive_mode_toggles_seamlessly_without_disconnect(
+    std::filesystem::path const &root
+) {
+    const auto companion_cpp = read_text(root / "src" / "companion.cpp");
+    const std::string setter_fn = extract_between(
+        companion_cpp,
+        "void companion_set_competitive_fast_path_enabled(bool enabled)",
+        "\nvoid companion_record_hid_frame_duration("
+    );
+    const std::string report_fn = extract_between(
+        companion_cpp,
+        "void companion_process_controller_report(",
+        "\nvoid companion_update_controller_report("
+    );
+    if (
+        setter_fn.find("if (competitive_fast_path_enabled == enabled)") == std::string::npos
+        || setter_fn.find("home_chord_gate = {};") == std::string::npos
+        || setter_fn.find("bt_restore_saved_lightbar_color();") == std::string::npos
+        || setter_fn.find("bt_disconnect") != std::string::npos
+        || report_fn.find("competitive_combo_pressed") == std::string::npos
+        || report_fn.find("companion_set_competitive_fast_path_enabled(!competitive_fast_path_enabled);") == std::string::npos
+    ) {
+        throw std::runtime_error(
+            "Competitive mode toggle must be seamless, state-preserving, and shortcut-accessible"
+        );
+    }
+}
+
 int main() {
     try {
         const auto source_root = std::filesystem::path(DS5_SOURCE_ROOT);
@@ -2681,6 +2709,7 @@ int main() {
         assert_runtime_objects_run_from_sram(source_root);
         assert_competitive_fast_path_short_circuits_secondary_processing(source_root);
         assert_fast_path_is_float_free_and_no_double_promotion(source_root);
+        assert_competitive_mode_toggles_seamlessly_without_disconnect(source_root);
 
         if (bcd_device != kExpectedUsbDeviceRevision) {
             std::cerr << "USB bcdDevice changed unexpectedly. Expected 0x" << std::hex

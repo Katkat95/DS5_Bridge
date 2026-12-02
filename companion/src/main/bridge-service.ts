@@ -3932,6 +3932,10 @@ export class BridgeService extends EventEmitter {
       await this.sendCommand(COMMAND_ID.SET_POLLING_RATE_MODE, pollingRateModeValue(profile.pollingRateMode), {
         expectSettingsRevisionChange: false
       });
+      await this.sendCommand(COMMAND_ID.SET_COMPETITIVE_FAST_PATH, profile.competitiveFastPath ? 1 : 0, {
+        expectSettingsRevisionChange: false,
+        throwOnCommandError: false
+      });
       const currentPersonaMode = this.currentHostPersonaMode();
       if (profile.hostPersonaMode && profile.hostPersonaMode !== currentPersonaMode) {
         if (this.baseHostPersonaModeBeforeGame === null) {
@@ -3977,6 +3981,10 @@ export class BridgeService extends EventEmitter {
       });
       await this.sendCommand(COMMAND_ID.SET_POLLING_RATE_MODE, pollingRateModeValue(base.pollingRateMode), {
         expectSettingsRevisionChange: false
+      });
+      await this.sendCommand(COMMAND_ID.SET_COMPETITIVE_FAST_PATH, 0, {
+        expectSettingsRevisionChange: false,
+        throwOnCommandError: false
       });
       if (
         this.baseHostPersonaModeBeforeGame !== null

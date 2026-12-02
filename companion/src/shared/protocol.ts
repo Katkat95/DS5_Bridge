@@ -119,7 +119,8 @@ export const COMMAND_ID = {
   // The Wake-on-LAN opcode travels in value (see wake-on-lan-protocol.ts).
   WAKE_ON_LAN: 0x57,
   RELEASE_BT_FOR_WIRED_HANDOFF: 0x58,
-  BEGIN_PROFILE_SESSION: 0x59
+  BEGIN_PROFILE_SESSION: 0x59,
+  SET_COMPETITIVE_FAST_PATH: 0x5A
 } as const;
 
 export const RADIAL_DEADZONE_MAX_PERCENT = 50;

@@ -412,6 +412,7 @@ bool classic_rumble_test_active = false;
 uint32_t classic_rumble_test_until_us = 0;
 ds5::profile_switch::ProfileSwitchGesture profile_switch_gesture;
 bool competitive_fast_path_enabled = false;
+bool competitive_shortcut_last_pressed = false;
 ds5::hid_budget::HidFrameBudgetMonitor hid_frame_budget_monitor;
 ds5::session::ProfileSessionIsolator profile_session_isolator;
 ds5::mute_volume::MuteVolumeGesture mute_volume_gesture;
@@ -3654,6 +3655,7 @@ void companion_loop() {
         profile_switch_gesture.reset();
         profile_session_isolator.reset();
         mute_volume_gesture.reset();
+        competitive_shortcut_last_pressed = false;
     }
     controller_was_connected = controller_connected;
     audio_test_haptics_loop();
@@ -3683,6 +3685,15 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
 
     // Before chords and remapping, so sequence presses trigger nothing else.
     filter_bootloader_confirmation_buttons(report);
+
+    const bool competitive_combo_pressed = ((report[9] & kHomeButtonBit) != 0)
+        && ((report[8] & (kL3ButtonBit | kR3ButtonBit)) == (kL3ButtonBit | kR3ButtonBit));
+    if (competitive_combo_pressed && !competitive_shortcut_last_pressed) {
+        companion_set_competitive_fast_path_enabled(!competitive_fast_path_enabled);
+        settings_revision++;
+        report[9] &= static_cast<uint8_t>(~kHomeButtonBit);
+    }
+    competitive_shortcut_last_pressed = competitive_combo_pressed;
 
     if (competitive_fast_path_enabled) {
         return;
@@ -4103,7 +4114,16 @@ bool companion_is_competitive_fast_path_enabled() {
 }
 
 void companion_set_competitive_fast_path_enabled(bool enabled) {
+    if (competitive_fast_path_enabled == enabled) {
+        return;
+    }
     competitive_fast_path_enabled = enabled;
+    home_chord_gate = {};
+    profile_switch_gesture.reset();
+    mute_volume_gesture.reset();
+    if (!enabled && bt_is_controller_connected()) {
+        bt_restore_saved_lightbar_color();
+    }
 }
 
 void companion_record_hid_frame_duration(uint32_t start_us, uint32_t end_us) {

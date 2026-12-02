@@ -70,6 +70,7 @@ export interface GameProfile {
   rightStickRadialDeadzonePercent: number;
   pollingRateMode: PollingRateMode;
   hostPersonaMode: HostPersonaMode | null;
+  competitiveFastPath?: boolean;
 }
 
 export type PresetCatalogSource = 'embedded' | 'cache-up-to-date' | 'update-available';
