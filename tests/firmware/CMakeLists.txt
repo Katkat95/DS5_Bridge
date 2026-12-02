@@ -152,6 +152,154 @@ add_executable(v1_1_firmware_features_test
 target_include_directories(v1_1_firmware_features_test PRIVATE ../../src)
 add_test(NAME v1_1_firmware_features_test COMMAND v1_1_firmware_features_test)
 
+add_executable(flash_bounds_guard_test
+    flash_bounds_guard_test.cpp
+)
+target_include_directories(flash_bounds_guard_test PRIVATE ../../src)
+add_test(NAME flash_bounds_guard_test COMMAND flash_bounds_guard_test)
+
+add_executable(ab_boot_journal_test
+    ab_boot_journal_test.cpp
+    ../../src/ab_boot_journal.cpp
+)
+target_include_directories(ab_boot_journal_test PRIVATE ../../src)
+add_test(NAME ab_boot_journal_test COMMAND ab_boot_journal_test)
+
+add_executable(ab_auto_rollback_test
+    ab_auto_rollback_test.cpp
+    ../../src/ab_auto_rollback.cpp
+    ../../src/ab_boot_journal.cpp
+)
+target_include_directories(ab_auto_rollback_test PRIVATE ../../src)
+add_test(NAME ab_auto_rollback_test COMMAND ab_auto_rollback_test)
+
+add_executable(firmware_identity_abi_test
+    firmware_identity_abi_test.cpp
+)
+target_include_directories(firmware_identity_abi_test PRIVATE ../../src)
+add_test(NAME firmware_identity_abi_test COMMAND firmware_identity_abi_test)
+
+add_executable(preflash_image_validator_test
+    preflash_image_validator_test.cpp
+    ../../src/preflash_image_validator.cpp
+)
+target_include_directories(preflash_image_validator_test PRIVATE ../../src)
+add_test(NAME preflash_image_validator_test COMMAND preflash_image_validator_test)
+
+add_executable(slot_image_verifier_test
+    slot_image_verifier_test.cpp
+    ../../src/slot_image_verifier.cpp
+)
+target_include_directories(slot_image_verifier_test PRIVATE ../../src)
+add_test(NAME slot_image_verifier_test COMMAND slot_image_verifier_test)
+
+add_executable(reboot_quiesce_test
+    reboot_quiesce_test.cpp
+    ../../src/reboot_quiesce.cpp
+)
+target_include_directories(reboot_quiesce_test PRIVATE ../../src)
+add_test(NAME reboot_quiesce_test COMMAND reboot_quiesce_test)
+
+add_executable(nvs_wear_ring_test
+    nvs_wear_ring_test.cpp
+    ../../src/nvs_wear_ring.cpp
+)
+target_include_directories(nvs_wear_ring_test PRIVATE ../../src)
+add_test(NAME nvs_wear_ring_test COMMAND nvs_wear_ring_test)
+
+add_executable(stack_guard_m33_test
+    stack_guard_m33_test.cpp
+)
+target_include_directories(stack_guard_m33_test PRIVATE ../../src)
+add_test(NAME stack_guard_m33_test COMMAND stack_guard_m33_test)
+
+add_executable(mpu_xn_policy_test
+    mpu_xn_policy_test.cpp
+)
+target_include_directories(mpu_xn_policy_test PRIVATE ../../src)
+add_test(NAME mpu_xn_policy_test COMMAND mpu_xn_policy_test)
+
+add_executable(fault_crumb_noinit_test
+    fault_crumb_noinit_test.cpp
+    ../../src/fault_crumb_noinit.cpp
+)
+target_include_directories(fault_crumb_noinit_test PRIVATE ../../src)
+add_test(NAME fault_crumb_noinit_test COMMAND fault_crumb_noinit_test)
+
+add_executable(runtime_heap_lock_test
+    runtime_heap_lock_test.cpp
+    ../../src/runtime_heap_lock.cpp
+)
+target_include_directories(runtime_heap_lock_test PRIVATE ../../src)
+add_test(NAME runtime_heap_lock_test COMMAND runtime_heap_lock_test)
+
+add_executable(dma_pio_bounds_test
+    dma_pio_bounds_test.cpp
+)
+target_include_directories(dma_pio_bounds_test PRIVATE ../../src)
+add_test(NAME dma_pio_bounds_test COMMAND dma_pio_bounds_test)
+
+add_executable(intercore_scratch_descriptors_test
+    intercore_scratch_descriptors_test.cpp
+    ../../src/intercore_scratch_descriptors.cpp
+)
+target_include_directories(intercore_scratch_descriptors_test PRIVATE ../../src)
+add_test(NAME intercore_scratch_descriptors_test COMMAND intercore_scratch_descriptors_test)
+
+add_executable(dma_pio_ring_drain_test
+    dma_pio_ring_drain_test.cpp
+    ../../src/dma_pio_ring_drain.cpp
+)
+target_include_directories(dma_pio_ring_drain_test PRIVATE ../../src)
+add_test(NAME dma_pio_ring_drain_test COMMAND dma_pio_ring_drain_test)
+
+add_executable(spsc_lockfree_ring_test
+    spsc_lockfree_ring_test.cpp
+)
+target_include_directories(spsc_lockfree_ring_test PRIVATE ../../src)
+add_test(NAME spsc_lockfree_ring_test COMMAND spsc_lockfree_ring_test)
+
+add_executable(usb_sof_discipline_test
+    usb_sof_discipline_test.cpp
+)
+target_include_directories(usb_sof_discipline_test PRIVATE ../../src)
+add_test(NAME usb_sof_discipline_test COMMAND usb_sof_discipline_test)
+
+add_executable(usb_endpoint_recovery_test
+    usb_endpoint_recovery_test.cpp
+    ../../src/usb_endpoint_recovery.cpp
+)
+target_include_directories(usb_endpoint_recovery_test PRIVATE ../../src)
+add_test(NAME usb_endpoint_recovery_test COMMAND usb_endpoint_recovery_test)
+
+add_executable(usb_disconnect_purge_test
+    usb_disconnect_purge_test.cpp
+    ../../src/usb_disconnect_purge.cpp
+)
+target_include_directories(usb_disconnect_purge_test PRIVATE ../../src)
+add_test(NAME usb_disconnect_purge_test COMMAND usb_disconnect_purge_test)
+
+add_executable(thermal_guard_test
+    thermal_guard_test.cpp
+    ../../src/thermal_guard.cpp
+)
+target_include_directories(thermal_guard_test PRIVATE ../../src)
+add_test(NAME thermal_guard_test COMMAND thermal_guard_test)
+
+add_executable(brownout_guard_test
+    brownout_guard_test.cpp
+    ../../src/brownout_guard.cpp
+)
+target_include_directories(brownout_guard_test PRIVATE ../../src)
+add_test(NAME brownout_guard_test COMMAND brownout_guard_test)
+
+add_executable(hid_report_validator_test
+    hid_report_validator_test.cpp
+    ../../src/hid_report_validator.cpp
+)
+target_include_directories(hid_report_validator_test PRIVATE ../../src)
+add_test(NAME hid_report_validator_test COMMAND hid_report_validator_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

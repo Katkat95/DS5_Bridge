@@ -43,5 +43,8 @@ void usb_handle_controller_link_connected();
 void usb_handle_controller_transport_ready();
 void usb_set_wake_on_connect(bool enabled);
 bool usb_wake_on_connect_enabled();
+void usb_note_endpoint_stall(uint8_t ep_addr);
+void usb_note_endpoint_success(uint8_t ep_addr);
+void usb_note_endpoint_babble(uint8_t ep_addr);
 
 #endif //DS5_BRIDGE_USB_H

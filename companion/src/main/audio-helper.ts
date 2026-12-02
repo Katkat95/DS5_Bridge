@@ -3,6 +3,19 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { CompanionDebugConfig, DEBUG_ENV } from './debug-config';
+import {
+  IpcFrameIngressMonitor,
+  appendBoundedIpcLines,
+  validateIpcJsonLine,
+} from '../shared/ipc-frame-guard';
+import {
+  ExponentialReconnectScheduler,
+  HostHeartbeatSupervisor,
+  IpcChannelSupervisor,
+  companionIpcHealth,
+  isBrokenPipeError,
+  releaseIpcProcessHandles
+} from '../shared/ipc-channel-lifecycle';
 import type {
   AudioReactiveHapticsSource,
   AudioReactiveHapticsAttack,
@@ -176,7 +189,14 @@ export function parseBridgeCensus(text: string): BridgeCensus {
 
 export class SystemAudioHapticsEngine extends EventEmitter {
   private process: ChildProcessWithoutNullStreams | null = null;
+  private supervisor: IpcChannelSupervisor | null = null;
   private starting: Promise<void> | null = null;
+  private intentionallyStopped = false;
+  private readonly reconnectScheduler = new ExponentialReconnectScheduler({
+    baseDelayMs: 250,
+    maxDelayMs: 10_000,
+    maxAttempts: 8
+  });
   private activeHostPersonaMode: HostPersonaMode = 'dualsense';
   private activeBridgeTargetKey = '';
   private activeConfig: SystemAudioHapticsConfig = {
@@ -189,6 +209,8 @@ export class SystemAudioHapticsEngine extends EventEmitter {
   };
 
   async start(config: SystemAudioHapticsConfig, hostPersonaMode: HostPersonaMode = 'dualsense'): Promise<void> {
+    this.intentionallyStopped = false;
+    this.reconnectScheduler.arm();
     const nextConfig = normalizeSystemAudioHapticsConfig(config);
     const nextHostPersonaMode = normalizeBridgePersonaMode(hostPersonaMode);
     if (this.process) {
@@ -235,15 +257,24 @@ export class SystemAudioHapticsEngine extends EventEmitter {
   private writeControlLine(line: string): void {
     const helper = this.process;
     if (!helper || helper.stdin.destroyed || !helper.stdin.writable) {
+      this.supervisor?.trip('stdin unavailable');
       return;
     }
     try {
       helper.stdin.write(`${line}\n`, (error) => {
-        if (error && !isExpectedHelperPipeError(error)) {
-          this.emit('error', error);
+        if (error) {
+          if (this.supervisor?.handlePipeWriteError(error)) {
+            return;
+          }
+          if (!isExpectedHelperPipeError(error)) {
+            this.emit('error', error);
+          }
         }
       });
     } catch (error) {
+      if (this.supervisor?.handlePipeWriteError(error)) {
+        return;
+      }
       if (!isExpectedHelperPipeError(error)) {
         this.emit('error', error);
       }
@@ -251,8 +282,12 @@ export class SystemAudioHapticsEngine extends EventEmitter {
   }
 
   async stop(): Promise<void> {
+    this.intentionallyStopped = true;
+    this.reconnectScheduler.cancel();
     const helper = this.process;
+    const supervisor = this.supervisor;
     this.process = null;
+    this.supervisor = null;
     if (!helper) {
       return;
     }
@@ -262,11 +297,15 @@ export class SystemAudioHapticsEngine extends EventEmitter {
         if (!helper.killed) {
           helper.kill('SIGKILL');
         }
+        supervisor?.trip('stopped by companion (timeout)');
+        releaseIpcProcessHandles(helper);
         resolve();
       }, 500);
 
       helper.once('exit', () => {
         clearTimeout(timeout);
+        supervisor?.trip('stopped by companion');
+        releaseIpcProcessHandles(helper);
         resolve();
       });
 
@@ -321,34 +360,72 @@ export class SystemAudioHapticsEngine extends EventEmitter {
     });
 
     this.process = helper;
-    helper.stdin.on('error', (error) => {
-      if (!isExpectedHelperPipeError(error)) {
-        this.emit('error', error);
-      }
-    });
     helper.stdout.resume();
-    helper.on('error', (error) => this.emit('error', error));
-    helper.on('exit', (code, signal) => {
-      if (this.process === helper) {
-        this.process = null;
-        this.emit('status', `system audio haptics helper exited (${signal ?? code ?? 'unknown'})`);
+    this.supervisor = new IpcChannelSupervisor(helper, {
+      onUnexpectedError: (error) => this.emit('error', error),
+      onBroken: (reason) => {
+        if (reason.includes('broken pipe')) {
+          companionIpcHealth.recordBrokenPipe();
+        }
+        if (this.process === helper) {
+          this.process = null;
+          this.supervisor = null;
+          this.emit('status', `system audio haptics helper ${reason}`);
+          if (!this.intentionallyStopped) {
+            const delayMs = this.reconnectScheduler.schedule(
+              () => {
+                companionIpcHealth.recordReconnect();
+                return this.start(this.activeConfig, this.activeHostPersonaMode);
+              },
+              (err, attempt) => {
+                const detail = err instanceof Error ? err.message : String(err);
+                this.emit('status', `system audio haptics helper reconnect attempt ${attempt} failed: ${detail}`);
+              },
+              () => {
+                this.emit('status', 'system audio haptics helper reconnect exhausted');
+              }
+            );
+            if (delayMs !== null) {
+              this.emit('status', `system audio haptics helper reconnecting in ${delayMs}ms`);
+            }
+          }
+        }
       }
     });
 
     await waitForHelperRecordingStarted(helper, (line) => this.emit('status', line));
+    this.reconnectScheduler.reset();
   }
 }
 
 export class AudioHapticsSessionMonitor extends EventEmitter {
   private process: ChildProcessWithoutNullStreams | null = null;
+  private supervisor: IpcChannelSupervisor | null = null;
   private starting: Promise<void> | null = null;
+  private intentionallyStopped = false;
+  private readonly reconnectScheduler = new ExponentialReconnectScheduler({
+    baseDelayMs: 250,
+    maxDelayMs: 10_000,
+    maxAttempts: 8
+  });
+  private readonly heartbeat = new HostHeartbeatSupervisor({
+    intervalMs: 5_000,
+    missToleranceCount: 3,
+    cpuSpikeGraceMs: 5_000
+  });
   private readonly stoppingHelpers = new WeakSet<ChildProcessWithoutNullStreams>();
   private stdoutBuffer = '';
+  private readonly ingressMonitor = new IpcFrameIngressMonitor((summary) => {
+    companionIpcHealth.recordRejectedFrames(1);
+    this.emit('status', summary);
+  });
   private stderrBuffer = '';
   private sessions: AudioHapticsSession[] = [];
   private haveSnapshot = false;
 
   async start(): Promise<void> {
+    this.intentionallyStopped = false;
+    this.reconnectScheduler.arm();
     if (this.process && this.haveSnapshot) {
       return;
     }
@@ -374,8 +451,13 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   }
 
   async stop(): Promise<void> {
+    this.intentionallyStopped = true;
+    this.reconnectScheduler.cancel();
+    this.heartbeat.stop();
     const helper = this.process;
+    const supervisor = this.supervisor;
     this.process = null;
+    this.supervisor = null;
     this.stdoutBuffer = '';
     this.stderrBuffer = '';
     this.haveSnapshot = false;
@@ -389,12 +471,16 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
         if (!helper.killed) {
           helper.kill('SIGKILL');
         }
+        supervisor?.trip('stopped by companion (timeout)');
+        releaseIpcProcessHandles(helper);
         resolve();
       }, HELPER_SESSION_MONITOR_STOP_TIMEOUT_MS);
 
       helper.once('exit', () => {
         clearTimeout(timeout);
         this.stoppingHelpers.delete(helper);
+        supervisor?.trip('stopped by companion');
+        releaseIpcProcessHandles(helper);
         resolve();
       });
 
@@ -420,49 +506,91 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
     this.stdoutBuffer = '';
     this.stderrBuffer = '';
     this.haveSnapshot = false;
-    helper.stdin.on('error', (error) => {
-      if (!isExpectedHelperPipeError(error)) {
-        this.emit('error', error);
+    const supervisor = new IpcChannelSupervisor(helper, {
+      onUnexpectedError: (error) => this.emit('error', error),
+      onBroken: (reason) => {
+        this.heartbeat.stop();
+        if (reason.includes('broken pipe')) {
+          companionIpcHealth.recordBrokenPipe();
+        }
+        const wasStoppedByCompanion = this.stoppingHelpers.has(helper);
+        this.stoppingHelpers.delete(helper);
+        if (this.process === helper) {
+          this.process = null;
+          this.supervisor = null;
+          this.stdoutBuffer = '';
+          this.stderrBuffer = '';
+          this.haveSnapshot = false;
+        }
+        if (!wasStoppedByCompanion) {
+          this.emit('status', `audio session monitor ${reason}`);
+          if (!this.intentionallyStopped) {
+            const delayMs = this.reconnectScheduler.schedule(
+              () => {
+                companionIpcHealth.recordReconnect();
+                return this.start();
+              },
+              (err, attempt) => {
+                const detail = err instanceof Error ? err.message : String(err);
+                this.emit('status', `audio session monitor reconnect attempt ${attempt} failed: ${detail}`);
+              },
+              () => {
+                this.emit('status', 'audio session monitor reconnect exhausted');
+              }
+            );
+            if (delayMs !== null) {
+              this.emit('status', `audio session monitor reconnecting in ${delayMs}ms`);
+            }
+          }
+        }
       }
     });
-    helper.on('error', (error) => this.emit('error', error));
-    helper.on('exit', (code, signal) => {
-      const wasStoppedByCompanion = this.stoppingHelpers.has(helper);
-      this.stoppingHelpers.delete(helper);
-      if (this.process === helper) {
-        this.process = null;
-        this.stdoutBuffer = '';
-        this.stderrBuffer = '';
-        this.haveSnapshot = false;
-      }
-      if (!wasStoppedByCompanion) {
-        this.emit('status', `audio session monitor exited (${signal ?? code ?? 'unknown'})`);
-      }
-    });
+    this.supervisor = supervisor;
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
+      let requestId = -1;
       const finish = (error?: Error) => {
         if (settled) {
           return;
         }
         settled = true;
+        if (requestId >= 0) {
+          supervisor.requests.complete(requestId);
+        }
         clearTimeout(timeout);
         if (error) {
           if (this.process === helper) {
             this.process = null;
+            this.supervisor = null;
           }
           if (!helper.killed) {
             helper.kill();
           }
+          releaseIpcProcessHandles(helper);
           reject(error);
         } else {
+          this.reconnectScheduler.reset();
+          this.heartbeat.start(
+            () => this.writeControlLine('refresh', helper),
+            (detail) => {
+              this.emit('status', `audio session monitor ${detail}`);
+              if (!helper.killed) {
+                helper.kill();
+              }
+              supervisor.trip(detail);
+            }
+          );
           resolve();
         }
       };
       const timeout = setTimeout(() => {
         finish(new Error(`Audio haptics session monitor did not produce a snapshot within ${HELPER_SESSION_MONITOR_START_TIMEOUT_MS}ms.`));
       }, HELPER_SESSION_MONITOR_START_TIMEOUT_MS);
+      requestId = supervisor.requests.track({
+        reject: (err) => finish(err),
+        timer: timeout
+      });
 
       helper.stdout.on('data', (chunk: Buffer) => {
         this.processMonitorStdout(chunk, () => finish());
@@ -480,15 +608,26 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
 
   private writeControlLine(line: string, helper = this.process): void {
     if (!helper || helper.stdin.destroyed || !helper.stdin.writable) {
+      if (helper === this.process) {
+        this.supervisor?.trip('stdin unavailable');
+      }
       return;
     }
     try {
       helper.stdin.write(`${line}\n`, (error) => {
-        if (error && !isExpectedHelperPipeError(error)) {
-          this.emit('error', error);
+        if (error) {
+          if (helper === this.process && this.supervisor?.handlePipeWriteError(error)) {
+            return;
+          }
+          if (!isExpectedHelperPipeError(error)) {
+            this.emit('error', error);
+          }
         }
       });
     } catch (error) {
+      if (helper === this.process && this.supervisor?.handlePipeWriteError(error)) {
+        return;
+      }
       if (!isExpectedHelperPipeError(error)) {
         this.emit('error', error);
       }
@@ -496,10 +635,15 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   }
 
   private processMonitorStdout(chunk: Buffer, onSnapshot?: () => void): void {
-    this.stdoutBuffer += chunk.toString('utf8');
-    const lines = this.stdoutBuffer.split(/\r?\n/);
-    this.stdoutBuffer = lines.pop() ?? '';
-    for (const line of lines) {
+    this.heartbeat.recordActivity();
+    const framed = appendBoundedIpcLines(this.stdoutBuffer, chunk.toString('utf8'));
+    this.stdoutBuffer = framed.nextBuffer;
+    this.ingressMonitor.recordOversizeDrop(framed.droppedOversize);
+    for (const line of framed.lines) {
+      const checked = this.ingressMonitor.acceptLine<{ type?: unknown; sessions?: unknown }>(line);
+      if (!checked.ok || !checked.payload) {
+        continue;
+      }
       const sessions = parseAudioHapticsSessionMonitorLine(line);
       if (!sessions) {
         continue;
@@ -552,16 +696,11 @@ function normalizeSystemAudioHapticsConfig(config: SystemAudioHapticsConfig): Sy
 }
 
 function parseAudioHapticsSessionMonitorLine(raw: string): AudioHapticsSession[] | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
+  const checked = validateIpcJsonLine<{ type?: unknown; sessions?: unknown }>(raw);
+  if (!checked.ok || !checked.payload) {
     return null;
   }
-  if (!parsed || typeof parsed !== 'object') {
-    return null;
-  }
-  const message = parsed as { type?: unknown; sessions?: unknown };
+  const message = checked.payload;
   if (message.type !== 'snapshot') {
     return null;
   }
@@ -651,13 +790,7 @@ function normalizeOptionalText(value: unknown): string | undefined {
 }
 
 function isExpectedHelperPipeError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-  const code = (error as NodeJS.ErrnoException).code;
-  return code === 'EPIPE'
-    || code === 'ERR_STREAM_DESTROYED'
-    || error.message.includes('write EPIPE');
+  return isBrokenPipeError(error);
 }
 
 function parseCaptureUnavailableReason(line: string): AudioHelperStartFailureReason | null {
@@ -734,6 +867,7 @@ function runAudioHelperCommandOnce(
   args: string[],
   timeoutMs: number
 ): Promise<{ stdout: string; stderr: string }> {
+  const startedAtMs = Date.now();
   const helper = spawn(command, args, {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -749,12 +883,14 @@ function runAudioHelperCommandOnce(
       }
       settled = true;
       clearTimeout(timeout);
+      releaseIpcProcessHandles(helper);
       if (error) {
         if (!helper.killed) {
           helper.kill();
         }
         reject(error);
       } else {
+        companionIpcHealth.recordRoundTripMs(Date.now() - startedAtMs);
         resolve({ stdout, stderr });
       }
     };

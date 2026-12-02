@@ -277,6 +277,16 @@ export interface BridgeDiagnostics {
   feedbackTraceDroppedCount: number;
   audioStatus: AudioStatusPayload | null;
   learnedGameExecutable?: string | null;
+  ipcHealth?: IpcHealthCounters;
+}
+
+export interface IpcHealthCounters {
+  rejectedFrames: number;
+  reconnectCount: number;
+  brokenPipeCount: number;
+  lastRoundTripMs: number | null;
+  avgRoundTripMs: number | null;
+  maxRoundTripMs: number | null;
 }
 
 export interface BridgeSnapshot {

@@ -3,6 +3,7 @@
 //
 
 #include "button_functions.h"
+#include "reboot_quiesce_target.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -102,6 +103,7 @@ static void button_dispatch(kitsune::ButtonGestureEvent event) {
 
         case kitsune::ButtonGestureEvent::TripleClick:
             DS5_LOG("[BTN] BOOTSEL triple click - reboot to BOOTSEL\n");
+            ds5::quiesce::run_target_quiesce();
             reset_usb_boot(0, 0);
             while (true) {
                 tight_loop_contents();

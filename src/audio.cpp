@@ -12,7 +12,9 @@
 #include "haptics_test_signal.h"
 #include "persona/host_persona.h"
 #include "runtime_fail_fast.h"
+#include "mpu_xn_target.h"
 #include "speaker_dsp.h"
+#include "stack_guard_m33_target.h"
 #include "usb_audio_render_gain.h"
 #ifdef ENABLE_COMPANION
 #include "companion.h"
@@ -2614,6 +2616,13 @@ static bool __not_in_flash_func(core1_process_speaker)() {
 }
 
 static void __not_in_flash_func(core1_entry)() {
+    (void)ds5::stack_guard::arm_core1_stack_guard(
+        reinterpret_cast<uintptr_t>(audio_core1_stack_storage.guard),
+        sizeof(audio_core1_stack_storage.guard),
+        reinterpret_cast<uintptr_t>(audio_core1_stack_storage.stack));
+    (void)ds5::mpu_xn::arm_core1_sram_data_xn(
+        reinterpret_cast<uintptr_t>(audio_core1_stack_storage.guard),
+        sizeof(audio_core1_stack_storage.guard));
     int error = 0;
     // Restricted CELT is the mode this bitrate always selected; the restricted
     // application also skips the SILK encoder state and the 10 ms delay buffer,

@@ -1,4 +1,5 @@
 #include "hardware_profile.h"
+#include "flash_bounds_ops.h"
 
 #include <array>
 #include <cstddef>
@@ -80,8 +81,17 @@ uint32_t envelope_checksum(FlashEnvelope const &envelope) {
 
 void __no_inline_not_in_flash_func(flash_mutate)(void *context) {
     auto &mutation = *static_cast<FlashMutation *>(context);
-    flash_range_erase(kFlashOffset, FLASH_SECTOR_SIZE);
-    flash_range_program(kFlashOffset, mutation.page.data(), mutation.page.size());
+    if (!ds5::flash_guard::guarded_flash_range_erase(
+            ds5::flash_guard::FlashWriteRegion::NvsFixed,
+            kFlashOffset,
+            FLASH_SECTOR_SIZE)) {
+        return;
+    }
+    (void)ds5::flash_guard::guarded_flash_range_program(
+        ds5::flash_guard::FlashWriteRegion::NvsFixed,
+        kFlashOffset,
+        mutation.page.data(),
+        mutation.page.size());
 }
 
 HardwareProfile load_profile_from_flash() {

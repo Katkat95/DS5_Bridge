@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomicSync } from './atomic-file-writer';
 import {
   EMBEDDED_CATALOG_VERSION,
   GAME_PRESET_CATALOG,
@@ -306,10 +307,7 @@ export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]):
 }
 
 function writeFileAtomic(targetPath: string, content: string): void {
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, content, 'utf8');
-  fs.renameSync(tmpPath, targetPath);
+  writeFileAtomicSync(targetPath, content);
 }
 
 export class PresetCatalogUpdater {

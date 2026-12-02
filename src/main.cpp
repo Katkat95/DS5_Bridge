@@ -25,7 +25,16 @@
 #include "controller_report.h"
 #include "dualsense_input_decoder.h"
 #include "dualsense_output.h"
+#include "ab_auto_rollback_target.h"
+#include "brownout_guard_target.h"
+#include "fault_crumb_noinit.h"
+#include "hid_report_validator.h"
 #include "firmware_log.h"
+#include "flash_slot_remap.h"
+#include "mpu_xn_target.h"
+#include "runtime_heap_lock.h"
+#include "stack_guard_m33_target.h"
+#include "thermal_guard_target.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
 #include "persona/host_persona.h"
@@ -454,6 +463,14 @@ static bool dualsense_feature_report_may_use_bt_passthrough(
     return upstream_type == ControllerTypeDualSense;
 }
 
+void host_input_purge_pending() {
+    controller_input_receive_batch.clear();
+    critical_section_enter_blocking(&report_cs);
+    clear_host_input_delivery();
+    report_dirty = false;
+    critical_section_exit(&report_cs);
+}
+
 void host_input_prepare_persona_switch() {
     controller_input_receive_batch.clear();
     const HostPersonaMode current_persona = host_persona_active();
@@ -591,6 +608,19 @@ void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
         return;
     }
 
+    const auto validation = ds5::hid_validation::validate_bt_input_report(
+        data + 1,
+        static_cast<uint16_t>(len - 1)
+    );
+    if (validation != ds5::hid_validation::HidReportValidationResult::Valid) {
+        ds5::hid_validation::note_rejected_incoming(
+            validation,
+            data[1],
+            static_cast<uint16_t>(len - 1)
+        );
+        return;
+    }
+
     if (len < 3 + sizeof(interrupt_in_data)) {
         return;
     }
@@ -718,6 +748,19 @@ void host_input_report_complete() {
     interrupt_loop();
 }
 
+static ds5::hid_validation::HidReportType to_hid_report_type(hid_report_type_t report_type) {
+    switch (report_type) {
+        case HID_REPORT_TYPE_INPUT:
+            return ds5::hid_validation::HidReportType::Input;
+        case HID_REPORT_TYPE_OUTPUT:
+            return ds5::hid_validation::HidReportType::Output;
+        case HID_REPORT_TYPE_FEATURE:
+            return ds5::hid_validation::HidReportType::Feature;
+        default:
+            return ds5::hid_validation::HidReportType::Invalid;
+    }
+}
+
 // Invoked when received GET_REPORT control request
 // Application must fill buffer report's content and return its length.
 // Return zero will cause the stack to STALL request
@@ -727,10 +770,6 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
         return 0;
     }
     (void) itf;
-    (void) report_id;
-    (void) report_type;
-    (void) buffer;
-    (void) reqlen;
 
 #ifdef ENABLE_COMPANION
     if (usb_descriptor_bridge_only_active()) {
@@ -741,7 +780,20 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
     }
 #endif
 
-    if (host_persona_active() == HostPersonaModeDs4) {
+    const HostPersonaMode active_persona = host_persona_active();
+    const auto validation = ds5::hid_validation::validate_hid_get_report(
+        active_persona,
+        report_id,
+        to_hid_report_type(report_type),
+        buffer,
+        reqlen
+    );
+    if (validation != ds5::hid_validation::HidReportValidationResult::Valid) {
+        ds5::hid_validation::note_rejected_outgoing(validation, report_id, reqlen);
+        return 0;
+    }
+
+    if (active_persona == HostPersonaModeDs4) {
         if (report_type == HID_REPORT_TYPE_INPUT) {
             return ds4_copy_input_report_payload(report_id, buffer, reqlen);
         }
@@ -751,7 +803,6 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
         return 0;
     }
 
-    const HostPersonaMode active_persona = host_persona_active();
     if (
         active_persona != HostPersonaModeDualSense
         && active_persona != HostPersonaModeDualSenseEdge
@@ -806,6 +857,18 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
 #endif
 
     const HostPersonaMode active_persona = host_persona_active();
+    const auto validation = ds5::hid_validation::validate_hid_set_report(
+        active_persona,
+        report_id,
+        to_hid_report_type(report_type),
+        buffer,
+        bufsize
+    );
+    if (validation != ds5::hid_validation::HidReportValidationResult::Valid) {
+        ds5::hid_validation::note_rejected_incoming(validation, report_id, bufsize);
+        return;
+    }
+
     audio_debug_note_hid_event(
         HidDebugSetReport,
         report_id,
@@ -952,7 +1015,14 @@ int main() {
 #endif
 
     board_init();
+    ds5::stack_guard::arm_core0_stack_guard();
+    ds5::brownout::brownout_guard_init();
+    (void)ds5::mpu_xn::arm_core0_sram_data_xn();
+    ds5::flash_slot::flash_slot_remap_init();
+    watchdog_enable(4000, true);
+    ds5::ab_rollback::ab_auto_rollback_boot_eval();
     watchdog_telemetry_boot_capture();
+    ds5::fault_crumb::fault_crumb_boot_capture(watchdog_enable_caused_reboot());
     {
         // Synthetic persona identities are per bridge, so Steam and SDL never
         // merge two bridges into one controller. Set before USB enumerates.
@@ -976,11 +1046,14 @@ int main() {
     // that store can erase, repair, or write its bank header safely.
     if (!audio_init()) {
         DS5_LOG("Failed to initialize core 1 flash safety\n");
+        ds5::ab_rollback::ab_auto_rollback_on_fatal_init_failure();
         return 1;
     }
 
+    watchdog_update();
     if (cyw43_arch_init()) {
         DS5_LOG("Failed to initialize CYW43\n");
+        ds5::ab_rollback::ab_auto_rollback_on_fatal_init_failure();
         return 1;
     }
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, false);
@@ -1015,6 +1088,8 @@ int main() {
     bt_register_data_callback(on_bt_data);
     wake_on_lan_init();
     hardware_profile_init();
+    ds5::thermal::thermal_guard_init();
+    ds5::heap_lock::lock_runtime_heap();
 
     watchdog_enable(1000, true);
 
@@ -1025,6 +1100,7 @@ int main() {
     // Bluetooth send service, the only place deferred sends are re-issued.
     while (1) {
         watchdog_update();
+        ds5::ab_rollback::ab_auto_rollback_confirm_if_ready(true, tud_inited());
         RUN_MAIN_PHASE(WatchdogMainLoopPhase::Cyw43, {
             poll_bluetooth_once();
         });
@@ -1126,6 +1202,8 @@ int main() {
             bt_output_service_after_usb();
         });
         watchdog_telemetry_heartbeat(time_us_32());
+        ds5::thermal::thermal_guard_poll(time_us_32());
+        ds5::brownout::brownout_guard_poll(time_us_32());
 #if DS5_DEBUG_LOGS_ENABLED
         audio_transport_uart_log_if_due(time_us_32());
 #endif

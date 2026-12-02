@@ -1,5 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  loadJsonWithLkgFallbackSync,
+  writeCriticalConfigWithLkgSync
+} from './atomic-file-writer';
 import { ALLOWED_BANNER_EXTENSIONS, isCanonicalBannerPathInDir } from './game-library-scanner';
 import { getFileLastWriteUtcMs, quarantineCorruptFile } from './profile-io-service';
 import {
@@ -1539,25 +1543,33 @@ export class SettingsStore {
 
   private read(): { settings: CompanionSettings; customSettings: CompanionSettings } {
     try {
-      const raw = fs.readFileSync(this.filePath, 'utf8');
-      this.lastFileMtimeMs = getFileLastWriteUtcMs(this.filePath);
-      const parsed = migratePersistedSettings(JSON.parse(raw) as PersistedSettings);
-      const settings = normalizeSettings(parsed, { allowedBannerDir: this.bannerDir });
-      const fallbackCustom = settings.selectedPresetId === 'custom' ? settings : DEFAULT_SETTINGS;
-      return {
-        settings,
-        customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom, this.bannerDir)
-      };
+      const loaded = loadJsonWithLkgFallbackSync(
+        this.filePath,
+        isValidPersistedSettingsStructure,
+        (corruptPath) => quarantineCorruptFile(corruptPath)
+      );
+      if (loaded) {
+        const parsed = migratePersistedSettings(loaded.value);
+        const settings = normalizeSettings(parsed, { allowedBannerDir: this.bannerDir });
+        const fallbackCustom = settings.selectedPresetId === 'custom' ? settings : DEFAULT_SETTINGS;
+        this.lastFileMtimeMs = loaded.source === 'primary'
+          ? getFileLastWriteUtcMs(this.filePath)
+          : null;
+        return {
+          settings,
+          customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom, this.bannerDir)
+        };
+      }
     } catch {
       if (fs.existsSync(this.filePath)) {
         quarantineCorruptFile(this.filePath);
       }
-      this.lastFileMtimeMs = null;
-      return {
-        settings: cloneSettings(DEFAULT_SETTINGS),
-        customSettings: customSettingsFrom(DEFAULT_SETTINGS, this.bannerDir)
-      };
     }
+    this.lastFileMtimeMs = null;
+    return {
+      settings: cloneSettings(DEFAULT_SETTINGS),
+      customSettings: customSettingsFrom(DEFAULT_SETTINGS, this.bannerDir)
+    };
   }
 
   private nextButtonRemappingProfileName(): string {
@@ -1593,24 +1605,29 @@ export class SettingsStore {
     if (text === this.lastWrittenText) {
       return;
     }
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    // Write a sibling and rename it over the file, so a crash or power loss
-    // mid-write cannot leave a truncated settings.json that loads as defaults.
-    const temporaryPath = `${this.filePath}.tmp`;
-    try {
-      fs.writeFileSync(temporaryPath, text, 'utf8');
-      fs.renameSync(temporaryPath, this.filePath);
-    } catch {
-      // A scanner or sync client can hold the file; fall back to a direct write.
-      fs.writeFileSync(this.filePath, text, 'utf8');
-      try { fs.rmSync(temporaryPath, { force: true }); } catch { /* best effort */ }
-    }
+    // Preserve last-known-good (.lkg) backup, then write temp + fsync + rename, with no direct fallback.
+    writeCriticalConfigWithLkgSync(this.filePath, text, {
+      validateExisting: isValidJsonBuffer
+    });
     this.lastWrittenText = text;
     this.lastFileMtimeMs = getFileLastWriteUtcMs(this.filePath);
   }
 }
 
 const DEFAULT_BRIDGE_WORKSPACE: BridgeWorkspace = captureBridgeWorkspace(DEFAULT_SETTINGS);
+
+function isValidPersistedSettingsStructure(parsed: unknown): parsed is PersistedSettings {
+  return Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed));
+}
+
+function isValidJsonBuffer(content: Buffer): boolean {
+  try {
+    const parsed: unknown = JSON.parse(content.toString('utf8'));
+    return isValidPersistedSettingsStructure(parsed);
+  } catch {
+    return false;
+  }
+}
 
 function bridgeBookkeeping(settings: CompanionSettings): Pick<CompanionSettings,
   'selectedBridgePath' | 'selectedBridgeUniqueId' | 'bridgeIdentities' | 'bridgeWorkspaces'> {

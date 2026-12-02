@@ -128,6 +128,8 @@ add_executable(ds5-bridge
         src/persona/xusb360_persona.cpp
         src/persona/xusb360_usb.cpp
         src/usb.cpp
+        src/usb_endpoint_recovery.cpp
+        src/usb_disconnect_purge.cpp
         src/controller_packet_compositor.cpp
         src/controller_output_policy.cpp
         src/controller_output_rumble_state.cpp
@@ -138,6 +140,28 @@ add_executable(ds5-bridge
         src/audio.cpp
         src/bt.cpp
         src/firmware_log.cpp
+        src/ab_auto_rollback.cpp
+        src/ab_auto_rollback_target.cpp
+        src/ab_boot_journal.cpp
+        src/ab_boot_journal_flash.cpp
+        src/brownout_guard.cpp
+        src/brownout_guard_target.cpp
+        src/dma_pio_ring_drain.cpp
+        src/fault_crumb_noinit.cpp
+        src/hid_report_validator.cpp
+        src/flash_bounds_ops.cpp
+        src/flash_slot_remap.cpp
+        src/intercore_scratch_descriptors.cpp
+        src/mpu_xn_target.cpp
+        src/nvs_wear_ring.cpp
+        src/preflash_image_validator.cpp
+        src/reboot_quiesce.cpp
+        src/reboot_quiesce_target.cpp
+        src/runtime_heap_lock.cpp
+        src/slot_image_verifier.cpp
+        src/stack_guard_m33_target.cpp
+        src/thermal_guard.cpp
+        src/thermal_guard_target.cpp
         src/runtime_fail_fast.cpp
         src/watchdog_telemetry.cpp
         src/wake_on_lan.cpp
@@ -519,7 +543,7 @@ function(relocate_objects_to_ram _suffixes _comment)
 endfunction()
 
 relocate_objects_to_ram(
-        "src/main.cpp.o@src/bt.cpp.o@src/usb.cpp.o@src/audio.cpp.o@src/watchdog_telemetry.cpp.o@src/wake_on_lan.cpp.o@src/button_functions.cpp.o@src/kitsune_button_gesture.cpp.o@src/persona/host_persona.cpp.o@src/persona/dualsense_persona.cpp.o@src/persona/ds4_persona.cpp.o@src/persona/xusb360_persona.cpp.o@src/persona/xusb360_usb.cpp.o@src/controller_packet_compositor.cpp.o@src/controller_output_policy.cpp.o@src/controller_output_rumble_state.cpp.o@src/controller_output_state.cpp.o@src/haptics_test_signal.cpp.o@src/firmware_log.cpp.o"
+        "src/main.cpp.o@src/bt.cpp.o@src/usb.cpp.o@src/usb_endpoint_recovery.cpp.o@src/usb_disconnect_purge.cpp.o@src/audio.cpp.o@src/watchdog_telemetry.cpp.o@src/wake_on_lan.cpp.o@src/button_functions.cpp.o@src/kitsune_button_gesture.cpp.o@src/persona/host_persona.cpp.o@src/persona/dualsense_persona.cpp.o@src/persona/ds4_persona.cpp.o@src/persona/xusb360_persona.cpp.o@src/persona/xusb360_usb.cpp.o@src/controller_packet_compositor.cpp.o@src/controller_output_policy.cpp.o@src/controller_output_rumble_state.cpp.o@src/controller_output_state.cpp.o@src/haptics_test_signal.cpp.o@src/firmware_log.cpp.o"
         "Relocating the firmware's runtime objects to SRAM"
 )
 if(ENABLE_COMPANION)
@@ -704,6 +728,41 @@ pico_add_linker_script_override_path(ds5-bridge
         FILES memory_scratch.incl section_extra_post_platform_end.incl
 )
 
+# Chantier 001: symmetric 64 KiB-aligned A/B flash slots + fixed 64 KiB NVS
+# tail (preserving v1.1.0 NVS offsets and the RP2350-E10 reserved sector).
+set(DS5_FLASH_BOOT_PT_BYTES 65536)
+set(DS5_FLASH_NVS_SIZE_BYTES 65536)
+if (WAVESHARE_RP2350B_PLUS_W_BUILD)
+    set(DS5_FLASH_TOTAL_BYTES 16777216)
+    set(DS5_FLASH_SLOT_SIZE_BYTES 8323072) # 0x007F0000 (8128 KiB)
+    set(DS5_PARTITION_TABLE_JSON "${CMAKE_CURRENT_SOURCE_DIR}/cmake/partitions/ds5_partitions_16mb.json")
+else ()
+    set(DS5_FLASH_TOTAL_BYTES 4194304)
+    set(DS5_FLASH_SLOT_SIZE_BYTES 2031616) # 0x001F0000 (1984 KiB)
+    set(DS5_PARTITION_TABLE_JSON "${CMAKE_CURRENT_SOURCE_DIR}/cmake/partitions/ds5_partitions_4mb.json")
+endif ()
+math(EXPR DS5_FLASH_NVS_OFFSET "${DS5_FLASH_TOTAL_BYTES} - ${DS5_FLASH_NVS_SIZE_BYTES}")
+message(STATUS "DS5 flash A/B layout: total=${DS5_FLASH_TOTAL_BYTES} B, slot=${DS5_FLASH_SLOT_SIZE_BYTES} B, nvs_offset=${DS5_FLASH_NVS_OFFSET} B")
+target_compile_definitions(ds5-bridge PRIVATE
+        DS5_FLASH_BOOT_PT_BYTES=${DS5_FLASH_BOOT_PT_BYTES}
+        DS5_FLASH_SLOT_SIZE_BYTES=${DS5_FLASH_SLOT_SIZE_BYTES}
+        DS5_FLASH_NVS_OFFSET=${DS5_FLASH_NVS_OFFSET}
+        DS5_FLASH_NVS_SIZE_BYTES=${DS5_FLASH_NVS_SIZE_BYTES}
+)
+target_link_options(ds5-bridge PRIVATE
+        "LINKER:--defsym=DS5_FLASH_TOTAL_BYTES=${DS5_FLASH_TOTAL_BYTES}"
+        "LINKER:--defsym=DS5_FLASH_BOOT_PT_BYTES=${DS5_FLASH_BOOT_PT_BYTES}"
+        "LINKER:--defsym=DS5_FLASH_SLOT_SIZE_BYTES=${DS5_FLASH_SLOT_SIZE_BYTES}"
+        "LINKER:--defsym=DS5_FLASH_NVS_OFFSET=${DS5_FLASH_NVS_OFFSET}"
+        "LINKER:--defsym=DS5_FLASH_NVS_SIZE_BYTES=${DS5_FLASH_NVS_SIZE_BYTES}"
+        "LINKER:--wrap=_sbrk"
+)
+pico_add_linker_script_override_path(ds5-bridge
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/linker/rp2350-flash-slot"
+        FILES memory_flash.incl section_extra_post_end.incl
+)
+pico_embed_pt_in_binary(ds5-bridge "${DS5_PARTITION_TABLE_JSON}")
+
 pico_set_program_name(ds5-bridge "ds5-bridge")
 pico_set_program_version(ds5-bridge "${DS5_FIRMWARE_VERSION}")
 
@@ -722,6 +781,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 target_link_libraries(ds5-bridge
         pico_stdlib
         pico_multicore
+        hardware_adc
         hardware_watchdog
         hardware_timer
         pico_rand
@@ -767,7 +827,40 @@ set_property(TARGET ds5-bridge APPEND PROPERTY LINK_DEPENDS
         "${CMAKE_SOURCE_DIR}/cmake/opus_sections.cmake"
         "${CMAKE_SOURCE_DIR}/cmake/verify_opus_strings.cmake"
         "${CMAKE_SOURCE_DIR}/cmake/verify_core1_sram.cmake"
+        "${CMAKE_SOURCE_DIR}/cmake/verify_flash_slot_budget.cmake"
+        "${CMAKE_SOURCE_DIR}/cmake/verify_static_memory_drift.cmake"
+        "${CMAKE_SOURCE_DIR}/cmake/linker/rp2350-flash-slot/memory_flash.incl"
+        "${CMAKE_SOURCE_DIR}/cmake/linker/rp2350-flash-slot/section_extra_post_end.incl"
 )
 
 pico_add_extra_outputs(ds5-bridge)
+
+# Chantier 010: post-build Flash slot budget gate (256 KiB minimum reserved
+# headroom per symmetric A/B slot, accounting for the embedded CYW43439 blob).
+set(DS5_MIN_FLASH_SLOT_HEADROOM_BYTES 262144)
+add_custom_command(TARGET ds5-bridge POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+                "-DBIN=$<TARGET_FILE_DIR:ds5-bridge>/ds5-bridge.bin"
+                "-DMAP=$<TARGET_FILE:ds5-bridge>.map"
+                "-DSLOT_BYTES=${DS5_FLASH_SLOT_SIZE_BYTES}"
+                "-DMIN_HEADROOM_BYTES=${DS5_MIN_FLASH_SLOT_HEADROOM_BYTES}"
+                -P "${CMAKE_SOURCE_DIR}/cmake/verify_flash_slot_budget.cmake"
+        COMMENT "Verifying Flash A/B slot budget and reserved headroom"
+        VERBATIM
+)
+
+# Chantier 040: post-build ELF + .map static memory drift gate.
+set(DS5_MAX_STATIC_RAM_BYTES 462848)
+set(DS5_MAX_SINGLE_STATIC_SYMBOL_BYTES 32768)
+add_custom_command(TARGET ds5-bridge POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+                "-DNM=${CMAKE_NM}"
+                "-DELF=$<TARGET_FILE:ds5-bridge>"
+                "-DMAP=$<TARGET_FILE:ds5-bridge>.map"
+                "-DMAX_STATIC_RAM_BYTES=${DS5_MAX_STATIC_RAM_BYTES}"
+                "-DMAX_SINGLE_SYMBOL_BYTES=${DS5_MAX_SINGLE_STATIC_SYMBOL_BYTES}"
+                -P "${CMAKE_SOURCE_DIR}/cmake/verify_static_memory_drift.cmake"
+        COMMENT "Verifying ELF/.map static memory drift ceiling"
+        VERBATIM
+)
 
