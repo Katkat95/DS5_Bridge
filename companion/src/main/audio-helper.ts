@@ -3,7 +3,11 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { CompanionDebugConfig, DEBUG_ENV } from './debug-config';
-import { appendBoundedIpcLines, validateIpcJsonLine } from '../shared/ipc-frame-guard';
+import {
+  IpcFrameIngressMonitor,
+  appendBoundedIpcLines,
+  validateIpcJsonLine,
+} from '../shared/ipc-frame-guard';
 import type {
   AudioReactiveHapticsSource,
   AudioReactiveHapticsAttack,
@@ -345,6 +349,9 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   private starting: Promise<void> | null = null;
   private readonly stoppingHelpers = new WeakSet<ChildProcessWithoutNullStreams>();
   private stdoutBuffer = '';
+  private readonly ingressMonitor = new IpcFrameIngressMonitor((summary) => {
+    this.emit('status', summary);
+  });
   private stderrBuffer = '';
   private sessions: AudioHapticsSession[] = [];
   private haveSnapshot = false;
@@ -499,7 +506,12 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   private processMonitorStdout(chunk: Buffer, onSnapshot?: () => void): void {
     const framed = appendBoundedIpcLines(this.stdoutBuffer, chunk.toString('utf8'));
     this.stdoutBuffer = framed.nextBuffer;
+    this.ingressMonitor.recordOversizeDrop(framed.droppedOversize);
     for (const line of framed.lines) {
+      const checked = this.ingressMonitor.acceptLine<{ type?: unknown; sessions?: unknown }>(line);
+      if (!checked.ok || !checked.payload) {
+        continue;
+      }
       const sessions = parseAudioHapticsSessionMonitorLine(line);
       if (!sessions) {
         continue;

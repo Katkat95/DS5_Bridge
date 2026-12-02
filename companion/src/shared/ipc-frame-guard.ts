@@ -8,7 +8,8 @@ export type IpcRejectReason =
   | 'oversize'
   | 'invalid_json'
   | 'invalid_header'
-  | 'unsupported_schema';
+  | 'unsupported_schema'
+  | 'out_of_sequence';
 
 export interface IpcFrameValidationResult<T = Record<string, unknown>> {
   ok: boolean;
@@ -107,4 +108,78 @@ export function appendBoundedIpcLines(
   }
 
   return { nextBuffer, lines, droppedOversize };
+}
+
+export interface IpcIngressStats {
+  accepted: number;
+  rejected: number;
+  oversizeDrops: number;
+  malformedDrops: number;
+  outOfSequenceDrops: number;
+}
+
+export class IpcFrameIngressMonitor {
+  private lastSeq: number | null = null;
+  private stats: IpcIngressStats = {
+    accepted: 0,
+    rejected: 0,
+    oversizeDrops: 0,
+    malformedDrops: 0,
+    outOfSequenceDrops: 0,
+  };
+
+  constructor(private readonly onRejectLog?: (summary: string) => void) {}
+
+  reset(): void {
+    this.lastSeq = null;
+  }
+
+  getStats(): IpcIngressStats {
+    return { ...this.stats };
+  }
+
+  recordOversizeDrop(count: number): void {
+    if (count <= 0) {
+      return;
+    }
+    this.stats.rejected += count;
+    this.stats.oversizeDrops += count;
+    this.onRejectLog?.(`[IPC] Dropped ${count} oversize frame(s) (> ${IPC_MAX_LINE_BYTES} B)`);
+  }
+
+  acceptLine<T = Record<string, unknown>>(
+    rawLine: string,
+    options: ValidateIpcLineOptions = {}
+  ): IpcFrameValidationResult<T> {
+    const res = validateIpcJsonLine<T>(rawLine, options);
+    if (!res.ok || !res.payload) {
+      if (res.reason !== 'empty') {
+        this.stats.rejected += 1;
+        if (res.reason === 'oversize') {
+          this.stats.oversizeDrops += 1;
+        } else {
+          this.stats.malformedDrops += 1;
+        }
+        const preview = rawLine.trim().slice(0, 120);
+        this.onRejectLog?.(`[IPC] Rejected ${res.reason ?? 'invalid'} frame: ${preview}`);
+      }
+      return res;
+    }
+
+    const record = res.payload as Record<string, unknown>;
+    if (typeof record.seq === 'number' && Number.isInteger(record.seq)) {
+      if (this.lastSeq !== null && record.seq <= this.lastSeq) {
+        this.stats.rejected += 1;
+        this.stats.outOfSequenceDrops += 1;
+        this.onRejectLog?.(
+          `[IPC] Rejected out_of_sequence frame seq=${record.seq} (last=${this.lastSeq})`
+        );
+        return { ok: false, reason: 'out_of_sequence' };
+      }
+      this.lastSeq = record.seq;
+    }
+
+    this.stats.accepted += 1;
+    return res;
+  }
 }
