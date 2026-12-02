@@ -572,6 +572,7 @@ sealed class AudioHelper : IDisposable
     private readonly LockFreeSpscQueue<byte[]> reportQueue = new(AudioConstants.MaxQueuedReports);
     private readonly ExactFramePool reportFramePool = new(AudioConstants.CompactFrameBytes, AudioConstants.MaxQueuedReports + 4);
     private GcSessionMonitor gcSessionMonitor;
+    private WasapiSilenceShortCircuit silenceShortCircuit;
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -1510,7 +1511,7 @@ sealed class AudioHelper : IDisposable
                         continue;
                     }
 
-                    ProcessPcm(chunk.Buffer, chunk.ByteCount, chunk.Format);
+                    ProcessPcm(chunk.Buffer, chunk.ByteCount, chunk.Format, chunk.Flags);
                 }
                 finally
                 {
@@ -1708,18 +1709,28 @@ sealed class AudioHelper : IDisposable
         }
     }
 
-    private void ProcessPcm(byte[] buffer, int byteCount, WaveFormat format)
+    private void ProcessPcm(byte[] buffer, int byteCount, WaveFormat format, AudioClientBufferFlags flags = AudioClientBufferFlags.None)
     {
+        var channels = Math.Max(1, format.Channels);
+        var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
+        var frameBytes = channels * bytesPerSample;
+        var frameCount = byteCount / frameBytes;
+
+        if (silenceShortCircuit.TryShortCircuit(flags, frameCount, ResetDspStateOnSilence))
+        {
+            if (AudioConstants.DiagnosticsEnabled)
+            {
+                capturedCallbacks++;
+                capturedFrames += frameCount;
+            }
+            return;
+        }
+
         if (options.HapticsOnly)
         {
             ProcessHapticsOnlyPcm(buffer, byteCount, format);
             return;
         }
-
-        var channels = Math.Max(1, format.Channels);
-        var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
-        var frameBytes = channels * bytesPerSample;
-        var frameCount = byteCount / frameBytes;
         var outputPerInput = AudioConstants.TargetSampleRate / (double)format.SampleRate;
         if (AudioConstants.DiagnosticsEnabled)
         {
@@ -1827,6 +1838,17 @@ sealed class AudioHelper : IDisposable
                 LogHelperEvent("capture-gap", $"gapUs={gapUs} bytes={bytes} frames={frames} packets={packets}");
             }
         }
+    }
+
+    private void ResetDspStateOnSilence()
+    {
+        resampleCredit = 0;
+        Array.Clear(speakerBlock, 0, speakerBlock.Length);
+        Array.Clear(hapticLeftBlock, 0, hapticLeftBlock.Length);
+        Array.Clear(hapticRightBlock, 0, hapticRightBlock.Length);
+        picoBlockFrameIndex = 0;
+        picoBlockHasHaptics = false;
+        hapticsMirrorScratchLength = 0;
     }
 
     private void ProcessHapticsOnlyPcm(byte[] buffer, int byteCount, WaveFormat format)

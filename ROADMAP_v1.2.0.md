@@ -223,7 +223,7 @@
 - `[E]` **110** `[AUDIO][Alpha]` Remplacement de toutes les mesures d'intervalle audio par des horodatages monotones haute précision (`Stopwatch.GetTimestamp`) *(déjà en `v1.1.0` : `Program.cs`)*.
 - `[E]` **111** `[AUDIO][Alpha]` Dimensionnement adaptatif des périodes de réveil WASAPI en mode piloté par événements (`AUDCLNT_STREAMFLAGS_EVENTCALLBACK`) *(déjà en `v1.1.0` : `Program.cs` `EventCallback` + `EventWaitHandle`)*.
 - `[V]` **112** `[AUDIO][Alpha]` Protection de la boucle audio contre tout blocage d'E/S console, disque ou IPC grâce au remplacement de `BlockingCollection` par une file sans verrou (`lock-free` SPSC).
-- `[ ]` **113** `[AUDIO][Alpha]` Court-circuit propre des états de silence WASAPI (`AUDCLNT_BUFFERFLAGS_SILENT`) sans calcul DSP inutile ni dérive d'état interne.
+- `[V]` **113** `[AUDIO][Alpha]` Court-circuit propre des états de silence WASAPI (`AUDCLNT_BUFFERFLAGS_SILENT`) sans calcul DSP inutile ni dérive d'état interne.
 
 ### 6.2 Sous-lot 4B — Résilience des Périphériques, Sessions & Modes Windows (`AUDIO` — Jalon `Alpha` / `Beta`)
 - `[E]` **114** `[AUDIO][Alpha]` Détection instantanée du changement de périphérique de lecture par défaut Windows (`IMMNotificationClient` / `AUDCLNT_E_DEVICE_INVALIDATED`) *(déjà en `v1.1.0` : `Program.cs` `DefaultRenderNotificationClient`)*.
