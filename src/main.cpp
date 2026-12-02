@@ -19,6 +19,7 @@
 #include "battery_led_indicator.h"
 #include "hardware_profile.h"
 #include "usb.h"
+#include "usb_control_report_isolation.h"
 #include "usb_descriptor_mode.h"
 #include "host_input.h"
 #include "wake_on_lan.h"
@@ -765,6 +766,8 @@ void host_input_report_complete() {
     interrupt_loop();
 }
 
+static ds5::usb_control::ControlReportIsolation usb_control_report_isolation;
+
 static ds5::hid_validation::HidReportType to_hid_report_type(hid_report_type_t report_type) {
     switch (report_type) {
         case HID_REPORT_TYPE_INPUT:
@@ -781,8 +784,8 @@ static ds5::hid_validation::HidReportType to_hid_report_type(hid_report_type_t r
 // Invoked when received GET_REPORT control request
 // Application must fill buffer report's content and return its length.
 // Return zero will cause the stack to STALL request
-uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t report_type, uint8_t *buffer,
-                               uint16_t reqlen) {
+uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t report_type, uint8_t *host_buffer,
+                               uint16_t host_reqlen) {
     if (report_type == HID_REPORT_TYPE_INPUT && wake_on_lan_quiet_gate()) {
         return 0;
     }
@@ -802,20 +805,26 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
         active_persona,
         report_id,
         to_hid_report_type(report_type),
-        buffer,
-        reqlen
+        host_buffer,
+        host_reqlen
     );
     if (validation != ds5::hid_validation::HidReportValidationResult::Valid) {
-        ds5::hid_validation::note_rejected_outgoing(validation, report_id, reqlen);
+        ds5::hid_validation::note_rejected_outgoing(validation, report_id, host_reqlen);
         return 0;
     }
 
+    uint8_t *const buffer = usb_control_report_isolation.get_buffer();
+    const uint16_t reqlen = usb_control_report_isolation.clamped_get_capacity(host_reqlen);
+
     if (active_persona == HostPersonaModeDs4) {
+        uint16_t produced = 0;
         if (report_type == HID_REPORT_TYPE_INPUT) {
-            return ds4_copy_input_report_payload(report_id, buffer, reqlen);
+            produced = ds4_copy_input_report_payload(report_id, buffer, reqlen);
+            return usb_control_report_isolation.commit_get_response(host_buffer, host_reqlen, produced);
         }
         if (report_type == HID_REPORT_TYPE_FEATURE) {
-            return ds4_persona_get_feature_report(report_id, buffer, reqlen);
+            produced = ds4_persona_get_feature_report(report_id, buffer, reqlen);
+            return usb_control_report_isolation.commit_get_response(host_buffer, host_reqlen, produced);
         }
         return 0;
     }
@@ -844,10 +853,11 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
         && bt_copy_feature_data(report_id, buffer, reqlen, &copy_len)
         && buffer != nullptr
     ) {
-        return copy_len;
+        return usb_control_report_isolation.commit_get_response(host_buffer, host_reqlen, copy_len);
     }
 
-    return dualsense_persona_get_feature_report(active_persona, report_id, buffer, reqlen);
+    const uint16_t fallback_len = dualsense_persona_get_feature_report(active_persona, report_id, buffer, reqlen);
+    return usb_control_report_isolation.commit_get_response(host_buffer, host_reqlen, fallback_len);
 }
 
 // Invoked when received SET_REPORT control request or
@@ -896,21 +906,30 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
 
     if (active_persona == HostPersonaModeDs4) {
         if (report_type == HID_REPORT_TYPE_FEATURE) {
-            ds4_persona_set_feature_report(report_id, buffer, bufsize);
+            uint16_t staged_len = 0;
+            uint8_t const *staged = usb_control_report_isolation.stage_set_request(
+                report_id,
+                false,
+                buffer,
+                bufsize,
+                staged_len
+            );
+            if (staged != nullptr) {
+                ds4_persona_set_feature_report(report_id, staged, staged_len);
+            }
             return;
         }
 
-        uint8_t output_report[64]{};
-        uint8_t const *output_data = buffer;
-        uint16_t output_len = bufsize;
-        if (report_id != 0) {
-            output_report[0] = report_id;
-            const uint16_t copy_len = static_cast<uint16_t>(std::min<uint16_t>(bufsize, sizeof(output_report) - 1));
-            if (copy_len > 0 && buffer != nullptr) {
-                memcpy(output_report + 1, buffer, copy_len);
-            }
-            output_data = output_report;
-            output_len = static_cast<uint16_t>(copy_len + 1);
+        uint16_t output_len = 0;
+        uint8_t const *output_data = usb_control_report_isolation.stage_set_request(
+            report_id,
+            report_id != 0,
+            buffer,
+            bufsize,
+            output_len
+        );
+        if (output_data == nullptr) {
+            return;
         }
 
         uint8_t payload[ds5::output::kCommonPayloadSize]{};
@@ -940,16 +959,26 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
     uint16_t output_len = 0;
     uint8_t control_output_report[64]{};
     if (report_id == 0 && buffer != nullptr && bufsize > 0 && buffer[0] == 0x02) {
-        output_data = buffer;
-        output_len = bufsize;
+        output_data = usb_control_report_isolation.stage_set_request(
+            0,
+            false,
+            buffer,
+            bufsize,
+            output_len
+        );
     } else if (report_type == HID_REPORT_TYPE_OUTPUT && report_id == 0x02 && buffer != nullptr && bufsize > 0) {
         control_output_report[0] = report_id;
         const uint16_t copy_len = static_cast<uint16_t>(std::min<uint16_t>(bufsize, sizeof(control_output_report) - 1));
         memcpy(control_output_report + 1, buffer, copy_len);
-        output_data = control_output_report;
-        output_len = static_cast<uint16_t>(copy_len + 1);
+        output_data = usb_control_report_isolation.stage_set_request(
+            0,
+            false,
+            control_output_report,
+            static_cast<uint16_t>(copy_len + 1),
+            output_len
+        );
     }
-    if (output_data != nullptr) {
+    if (output_data != nullptr && output_len > 1) {
         usb_note_hid_output();
 #ifdef ENABLE_COMPANION
         companion_note_trigger_trace_report(CompanionTriggerTraceHost, output_data, output_len);
@@ -964,7 +993,17 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
         || report_id == 0x62
         || report_id == 0x61
     ) {
-        set_feature_data(report_id,buffer,bufsize);
+        uint16_t staged_len = 0;
+        uint8_t const *staged = usb_control_report_isolation.stage_set_request(
+            report_id,
+            false,
+            buffer,
+            bufsize,
+            staged_len
+        );
+        if (staged != nullptr) {
+            set_feature_data(report_id, staged, staged_len);
+        }
         return;
     }
 }

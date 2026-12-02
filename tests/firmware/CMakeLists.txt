@@ -307,6 +307,13 @@ add_executable(volatile_purge_test
 target_include_directories(volatile_purge_test PRIVATE ../../src)
 add_test(NAME volatile_purge_test COMMAND volatile_purge_test)
 
+add_executable(usb_control_report_isolation_test
+    usb_control_report_isolation_test.cpp
+    ../../src/usb_control_report_isolation.cpp
+)
+target_include_directories(usb_control_report_isolation_test PRIVATE ../../src)
+add_test(NAME usb_control_report_isolation_test COMMAND usb_control_report_isolation_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

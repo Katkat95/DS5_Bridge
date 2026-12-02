@@ -162,6 +162,7 @@ add_executable(ds5-bridge
         src/stack_guard_m33_target.cpp
         src/thermal_guard.cpp
         src/thermal_guard_target.cpp
+        src/usb_control_report_isolation.cpp
         src/volatile_purge.cpp
         src/volatile_purge_target.cpp
         src/runtime_fail_fast.cpp
