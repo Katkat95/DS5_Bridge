@@ -4,6 +4,10 @@ import { existsSync, promises as fsPromises, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  WiredHandoffArbiter,
+  countDirectWiredDualSenseDevices
+} from './wired-handoff-arbiter';
+import {
   ACK_RESULT,
   AUDIO_DEBUG_EVENT,
   COMMAND_ID,
@@ -1319,6 +1323,7 @@ export class BridgeService extends EventEmitter {
   private readonly audioHapticsSessionMonitor = new AudioHapticsSessionMonitor();
   private readonly micKeepaliveEngine = new MicKeepaliveEngine();
   private readonly hidDiscovery = new HidDiscoveryClient();
+  private readonly wiredHandoffArbiter = new WiredHandoffArbiter();
   private unavailableDiscoveryRequested = false;
   private unavailableDevices: HidDeviceSummary[] = [];
   private audioHapticsSessionCache: { key: string; expiresAt: number; sessions: AudioHapticsSession[] } | null = null;
@@ -5889,9 +5894,34 @@ export class BridgeService extends EventEmitter {
     ]);
     if (!this.device) {
       this.markBridgeUnavailableAfterDisconnect(rawDevices, this.normalFirmwarePresent(rawDevices));
+    } else if (this.controllerConnected) {
+      const hidDevices = await this.hidDiscovery.listDevices();
+      await this.evaluateWiredHandoff(hidDevices);
     }
     this.emitSnapshot();
     return this.getSnapshot();
+  }
+
+  async evaluateWiredHandoff(rawDevices: readonly HidDeviceSummary[]): Promise<boolean> {
+    const persona = this.snapshot.status?.hostPersonaMode;
+    const expectedBridgeDualSenseCount =
+      this.device && this.controllerConnected && (persona === 'dualsense' || persona === 'dualsense-edge')
+        ? 1
+        : 0;
+    const directCount = countDirectWiredDualSenseDevices(rawDevices, expectedBridgeDualSenseCount);
+    const decision = this.wiredHandoffArbiter.evaluate({
+      bridgeConnected: Boolean(this.device),
+      btControllerConnected: this.controllerConnected,
+      directWiredDualSenseCount: directCount,
+      nowMs: Date.now()
+    });
+    if (decision !== 'release-bt') {
+      return false;
+    }
+    await this.sendCommand(COMMAND_ID.RELEASE_BT_FOR_WIRED_HANDOFF, 0, {
+      throwOnCommandError: false
+    });
+    return true;
   }
 
   private async refreshUnavailableDevices(force = false): Promise<HidDeviceSummary[]> {
@@ -5913,6 +5943,7 @@ export class BridgeService extends EventEmitter {
   private closeDevice(): void {
     const device = this.device;
     this.device = null;
+    this.wiredHandoffArbiter.reset();
     this.resetEvidence = null;
     this.connectedBridgeUniqueId = null;
     this.connectedControllerMac = null;

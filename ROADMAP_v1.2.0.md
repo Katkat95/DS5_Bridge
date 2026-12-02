@@ -161,7 +161,7 @@
 
 ### 4.3 Sous-lot 2C — Transport Hybride & Alimentation Contrôleur (`RADIO` — Jalon `Beta`)
 - `[E]` **066** `[RADIO][Beta]` Détection du branchement d'un câble USB-C de charge sur la manette pendant une session sans fil sans perte de contrôle *(déjà en `v1.1.0` : `dualsense_input_decoder.cpp`, `dualsense_battery_status.h`)*.
-- `[ ]` **067** `[RADIO][Beta]` Arbitrage déterministe entre liaison Bluetooth active et bascule filaire directe sur PC via détection Windows côté `Companion` et commande de bascule *bridge-only* / libération BT.
+- `[V]` **067** `[RADIO][Beta]` Arbitrage déterministe entre liaison Bluetooth active et bascule filaire directe sur PC via détection Windows côté `Companion` et commande de bascule *bridge-only* / libération BT.
 - `[ ]` **068** `[RADIO][Beta]` Filtrage par hystérésis du pourcentage et de l'état de charge batterie DualSense pour supprimer les oscillations d'alerte batterie faible.
 - `[E]` **069** `[RADIO][Beta]` Sécurité de réduction/extinction des moteurs/gâchettes lorsque la batterie de la manette passe sous le seuil critique de protection *(déjà en `v1.1.0` : `dualsense_battery_status.h`, `controller_output_policy.cpp`)*.
 - `[E]` **070** `[RADIO][Beta]` Réinitialisation automatique des actionneurs de la manette en cas de perte prolongée de battement de cœur (`heartbeat`, 175 ms) avec l'hôte PC *(déjà en `v1.1.0` : `haptics_watchdog.h`, `controller_output_policy.cpp`)*.

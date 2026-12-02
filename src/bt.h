@@ -24,6 +24,7 @@ enum BtControllerDisconnectIntent : uint8_t {
     BtControllerDisconnectIntentNone = 0,
     BtControllerDisconnectIntentSleep = 1,
     BtControllerDisconnectIntentIdleTimeout = 2,
+    BtControllerDisconnectIntentWiredHandoff = 3,
 };
 
 struct BtDeviceIdentitySnapshot {

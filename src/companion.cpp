@@ -189,6 +189,7 @@ enum CommandId : uint8_t {
     // Wake-on-LAN: the opcode is in value, its arguments in the payload. It
     // is queued here and run from the main loop (companion_wake_command_poll).
     CommandWakeOnLan = 0x57,
+    CommandReleaseBtForWiredHandoff = 0x58,
 };
 
 enum AckResult : uint8_t {
@@ -2963,6 +2964,18 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
                 return;
             }
             if (!bt_disconnect_with_intent(BtControllerDisconnectIntentSleep)) {
+                set_ack(command_id, sequence, AckNotConnected);
+                return;
+            }
+            set_ack(command_id, sequence, AckOk);
+            return;
+
+        case CommandReleaseBtForWiredHandoff:
+            if (value != 0) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            if (!bt_disconnect_with_intent(BtControllerDisconnectIntentWiredHandoff)) {
                 set_ack(command_id, sequence, AckNotConnected);
                 return;
             }
