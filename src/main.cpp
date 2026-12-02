@@ -28,6 +28,7 @@
 #include "ab_auto_rollback_target.h"
 #include "brownout_guard_target.h"
 #include "fault_crumb_noinit.h"
+#include "hid_report_validator.h"
 #include "firmware_log.h"
 #include "flash_slot_remap.h"
 #include "mpu_xn_target.h"
@@ -599,6 +600,19 @@ void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
         return;
     }
 
+    const auto validation = ds5::hid_validation::validate_bt_input_report(
+        data + 1,
+        static_cast<uint16_t>(len - 1)
+    );
+    if (validation != ds5::hid_validation::HidReportValidationResult::Valid) {
+        ds5::hid_validation::note_rejected_incoming(
+            validation,
+            data[1],
+            static_cast<uint16_t>(len - 1)
+        );
+        return;
+    }
+
     if (len < 3 + sizeof(interrupt_in_data)) {
         return;
     }
@@ -726,6 +740,19 @@ void host_input_report_complete() {
     interrupt_loop();
 }
 
+static ds5::hid_validation::HidReportType to_hid_report_type(hid_report_type_t report_type) {
+    switch (report_type) {
+        case HID_REPORT_TYPE_INPUT:
+            return ds5::hid_validation::HidReportType::Input;
+        case HID_REPORT_TYPE_OUTPUT:
+            return ds5::hid_validation::HidReportType::Output;
+        case HID_REPORT_TYPE_FEATURE:
+            return ds5::hid_validation::HidReportType::Feature;
+        default:
+            return ds5::hid_validation::HidReportType::Invalid;
+    }
+}
+
 // Invoked when received GET_REPORT control request
 // Application must fill buffer report's content and return its length.
 // Return zero will cause the stack to STALL request
@@ -735,10 +762,6 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
         return 0;
     }
     (void) itf;
-    (void) report_id;
-    (void) report_type;
-    (void) buffer;
-    (void) reqlen;
 
 #ifdef ENABLE_COMPANION
     if (usb_descriptor_bridge_only_active()) {
@@ -749,7 +772,20 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
     }
 #endif
 
-    if (host_persona_active() == HostPersonaModeDs4) {
+    const HostPersonaMode active_persona = host_persona_active();
+    const auto validation = ds5::hid_validation::validate_hid_get_report(
+        active_persona,
+        report_id,
+        to_hid_report_type(report_type),
+        buffer,
+        reqlen
+    );
+    if (validation != ds5::hid_validation::HidReportValidationResult::Valid) {
+        ds5::hid_validation::note_rejected_outgoing(validation, report_id, reqlen);
+        return 0;
+    }
+
+    if (active_persona == HostPersonaModeDs4) {
         if (report_type == HID_REPORT_TYPE_INPUT) {
             return ds4_copy_input_report_payload(report_id, buffer, reqlen);
         }
@@ -759,7 +795,6 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
         return 0;
     }
 
-    const HostPersonaMode active_persona = host_persona_active();
     if (
         active_persona != HostPersonaModeDualSense
         && active_persona != HostPersonaModeDualSenseEdge
@@ -814,6 +849,18 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
 #endif
 
     const HostPersonaMode active_persona = host_persona_active();
+    const auto validation = ds5::hid_validation::validate_hid_set_report(
+        active_persona,
+        report_id,
+        to_hid_report_type(report_type),
+        buffer,
+        bufsize
+    );
+    if (validation != ds5::hid_validation::HidReportValidationResult::Valid) {
+        ds5::hid_validation::note_rejected_incoming(validation, report_id, bufsize);
+        return;
+    }
+
     audio_debug_note_hid_event(
         HidDebugSetReport,
         report_id,
