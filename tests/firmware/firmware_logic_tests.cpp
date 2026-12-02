@@ -24,6 +24,7 @@
 #include "radial_deadzone.h"
 #include "micro_drift_guard.h"
 #include "button_debounce.h"
+#include "imu_filter.h"
 #include "usb_audio_render_gain.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -1929,6 +1930,47 @@ void asymmetric_button_debouncer_acts_immediately_on_press_and_filters_release()
     EXPECT_EQ(report[7], 0x08);
 }
 
+void imu_processor_preserves_zero_phase_lag_in_raw_mode_and_filters_when_enabled() {
+    using ds5::imu::ImuAxes;
+    using ds5::imu::ImuFilterConfig;
+    using ds5::imu::ImuProcessor;
+
+    ImuProcessor imu;
+    EXPECT_TRUE(imu.config().raw_mode);
+
+    // Raw mode: step impulse passes through immediately with zero phase lag.
+    const ImuAxes impulse{1638, -819, 3277, 0, 8192, -4096};
+    const auto raw_out = imu.process(impulse);
+    EXPECT_EQ(raw_out.gyro_x, 1638);
+    EXPECT_EQ(raw_out.gyro_y, -819);
+    EXPECT_EQ(raw_out.accel_y, 8192);
+    EXPECT_EQ(raw_out.accel_z, -4096);
+
+    // Integer normalization checks (~100 deg/s, +1.0g).
+    const auto norm = ImuProcessor::normalize(impulse);
+    EXPECT_TRUE(norm.gyro_mdps_x >= 99900 && norm.gyro_mdps_x <= 100100);
+    EXPECT_EQ(norm.accel_mg_y, 1000);
+    EXPECT_EQ(norm.accel_mg_z, -500);
+
+    // Filtered mode: deadband suppresses small noise and LPF smooths steps.
+    imu.configure(ImuFilterConfig{false, 2u, 2u, 10u});
+    const auto first = imu.process(ImuAxes{5, 0, 0, 0, 8192, 0});
+    EXPECT_EQ(first.gyro_x, 0);
+    EXPECT_EQ(first.accel_y, 8192);
+
+    const auto step = imu.process(ImuAxes{1000, 0, 0, 0, 8192, 0});
+    EXPECT_TRUE(step.gyro_x > 0 && step.gyro_x < 1000);
+
+    // Report helper leaves bytes untouched in raw mode, filters in non-raw mode.
+    uint8_t report[27]{};
+    report[15] = 0xE8; // 1000 LE
+    report[16] = 0x03;
+    imu.reset();
+    imu.process_dualsense_report(report, sizeof(report));
+    const auto second = imu.process(ImuAxes{2000, 0, 0, 0, 0, 0});
+    EXPECT_TRUE(second.gyro_x > 1000 && second.gyro_x < 2000);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -1990,6 +2032,7 @@ std::vector<TestCase> tests{
     {"stick calibration applies quadrant compensation and inner outer deadzones", stick_calibration_applies_quadrant_compensation_and_inner_outer_deadzones},
     {"micro drift guard cancels resting drift and bypasses instantly when disabled", micro_drift_guard_cancels_resting_drift_and_bypasses_instantly_when_disabled},
     {"asymmetric button debouncer acts immediately on press and filters release", asymmetric_button_debouncer_acts_immediately_on_press_and_filters_release},
+    {"imu processor preserves zero phase lag in raw mode and filters when enabled", imu_processor_preserves_zero_phase_lag_in_raw_mode_and_filters_when_enabled},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };
