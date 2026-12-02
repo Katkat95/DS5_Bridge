@@ -154,7 +154,7 @@
 - `[E]` **059** `[RADIO][Beta]` *Pacing* bidirectionnel des paquets `ACL` afin d'empêcher les trames de sortie haptique/LED d'étouffer les rapports d'entrée 500–1000 Hz *(déjà en `v1.1.0` : `bt_output_send_dispatcher.h`, `output_scheduler.cpp`)*.
 - `[V]` **060** `[RADIO][Beta]` Suivi applicatif des crédits de paquets en vol (`in-flight ACL credits`, marge réservée au canal contrôle) pour prévenir l'épuisement des tampons internes de `BTstack` / `CYW43439`.
 - `[E]` **061** `[RADIO][Beta]` Gestion propre de l'ouverture/fermeture des canaux `L2CAP` contrôle (`PSM 0x0011`) et interruption (`PSM 0x0013`) en cas de déconnexion asymétrique *(déjà en `v1.1.0` : `bt.cpp`)*.
-- `[ ]` **062** `[RADIO][Beta]` Reconnexion rapide et ordonnée après coupure de portée radio avec remise à zéro immédiate des entrées USB et bascule propre vers *bridge-only*.
+- `[V]` **062** `[RADIO][Beta]` Reconnexion rapide et ordonnée après coupure de portée radio avec remise à zéro immédiate des entrées USB et bascule propre vers *bridge-only*.
 - `[ ]` **063** `[RADIO][Beta]` Détection et élimination des trames d'entrée dupliquées ou hors séquence grâce au compteur de trame DualSense.
 - `[ ]` **064** `[RADIO][Beta]` Protection contre les tempêtes de reconnexion Bluetooth (temporisation progressive bornée entre tentatives en cas de rejet répété).
 - `[ ]` **065** `[RADIO][Beta]` Exposition d'indicateurs de qualité de lien radio (RSSI lissé, compteurs de perte/retransmission, état AFH) dans la télémétrie sans injecter de gigue en jeu actif.

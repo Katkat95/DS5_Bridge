@@ -21,6 +21,7 @@
 #include "bt_link_key_purge.h"
 #include "bt_output_cadence.h"
 #include "bt_output_send_dispatcher.h"
+#include "bt_range_reconnect.h"
 #include "classic_rumble_delivery_policy.h"
 #include "controller_packet_compositor.h"
 #include "controller_output_policy.h"
@@ -470,6 +471,7 @@ static ds5::bt::BtAfhMonitor bt_afh_monitor;
 static ds5::bt::BtOutputCadenceAdapter bt_output_cadence;
 static ds5::bt::BtL2capWatchdog bt_l2cap_watchdog;
 static ds5::bt::BtAclCreditTracker bt_acl_credits;
+static ds5::bt::BtRangeReconnectCoordinator bt_range_reconnect;
 static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static uint16_t hid_control_cid;
 static uint16_t hid_interrupt_cid;
@@ -3855,6 +3857,17 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             usb_handle_controller_transport_disconnect(expected_disconnect);
             reset_controller_input_report_cache();
             const uint8_t reason = hci_event_disconnection_complete_get_reason(packet);
+            const auto transition_action = bt_range_reconnect.on_disconnect(
+                reason,
+                expected_disconnect,
+                host_suspended
+            );
+            bt_l2cap_watchdog.reset();
+            bt_acl_credits.reset();
+            bt_output_cadence.reset();
+            if (transition_action == ds5::bt::DisconnectTransitionAction::ImmediateBridgeOnlyAndFastReconnect) {
+                DS5_LOG("[HCI] Radio range loss (reason=0x%02X); fast reconnect armed\n", reason);
+            }
             clear_outbound_inquiry_target();
             clear_acl_connection_pending();
             acl_connection_outbound = false;
@@ -4233,6 +4246,7 @@ static void finish_hid_session_if_ready() {
     arm_signal_strength_idle_epoch(now_us);
 
     DS5_LOG("Init DualSense\n");
+    bt_range_reconnect.on_reconnected();
     init_feature();
     reset_lightbar_setup();
     bt_set_lightbar_color(0x00, 0x00, 0xff, 100);
