@@ -114,7 +114,7 @@
 - `[V]` **027** `[COMP][Alpha]` Validation stricte d'en-tête/cadrage, de version de schéma et de taille maximale sur chaque trame `IPC` (`Companion` ↔ `AudioHelper.exe` ↔ Pont).
 - `[V]` **028** `[COMP][Alpha]` Rejet silencieux, borné en taille et journalisé des trames `IPC` tronquées, malformées ou hors séquence sans interruption de service.
 - `[V]` **029** `[COMP][Alpha]` Détection immédiate de rupture de canal IPC (`broken pipe` / sortie processus) et libération complète des handles / requêtes d'E/S en vol.
-- `[ ]` **030** `[COMP][Alpha]` Reconnexion automatique exponentielle et idempotente entre `Companion` et les sous-processus `AudioHelper.exe` après arrêt brutal.
+- `[V]` **030** `[COMP][Alpha]` Reconnexion automatique exponentielle et idempotente entre `Companion` et les sous-processus `AudioHelper.exe` après arrêt brutal.
 - `[ ]` **031** `[COMP][Alpha]` Supervision / *heartbeat* hôte à priorité calibrée avec fenêtre de tolérance pour absorber les pics CPU Windows sans faux redémarrage.
 - `[ ]` **032** `[COMP][Alpha]` Protection contre le lancement d'instances multiples concurrentes de `AudioHelper.exe` via verrou système nommé (`Mutex`) scopé par rôle et cible bridge.
 - `[ ]` **033** `[COMP][Alpha]` Écriture atomique (fichier temporaire + `fsync` + remplacement, sans fallback direct) pour tous les fichiers de configuration, profils et caches locaux.

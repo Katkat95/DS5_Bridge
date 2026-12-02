@@ -208,3 +208,121 @@ export class IpcChannelSupervisor {
     });
   }
 }
+
+export interface ExponentialReconnectOptions {
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  maxAttempts?: number;
+}
+
+/**
+ * Schedules idempotent exponential-backoff reconnect attempts after an unexpected
+ * child-process termination, guaranteeing at most one pending timer or in-flight attempt.
+ */
+export class ExponentialReconnectScheduler {
+  private readonly baseDelayMs: number;
+  private readonly maxDelayMs: number;
+  private readonly maxAttempts: number;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private inFlight: Promise<void> | null = null;
+  private attempt = 0;
+  private cancelled = false;
+
+  constructor(options: ExponentialReconnectOptions = {}) {
+    this.baseDelayMs = Math.max(10, Math.round(options.baseDelayMs ?? 250));
+    this.maxDelayMs = Math.max(this.baseDelayMs, Math.round(options.maxDelayMs ?? 10_000));
+    this.maxAttempts = Math.max(1, Math.round(options.maxAttempts ?? 8));
+  }
+
+  /**
+   * Computes the delay for the given zero-based attempt index.
+   */
+  computeDelayMs(attemptIndex = this.attempt): number {
+    const exp = Math.min(30, Math.max(0, attemptIndex));
+    return Math.min(this.maxDelayMs, this.baseDelayMs * (2 ** exp));
+  }
+
+  isPending(): boolean {
+    return this.timer !== null || this.inFlight !== null;
+  }
+
+  currentAttempt(): number {
+    return this.attempt;
+  }
+
+  /**
+   * Re-enables scheduling after an intentional stop.
+   */
+  arm(): void {
+    this.cancelled = false;
+  }
+
+  /**
+   * Resets backoff state after a healthy connection is established.
+   */
+  reset(): void {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.attempt = 0;
+  }
+
+  /**
+   * Cancels any pending reconnect timer and blocks new schedules until arm().
+   */
+  cancel(): void {
+    this.cancelled = true;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.attempt = 0;
+  }
+
+  /**
+   * Schedules a reconnect attempt if none is pending/in-flight and maxAttempts is not reached.
+   * Returns the scheduled delay in ms, or null if skipped (cancelled, already pending, or exhausted).
+   */
+  schedule(
+    reconnectFn: () => Promise<void>,
+    onAttemptFailed?: (error: unknown, attempt: number) => void,
+    onExhausted?: () => void
+  ): number | null {
+    if (this.cancelled || this.timer !== null || this.inFlight !== null) {
+      return null;
+    }
+    if (this.attempt >= this.maxAttempts) {
+      onExhausted?.();
+      return null;
+    }
+
+    const delayMs = this.computeDelayMs(this.attempt);
+    const attemptNumber = this.attempt + 1;
+    this.attempt += 1;
+
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (this.cancelled) {
+        return;
+      }
+      this.inFlight = Promise.resolve()
+        .then(() => reconnectFn())
+        .then(() => {
+          this.inFlight = null;
+          if (!this.cancelled) {
+            this.reset();
+          }
+        })
+        .catch((error) => {
+          this.inFlight = null;
+          onAttemptFailed?.(error, attemptNumber);
+          if (!this.cancelled) {
+            this.schedule(reconnectFn, onAttemptFailed, onExhausted);
+          }
+        });
+    }, delayMs);
+
+    return delayMs;
+  }
+}

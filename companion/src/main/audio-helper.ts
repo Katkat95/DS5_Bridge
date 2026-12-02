@@ -9,6 +9,7 @@ import {
   validateIpcJsonLine,
 } from '../shared/ipc-frame-guard';
 import {
+  ExponentialReconnectScheduler,
   IpcChannelSupervisor,
   isBrokenPipeError,
   releaseIpcProcessHandles
@@ -188,6 +189,12 @@ export class SystemAudioHapticsEngine extends EventEmitter {
   private process: ChildProcessWithoutNullStreams | null = null;
   private supervisor: IpcChannelSupervisor | null = null;
   private starting: Promise<void> | null = null;
+  private intentionallyStopped = false;
+  private readonly reconnectScheduler = new ExponentialReconnectScheduler({
+    baseDelayMs: 250,
+    maxDelayMs: 10_000,
+    maxAttempts: 8
+  });
   private activeHostPersonaMode: HostPersonaMode = 'dualsense';
   private activeBridgeTargetKey = '';
   private activeConfig: SystemAudioHapticsConfig = {
@@ -200,6 +207,8 @@ export class SystemAudioHapticsEngine extends EventEmitter {
   };
 
   async start(config: SystemAudioHapticsConfig, hostPersonaMode: HostPersonaMode = 'dualsense'): Promise<void> {
+    this.intentionallyStopped = false;
+    this.reconnectScheduler.arm();
     const nextConfig = normalizeSystemAudioHapticsConfig(config);
     const nextHostPersonaMode = normalizeBridgePersonaMode(hostPersonaMode);
     if (this.process) {
@@ -271,6 +280,8 @@ export class SystemAudioHapticsEngine extends EventEmitter {
   }
 
   async stop(): Promise<void> {
+    this.intentionallyStopped = true;
+    this.reconnectScheduler.cancel();
     const helper = this.process;
     const supervisor = this.supervisor;
     this.process = null;
@@ -355,11 +366,27 @@ export class SystemAudioHapticsEngine extends EventEmitter {
           this.process = null;
           this.supervisor = null;
           this.emit('status', `system audio haptics helper ${reason}`);
+          if (!this.intentionallyStopped) {
+            const delayMs = this.reconnectScheduler.schedule(
+              () => this.start(this.activeConfig, this.activeHostPersonaMode),
+              (err, attempt) => {
+                const detail = err instanceof Error ? err.message : String(err);
+                this.emit('status', `system audio haptics helper reconnect attempt ${attempt} failed: ${detail}`);
+              },
+              () => {
+                this.emit('status', 'system audio haptics helper reconnect exhausted');
+              }
+            );
+            if (delayMs !== null) {
+              this.emit('status', `system audio haptics helper reconnecting in ${delayMs}ms`);
+            }
+          }
         }
       }
     });
 
     await waitForHelperRecordingStarted(helper, (line) => this.emit('status', line));
+    this.reconnectScheduler.reset();
   }
 }
 
@@ -367,6 +394,12 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   private process: ChildProcessWithoutNullStreams | null = null;
   private supervisor: IpcChannelSupervisor | null = null;
   private starting: Promise<void> | null = null;
+  private intentionallyStopped = false;
+  private readonly reconnectScheduler = new ExponentialReconnectScheduler({
+    baseDelayMs: 250,
+    maxDelayMs: 10_000,
+    maxAttempts: 8
+  });
   private readonly stoppingHelpers = new WeakSet<ChildProcessWithoutNullStreams>();
   private stdoutBuffer = '';
   private readonly ingressMonitor = new IpcFrameIngressMonitor((summary) => {
@@ -377,6 +410,8 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   private haveSnapshot = false;
 
   async start(): Promise<void> {
+    this.intentionallyStopped = false;
+    this.reconnectScheduler.arm();
     if (this.process && this.haveSnapshot) {
       return;
     }
@@ -402,6 +437,8 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   }
 
   async stop(): Promise<void> {
+    this.intentionallyStopped = true;
+    this.reconnectScheduler.cancel();
     const helper = this.process;
     const supervisor = this.supervisor;
     this.process = null;
@@ -468,6 +505,21 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
         }
         if (!wasStoppedByCompanion) {
           this.emit('status', `audio session monitor ${reason}`);
+          if (!this.intentionallyStopped) {
+            const delayMs = this.reconnectScheduler.schedule(
+              () => this.start(),
+              (err, attempt) => {
+                const detail = err instanceof Error ? err.message : String(err);
+                this.emit('status', `audio session monitor reconnect attempt ${attempt} failed: ${detail}`);
+              },
+              () => {
+                this.emit('status', 'audio session monitor reconnect exhausted');
+              }
+            );
+            if (delayMs !== null) {
+              this.emit('status', `audio session monitor reconnecting in ${delayMs}ms`);
+            }
+          }
         }
       }
     });
@@ -496,6 +548,7 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
           releaseIpcProcessHandles(helper);
           reject(error);
         } else {
+          this.reconnectScheduler.reset();
           resolve();
         }
       };
