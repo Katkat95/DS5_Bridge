@@ -314,6 +314,13 @@ add_executable(usb_control_report_isolation_test
 target_include_directories(usb_control_report_isolation_test PRIVATE ../../src)
 add_test(NAME usb_control_report_isolation_test COMMAND usb_control_report_isolation_test)
 
+add_executable(bt_link_key_purge_test
+    bt_link_key_purge_test.cpp
+    ../../src/bt_link_key_purge.cpp
+)
+target_include_directories(bt_link_key_purge_test PRIVATE ../../src)
+add_test(NAME bt_link_key_purge_test COMMAND bt_link_key_purge_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

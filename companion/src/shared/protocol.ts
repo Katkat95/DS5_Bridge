@@ -561,6 +561,8 @@ export interface CompanionDeviceIdentityPayload {
   bridgeId: string | null;
   controllerConnected: boolean;
   pairingActive: boolean;
+  staleLinkKeyPurged?: boolean;
+  assistedRepairingActive?: boolean;
   addressKnown: boolean;
   bluetoothAddress: string | null;
   linkKeyKnown: boolean;
@@ -1340,11 +1342,15 @@ export function parseDeviceIdentityReport(
     : null;
   const addressKnown = (flags & 0x01) !== 0 && address.length > 0;
   const linkKeyKnown = (flags & 0x02) !== 0;
+  const staleLinkKeyPurged = (flags & 0x10) !== 0;
+  const assistedRepairingActive = (flags & 0x20) !== 0;
   return {
     schemaVersion: report[7],
     bridgeId: bridgeId && !/^0+$/.test(bridgeId) ? bridgeId : null,
     controllerConnected: (flags & 0x04) !== 0,
     pairingActive: (flags & 0x08) !== 0,
+    ...(staleLinkKeyPurged ? { staleLinkKeyPurged: true } : {}),
+    ...(assistedRepairingActive ? { assistedRepairingActive: true } : {}),
     addressKnown,
     bluetoothAddress: addressKnown ? address.toUpperCase() : null,
     linkKeyKnown,

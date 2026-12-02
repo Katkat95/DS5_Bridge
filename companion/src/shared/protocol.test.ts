@@ -272,6 +272,18 @@ describe('companion protocol', () => {
     });
   });
 
+  it('parses stale link key purge and assisted repairing notification flags', () => {
+    const report = baseReport(REPORT_ID.DEVICE_IDENTITY);
+    report[7] = 2;
+    report[8] = 0x08 | 0x10 | 0x20;
+
+    expect(parseDeviceIdentityReport(report)).toMatchObject({
+      pairingActive: true,
+      staleLinkKeyPurged: true,
+      assistedRepairingActive: true
+    });
+  });
+
   it('encodes host persona command values', () => {
     expect(hostPersonaModeValue('dualsense')).toBe(0);
     expect(hostPersonaModeValue('xbox')).toBe(1);

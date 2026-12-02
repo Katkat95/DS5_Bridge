@@ -61,6 +61,8 @@ bool bt_forget_pairings();
 bool bt_forget_pairing(uint8_t address[6]);
 bool bt_get_device_identity(BtDeviceIdentitySnapshot *snapshot);
 bool bt_pairing_active();
+bool bt_stale_link_key_purged();
+bool bt_assisted_repairing_active();
 bool bt_set_idle_disconnect_timeout_minutes(uint16_t minutes);
 uint16_t bt_idle_disconnect_timeout_minutes();
 void bt_write(uint8_t* data,uint16_t len);

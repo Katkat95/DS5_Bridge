@@ -1900,7 +1900,9 @@ uint16_t build_device_identity(uint8_t *buffer, uint16_t reqlen) {
         (has_identity && identity.address_known ? 0x01 : 0x00)
         | (has_identity && identity.link_key_known ? 0x02 : 0x00)
         | (identity.controller_connected ? 0x04 : 0x00)
-        | (bt_pairing_active() ? 0x08 : 0x00);
+        | (bt_pairing_active() ? 0x08 : 0x00)
+        | (bt_stale_link_key_purged() ? 0x10 : 0x00)
+        | (bt_assisted_repairing_active() ? 0x20 : 0x00);
     buffer[8] = has_identity && identity.link_key_known ? identity.link_key_type : 0;
     if (has_identity) {
         write_ascii(buffer + 9, 18, identity.address);

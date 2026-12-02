@@ -14,6 +14,7 @@
 
 #include "audio.h"
 #include "bounded_containers.h"
+#include "bt_link_key_purge.h"
 #include "bt_output_send_dispatcher.h"
 #include "classic_rumble_delivery_policy.h"
 #include "controller_packet_compositor.h"
@@ -435,6 +436,7 @@ static uint32_t pairing_window_deadline_us = 0;
 static bool inquiry_led_on = false;
 static uint32_t inquiry_led_last_toggle_us = 0;
 static bool stored_link_key_present = false;
+static ds5::bt::BtLinkKeyPurgeState bt_link_key_purge_state;
 static bd_addr_t cleared_controller_addrs[NVM_NUM_LINK_KEYS];
 static int cleared_controller_addr_count = 0;
 static bool acl_connection_pending = false;
@@ -1695,6 +1697,14 @@ bool bt_pairing_active() {
     return pairing_window_active;
 }
 
+bool bt_stale_link_key_purged() {
+    return bt_link_key_purge_state.stale_key_purged();
+}
+
+bool bt_assisted_repairing_active() {
+    return bt_link_key_purge_state.assisted_repairing_active();
+}
+
 bool bt_get_device_identity(BtDeviceIdentitySnapshot *snapshot) {
     if (snapshot == nullptr) {
         return false;
@@ -2570,6 +2580,7 @@ bool bt_forget_pairings() {
     }
 
     gap_delete_all_link_keys();
+    bt_link_key_purge_state.on_pairings_forgotten();
     pairing_transaction_recovery_failed = false;
     stored_link_key_present = false;
     current_link_key_persisted = false;
@@ -3541,6 +3552,7 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                 bt_disconnect();
                 break;
             }
+            bt_link_key_purge_state.on_pairing_completed();
 
             if (pairing_authorized_session) {
                 if (!mark_pairing_transaction_key_accepted(addr)) {
@@ -3630,6 +3642,11 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                         pairing_transaction_recovery_failed = true;
                     }
                     stored_link_key_present = bt_has_stored_link_key();
+                    bt_link_key_purge_state.on_stale_key_purged();
+                    clear_outbound_inquiry_target();
+                    clear_acl_connection_pending();
+                    (void)bt_request_scan();
+                    break;
                 } else {
                     DS5_LOG("[HCI] Transient authentication failure; preserve stored pairing\n");
                 }
