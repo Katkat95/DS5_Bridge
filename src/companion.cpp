@@ -12,7 +12,10 @@
 #include "controller_output_policy.h"
 #include "controller_output_submit.h"
 #include "dualsense_output.h"
+#include "ab_auto_rollback_target.h"
 #include "dualsense_battery_status.h"
+#include "firmware_identity_abi.h"
+#include "flash_slot_remap.h"
 #include "firmware_log.h"
 #include "hardware_profile.h"
 #include "home_chord_gate.h"
@@ -1833,6 +1836,27 @@ uint16_t build_status(uint8_t *buffer, uint16_t reqlen) {
     buffer[50] = companion_mic_muted ? 1 : 0;
     buffer[51] = static_cast<uint8_t>(hardware_profile_current());
     buffer[52] = audio_auto_off_active() ? 1 : 0;
+    {
+        const auto active_slot = ds5::flash_slot::flash_slot_remap_active_slot();
+        const auto &rb = ds5::ab_rollback::ab_auto_rollback_runtime_state();
+        ds5::firmware_abi::FirmwareIdentityAbi abi{};
+        abi.fw_major = kFirmwareMajor;
+        abi.fw_minor = kFirmwareMinor;
+        abi.fw_patch = kFirmwarePatch;
+        abi.protocol_major = kProtocolMajor;
+        abi.protocol_minor = kProtocolMinor;
+        abi.active_slot = (active_slot == ds5::flash_slot::ActiveFlashSlot::SlotA)
+            ? ds5::firmware_abi::kSlotA
+            : (active_slot == ds5::flash_slot::ActiveFlashSlot::SlotB
+                ? ds5::firmware_abi::kSlotB
+                : ds5::firmware_abi::kSlotUnpartitioned);
+        abi.rollback_flags =
+            (rb.rolled_back_prior ? ds5::firmware_abi::kRollbackFlagPriorRollback : 0u) |
+            (rb.trial_active ? ds5::firmware_abi::kRollbackFlagTrialActive : 0u) |
+            (rb.confirmed_this_boot ? ds5::firmware_abi::kRollbackFlagConfirmedThisBoot : 0u);
+        abi.boot_attempts = rb.boot_attempts;
+        ds5::firmware_abi::encode_status_identity_fields(abi, buffer);
+    }
     buffer[56] = bt_speaker_output_gain();
     buffer[58] = lightbar_override_enabled ? 1 : 0;
     buffer[59] = mute_button_mode;

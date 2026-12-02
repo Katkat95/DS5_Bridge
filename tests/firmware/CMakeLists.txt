@@ -173,6 +173,12 @@ add_executable(ab_auto_rollback_test
 target_include_directories(ab_auto_rollback_test PRIVATE ../../src)
 add_test(NAME ab_auto_rollback_test COMMAND ab_auto_rollback_test)
 
+add_executable(firmware_identity_abi_test
+    firmware_identity_abi_test.cpp
+)
+target_include_directories(firmware_identity_abi_test PRIVATE ../../src)
+add_test(NAME firmware_identity_abi_test COMMAND firmware_identity_abi_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
