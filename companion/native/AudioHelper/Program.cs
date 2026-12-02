@@ -574,6 +574,7 @@ sealed class AudioHelper : IDisposable
     private GcSessionMonitor gcSessionMonitor;
     private WasapiSilenceShortCircuit silenceShortCircuit;
     private readonly DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine autoRebindStateMachine = new();
+    private readonly DS5Bridge.AudioHelper.AudiosrvMonitor audiosrvMonitor = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -1403,6 +1404,7 @@ sealed class AudioHelper : IDisposable
         }
         catch (COMException error)
         {
+            _ = audiosrvMonitor.NotifyHResult(error.HResult);
             if (DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.IsRebindableHResult(error.HResult))
             {
                 _ = autoRebindStateMachine.BeginRebind(

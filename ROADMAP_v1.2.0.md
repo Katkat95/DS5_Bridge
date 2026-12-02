@@ -228,7 +228,7 @@
 ### 6.2 Sous-lot 4B — Résilience des Périphériques, Sessions & Modes Windows (`AUDIO` — Jalon `Alpha` / `Beta`)
 - `[E]` **114** `[AUDIO][Alpha]` Détection instantanée du changement de périphérique de lecture par défaut Windows (`IMMNotificationClient` / `AUDCLNT_E_DEVICE_INVALIDATED`) *(déjà en `v1.1.0` : `Program.cs` `DefaultRenderNotificationClient`)*.
 - `[V]` **115** `[AUDIO][Alpha]` Machine à états de réattachement automatique in-process (*auto-rebind*) avec libération déterministe des interfaces `COM` WASAPI avant réinitialisation.
-- `[ ]` **116** `[AUDIO][Alpha]` Détection de l'arrêt et du redémarrage du service audio Windows (`Audiosrv`) avec reprise transparente dès sa disponibilité.
+- `[V]` **116** `[AUDIO][Alpha]` Détection de l'arrêt et du redémarrage du service audio Windows (`Audiosrv`) avec reprise transparente dès sa disponibilité.
 - `[ ]` **117** `[AUDIO][Alpha]` Gestion transparente des changements de fréquence d'échantillonnage ou de format de mixage en cours de session (44,1 / 48 / 96 kHz).
 - `[ ]` **118** `[AUDIO][Alpha]` Surveillance continue du niveau de remplissage (`AudioClient.CurrentPadding`) du tampon de sortie pour maintenir la latence dans une fenêtre cible étroite.
 - `[E]` **119** `[AUDIO][Beta]` Adaptation propre lorsqu'une application tierce prend le contrôle exclusif (`Exclusive Mode`) d'un périphérique audio *(déjà en `v1.1.0` : `WasapiResilienceGuard.cs`, `Program.cs`)*.
