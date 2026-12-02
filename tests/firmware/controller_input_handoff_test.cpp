@@ -352,6 +352,31 @@ void test_invalid_final_packet_does_not_strand_input() {
     CHECK(decoded == 1 && model.submitted.size() == 1 && model.submitted[0].left_stick_x == 240);
 }
 
+void test_queue_aging_and_stall_drop() {
+    Queue queue;
+    constexpr uint32_t kMaxAgeUs = 100000u;
+
+    CHECK(queue.push(state_with(kCrossPressed, 10), 1000u) == ControllerInputPushResult::Enqueued);
+    CHECK(queue.push(state_with(kNoButtons, 20), 60000u) == ControllerInputPushResult::Enqueued);
+    CHECK(queue.prune_stale(90000u, kMaxAgeUs) == 0u);
+    CHECK(queue.size() == 2u);
+
+    // After a 105 ms polling stall, the first entry is stale while the second remains fresh.
+    CHECK(queue.prune_stale(106000u, kMaxAgeUs) == 1u);
+    CHECK(queue.size() == 1u);
+    CHECK(queue.stale_drops() == 1u);
+
+    BridgeControllerState popped{};
+    CHECK(queue.pop_front(popped) && popped.left_stick_x == 20 && !popped.cross);
+
+    // 32-bit microsecond wrap-around handling (0xFFFF0000 + 99999 us = 0x0000869F).
+    CHECK(queue.push(state_with(kCrossPressed, 30), 0xFFFF0000u) == ControllerInputPushResult::Enqueued);
+    CHECK(queue.prune_stale(0x0000869Fu, kMaxAgeUs) == 0u);
+    CHECK(queue.stale_drops() == 1u);
+    CHECK(queue.prune_stale(0x00010000u, kMaxAgeUs) == 1u);
+    CHECK(queue.empty() && queue.stale_drops() == 2u);
+}
+
 } // namespace
 
 int main() {
@@ -365,6 +390,7 @@ int main() {
     test_submission_waits_for_received_input();
     test_queued_edge_goes_first_while_input_waits();
     test_invalid_final_packet_does_not_strand_input();
+    test_queue_aging_and_stall_drop();
     std::printf("controller input handoff tests passed\n");
     return 0;
 }

@@ -338,7 +338,9 @@ static_assert(PICO_BTSTACK_CYW43_MAX_HCI_PROCESS_LOOP_COUNT == ControllerInputRe
               "The receive handoff must hold one complete Bluetooth receive pass");
 static ControllerInputReceiveBatch controller_input_receive_batch{};
 // A report the USB class rejected. It goes out before anything queued.
+static constexpr uint32_t kHostInputStaleTimeoutUs = 100000u;
 static bool host_input_retry_pending = false;
+static uint32_t host_input_retry_enqueued_at_us = 0;
 static BridgeControllerState host_input_retry_state{};
 // The last report the USB class accepted; unknown after a reset or a mount.
 static BridgeControllerState host_input_accepted_state{};
@@ -525,6 +527,13 @@ void interrupt_loop() {
     const HostPersonaMode persona = host_persona_active();
     const bool xusb = persona == HostPersonaModeXusb360;
     if (!host_input_ready_for_persona(persona)) {
+        critical_section_enter_blocking(&report_cs);
+        (void)host_input_queue.prune_stale(now, kHostInputStaleTimeoutUs);
+        if (host_input_retry_pending
+            && static_cast<uint32_t>(now - host_input_retry_enqueued_at_us) >= kHostInputStaleTimeoutUs) {
+            host_input_retry_pending = false;
+        }
+        critical_section_exit(&report_cs);
         return;
     }
 
@@ -536,6 +545,11 @@ void interrupt_loop() {
     BridgeControllerState safe_state{};
 
     critical_section_enter_blocking(&report_cs);
+    (void)host_input_queue.prune_stale(now, kHostInputStaleTimeoutUs);
+    if (host_input_retry_pending
+        && static_cast<uint32_t>(now - host_input_retry_enqueued_at_us) >= kHostInputStaleTimeoutUs) {
+        host_input_retry_pending = false;
+    }
     if (received_input_pending) {
         BridgeControllerState const *pending = host_input_retry_pending
             ? &host_input_retry_state
@@ -588,6 +602,7 @@ void interrupt_loop() {
         // Keep the unsent report. Equivalent newer input may refresh it, but
         // the transitions queued behind it are never skipped.
         host_input_retry_state = safe_state;
+        host_input_retry_enqueued_at_us = now;
         host_input_retry_pending = true;
     }
     critical_section_exit(&report_cs);
@@ -699,9 +714,11 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
     );
     poll_battery_led_indicator();
 
+    const uint32_t now = time_us_32();
     critical_section_enter_blocking(&report_cs);
     memcpy(interrupt_in_data, controller_report, sizeof(controller_report));
     interrupt_in_state = controller_state;
+    (void)host_input_queue.prune_stale(now, kHostInputStaleTimeoutUs);
     if (host_input_waiting_for_mount) {
         // No endpoint exists while the persona re-enumerates. Keep only the
         // latest state for the first mounted report, not a backlog.
@@ -712,7 +729,7 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
             !host_input_retry_pending
             || !host_input_queue.refresh_retry(host_input_retry_state, controller_state)
         ) {
-            (void)host_input_queue.push(controller_state);
+            (void)host_input_queue.push(controller_state, now);
         }
     }
     critical_section_exit(&report_cs);
