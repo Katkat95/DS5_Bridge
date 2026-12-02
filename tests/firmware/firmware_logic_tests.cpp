@@ -22,6 +22,7 @@
 #include "kitsune_button_gesture.h"
 #include "output_scheduler.h"
 #include "radial_deadzone.h"
+#include "micro_drift_guard.h"
 #include "usb_audio_render_gain.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -1844,6 +1845,43 @@ void stick_calibration_applies_quadrant_compensation_and_inner_outer_deadzones()
     EXPECT_EQ(recentered.y, 128);
 }
 
+void micro_drift_guard_cancels_resting_drift_and_bypasses_instantly_when_disabled() {
+    using ds5::micro_drift_guard::MicroDriftGuard;
+    using ds5::micro_drift_guard::MicroDriftGuardConfig;
+
+    MicroDriftGuard guard;
+    EXPECT_TRUE(!guard.enabled());
+
+    // Disabled -> exact raw passthrough.
+    const auto raw = guard.process(132, 125);
+    EXPECT_EQ(raw.x, 132);
+    EXPECT_EQ(raw.y, 125);
+
+    // Enable with fast settle (8 samples) and feed steady micro-drift (132, 125) => (+4, -3).
+    guard.configure(MicroDriftGuardConfig{true, 6, 8});
+    EXPECT_TRUE(guard.enabled());
+    for (int i = 0; i < 40; ++i) {
+        (void)guard.process(132, 125);
+    }
+    const auto settled = guard.process(132, 125);
+    EXPECT_EQ(settled.x, 128);
+    EXPECT_EQ(settled.y, 128);
+    EXPECT_EQ(guard.learned_bias_x(), 4);
+    EXPECT_EQ(guard.learned_bias_y(), -3);
+
+    // Active deflection outside window does not corrupt learned bias.
+    const auto active = guard.process(220, 128);
+    EXPECT_EQ(active.x, 216);
+    EXPECT_EQ(guard.learned_bias_x(), 4);
+
+    // Instant disable returns raw signal immediately.
+    guard.set_enabled(false);
+    EXPECT_TRUE(!guard.enabled());
+    const auto raw_again = guard.process(132, 125);
+    EXPECT_EQ(raw_again.x, 132);
+    EXPECT_EQ(raw_again.y, 125);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -1903,6 +1941,7 @@ std::vector<TestCase> tests{
     {"ds4 feature reports cover native probe surface", ds4_feature_reports_cover_native_probe_surface},
     {"radial deadzone preserves direction and rescales remaining travel", radial_deadzone_preserves_direction_and_rescales_remaining_travel},
     {"stick calibration applies quadrant compensation and inner outer deadzones", stick_calibration_applies_quadrant_compensation_and_inner_outer_deadzones},
+    {"micro drift guard cancels resting drift and bypasses instantly when disabled", micro_drift_guard_cancels_resting_drift_and_bypasses_instantly_when_disabled},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };

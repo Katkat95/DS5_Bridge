@@ -29,6 +29,7 @@
 #include "profile_switch_gesture.h"
 #include "profile_session_isolation.h"
 #include "radial_deadzone.h"
+#include "micro_drift_guard.h"
 #include "trigger_motor_power.h"
 #include "volatile_purge.h"
 #include "wake_on_lan.h"
@@ -381,6 +382,8 @@ uint8_t left_stick_radial_deadzone_percent = 0;
 uint8_t right_stick_radial_deadzone_percent = 0;
 ds5::radial_deadzone::StickCalibrationConfig left_stick_calibration{};
 ds5::radial_deadzone::StickCalibrationConfig right_stick_calibration{};
+ds5::micro_drift_guard::MicroDriftGuard left_stick_drift_guard{};
+ds5::micro_drift_guard::MicroDriftGuard right_stick_drift_guard{};
 bool shortcut_binding_last_pressed[kShortcutBindingCount]{};
 uint32_t shortcut_binding_last_step_us[kShortcutBindingCount]{};
 ds5::home_chord_gate::State home_chord_gate{};
@@ -909,6 +912,10 @@ void restore_defaults() {
     right_stick_radial_deadzone_percent = 0;
     left_stick_calibration = ds5::radial_deadzone::StickCalibrationConfig{};
     right_stick_calibration = ds5::radial_deadzone::StickCalibrationConfig{};
+    left_stick_drift_guard.set_enabled(false);
+    right_stick_drift_guard.set_enabled(false);
+    left_stick_drift_guard.reset();
+    right_stick_drift_guard.reset();
     std::fill(shortcut_binding_last_pressed, shortcut_binding_last_pressed + kShortcutBindingCount, false);
     std::fill(shortcut_binding_last_step_us, shortcut_binding_last_step_us + kShortcutBindingCount, 0);
     home_chord_gate = {};
@@ -3739,14 +3746,16 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
 
     mute_button_last_pressed = mute_pressed;
     apply_button_remap(report, len);
+    const auto left_unguarded = left_stick_drift_guard.process(report[0], report[1]);
+    const auto right_unguarded = right_stick_drift_guard.process(report[2], report[3]);
     const auto left_stick = ds5::radial_deadzone::apply_calibrated(
-        report[0],
-        report[1],
+        left_unguarded.x,
+        left_unguarded.y,
         left_stick_calibration
     );
     const auto right_stick = ds5::radial_deadzone::apply_calibrated(
-        report[2],
-        report[3],
+        right_unguarded.x,
+        right_unguarded.y,
         right_stick_calibration
     );
     report[0] = left_stick.x;
