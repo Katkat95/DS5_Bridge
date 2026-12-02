@@ -27,6 +27,7 @@
 #include "imu_filter.h"
 #include "imu_bias_calibrator.h"
 #include "trigger_input_conditioning.h"
+#include "adaptive_trigger_validator.h"
 #include "usb_audio_render_gain.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -2039,6 +2040,66 @@ void trigger_input_conditioner_validates_coherence_and_hair_trigger() {
     EXPECT_EQ(report[8] & 0x0Cu, 0u);
 }
 
+void adaptive_trigger_validator_enforces_mode_force_position_and_frequency_bounds() {
+    using ds5::adaptive_trigger::ValidationStatus;
+    using ds5::adaptive_trigger::sanitize_motor_power;
+    using ds5::adaptive_trigger::sanitize_passthrough_common_payload;
+    using ds5::adaptive_trigger::validate_and_sanitize_effect;
+
+    // Unknown mode is rejected and zeroed to Off (0x00).
+    uint8_t bad_mode[11]{0x99u, 0x10u, 0x20u, 0xFFu};
+    uint8_t out[11]{};
+    EXPECT_EQ(
+        validate_and_sanitize_effect(bad_mode, out),
+        ValidationStatus::RejectedResetToOff
+    );
+    EXPECT_EQ(out[0], 0x00u);
+    EXPECT_EQ(out[3], 0x00u);
+
+    // Section mode (0x02): inverted end < start is clamped to end == start.
+    uint8_t inverted_section[11]{0x02u, 150u, 80u, 200u, 0x55u};
+    EXPECT_EQ(
+        validate_and_sanitize_effect(inverted_section, out),
+        ValidationStatus::Clamped
+    );
+    EXPECT_EQ(out[0], 0x02u);
+    EXPECT_EQ(out[1], 150u);
+    EXPECT_EQ(out[2], 150u);
+    EXPECT_EQ(out[3], 200u);
+    EXPECT_EQ(out[4], 0u);
+
+    // Vibration mode (0x06): frequency > 60 Hz is clamped to 60 Hz.
+    uint8_t fast_vib[11]{0x06u, 250u, 180u, 30u};
+    EXPECT_EQ(validate_and_sanitize_effect(fast_vib, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[1], 60u);
+    EXPECT_EQ(out[2], 180u);
+
+    // Extended weapon (0x25): strength > 8 is clamped to 8.
+    uint8_t weapon[11]{0x25u, 0x02u, 0x05u, 25u};
+    EXPECT_EQ(validate_and_sanitize_effect(weapon, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[3], 8u);
+
+    // Motor power nibbles clamped to <= 7.
+    EXPECT_EQ(sanitize_motor_power(0xF9u), 0x77u);
+    EXPECT_EQ(sanitize_motor_power(0x25u), 0x25u);
+
+    // Passthrough common payload sanitization cleans 0x31 trigger blocks.
+    uint8_t payload[47]{};
+    payload[0] = 0x0Cu; // both right & left trigger flags
+    payload[1] = 0x04u; // motor power flag
+    payload[10] = 0xFEu; // invalid right mode
+    payload[11] = 0xAAu;
+    payload[21] = 0x06u; // left vibration
+    payload[22] = 200u;  // excessive freq
+    payload[23] = 100u;
+    payload[36] = 0x93u; // high nibble > 7
+    sanitize_passthrough_common_payload(payload, sizeof(payload));
+    EXPECT_EQ(payload[10], 0x00u);
+    EXPECT_EQ(payload[11], 0x00u);
+    EXPECT_EQ(payload[22], 60u);
+    EXPECT_EQ(payload[36], 0x73u);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -2103,6 +2164,7 @@ std::vector<TestCase> tests{
     {"imu processor preserves zero phase lag in raw mode and filters when enabled", imu_processor_preserves_zero_phase_lag_in_raw_mode_and_filters_when_enabled},
     {"imu bias calibrator learns resting bias during stillness only", imu_bias_calibrator_learns_resting_bias_during_stillness_only},
     {"trigger input conditioner validates coherence and hair trigger", trigger_input_conditioner_validates_coherence_and_hair_trigger},
+    {"adaptive trigger validator enforces mode force position and frequency bounds", adaptive_trigger_validator_enforces_mode_force_position_and_frequency_bounds},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };

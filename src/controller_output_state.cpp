@@ -1,4 +1,5 @@
 #include "controller_output_state.h"
+#include "adaptive_trigger_validator.h"
 
 #include <algorithm>
 #include <cstring>
@@ -480,22 +481,27 @@ void controller_output_state_set_adaptive_trigger(
     bool motor_power_valid
 ) {
     if (right_valid && right_trigger != nullptr) {
-        std::memcpy(cached_right_trigger, right_trigger, sizeof(cached_right_trigger));
+        uint8_t sanitized_right[kTriggerEffectSize]{};
+        (void)ds5::adaptive_trigger::validate_and_sanitize_effect(right_trigger, sanitized_right);
+        std::memcpy(cached_right_trigger, sanitized_right, sizeof(cached_right_trigger));
         cached_right_trigger_valid = true;
         state_data[kValidFlag0Offset] |= kFlag0RightTriggerEffect;
-        std::memcpy(state_data + kTriggerEffectRightOffset, right_trigger, kTriggerEffectSize);
+        std::memcpy(state_data + kTriggerEffectRightOffset, sanitized_right, kTriggerEffectSize);
     }
     if (left_valid && left_trigger != nullptr) {
-        std::memcpy(cached_left_trigger, left_trigger, sizeof(cached_left_trigger));
+        uint8_t sanitized_left[kTriggerEffectSize]{};
+        (void)ds5::adaptive_trigger::validate_and_sanitize_effect(left_trigger, sanitized_left);
+        std::memcpy(cached_left_trigger, sanitized_left, sizeof(cached_left_trigger));
         cached_left_trigger_valid = true;
         state_data[kValidFlag0Offset] |= kFlag0LeftTriggerEffect;
-        std::memcpy(state_data + kTriggerEffectLeftOffset, left_trigger, kTriggerEffectSize);
+        std::memcpy(state_data + kTriggerEffectLeftOffset, sanitized_left, kTriggerEffectSize);
     }
     if (motor_power_valid) {
-        cached_trigger_power = motor_power;
+        const uint8_t sanitized_power = ds5::adaptive_trigger::sanitize_motor_power(motor_power);
+        cached_trigger_power = sanitized_power;
         cached_trigger_power_valid = true;
         state_data[kValidFlag1Offset] |= kFlag1MotorPowerLevelEnable;
-        state_data[kTriggerPowerOffset] = motor_power;
+        state_data[kTriggerPowerOffset] = sanitized_power;
     }
 }
 

@@ -22,6 +22,7 @@
 #include "bt_output_cadence.h"
 #include "bt_output_send_dispatcher.h"
 #include "bt_radio_telemetry.h"
+#include "adaptive_trigger_validator.h"
 #include "bt_range_reconnect.h"
 #include "bt_reconnect_backoff.h"
 #include "classic_rumble_delivery_policy.h"
@@ -1843,7 +1844,8 @@ void bt_set_classic_rumble_output(uint8_t right, uint8_t left) {
             sizeof(report),
             OutputReasonStateOnly
         )) {
-        controller_output_state_apply_host_payload(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE);
+        ds5::adaptive_trigger::sanitize_passthrough_common_payload(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE);
+    controller_output_state_apply_host_payload(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE);
     }
 }
 

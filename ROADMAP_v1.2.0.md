@@ -188,7 +188,7 @@
 - `[V]` **085** `[RADIO][Beta]` Sauvegarde et chargement validé par CRC-32 des tables de calibration personnalisées dans la partition NVS fixe isolée.
 
 ### 5.2 Sous-lot 3B — Gâchettes Adaptatives, LED & Atomicité de Sortie (`RADIO` — Jalon `Beta`)
-- `[ ]` **086** `[RADIO][Beta]` Validation stricte des paramètres de force, position et fréquence envoyés aux moteurs des gâchettes adaptatives `L2` / `R2` (y compris passthrough jeu `0x31`).
+- `[V]` **086** `[RADIO][Beta]` Validation stricte des paramètres de force, position et fréquence envoyés aux moteurs des gâchettes adaptatives `L2` / `R2` (y compris passthrough jeu `0x31`).
 - `[ ]` **087** `[RADIO][Beta]` Bornage de sécurité près des butées mécaniques extrêmes des gâchettes pour limiter l'usure des engrenages et la chauffe.
 - `[ ]` **088** `[RADIO][Beta]` Transition douce bornée en fréquence de trames `0x31` lors du changement de mode de gâchette pour éviter les à-coups mécaniques sans saturer `L2CAP`.
 - `[ ]` **089** `[RADIO][Beta]` Limiteur de courant et d'intensité globale des `LED RVB` et indicateurs joueurs en fonction du niveau de batterie et du mode d'alimentation.
