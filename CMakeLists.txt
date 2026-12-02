@@ -149,6 +149,7 @@ add_executable(ds5-bridge
         src/reboot_quiesce.cpp
         src/reboot_quiesce_target.cpp
         src/slot_image_verifier.cpp
+        src/stack_guard_m33_target.cpp
         src/runtime_fail_fast.cpp
         src/watchdog_telemetry.cpp
         src/wake_on_lan.cpp
