@@ -118,7 +118,7 @@
 - `[V]` **031** `[COMP][Alpha]` Supervision / *heartbeat* hôte à priorité calibrée avec fenêtre de tolérance pour absorber les pics CPU Windows sans faux redémarrage.
 - `[V]` **032** `[COMP][Alpha]` Protection contre le lancement d'instances multiples concurrentes de `AudioHelper.exe` via verrou système nommé (`Mutex`) scopé par rôle et cible bridge.
 - `[V]` **033** `[COMP][Alpha]` Écriture atomique (fichier temporaire + `fsync` + remplacement, sans fallback direct) pour tous les fichiers de configuration, profils et caches locaux.
-- `[ ]` **034** `[COMP][Alpha]` Conservation automatique d'une copie de secours `last-known-good` (`.lkg`) avant toute réécriture de configuration critique.
+- `[V]` **034** `[COMP][Alpha]` Conservation automatique d'une copie de secours `last-known-good` (`.lkg`) avant toute réécriture de configuration critique.
 - `[ ]` **035** `[COMP][Alpha]` Validation structurelle des fichiers JSON au démarrage avec bascule automatique sur `last-known-good` en cas de fichier tronqué ou corrompu.
 - `[E]` **036** `[COMP][Alpha]` Isolation stricte des droits d'accès aux canaux IPC et fichiers locaux au contexte utilisateur courant (pas d'élévation administrateur requise) *(déjà en `v1.1.0` : `winusb-companion-transport.ts`, `userData`)*.
 - `[E]` **037** `[COMP][Alpha]` Versionnement explicite des capacités exposées par le pont au démarrage afin de gérer proprement les écarts mineurs entre firmware et hôte *(déjà en `v1.1.0` : `companion.cpp`, `protocol.ts`, `bridge-service.ts`)*.

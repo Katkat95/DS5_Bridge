@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { writeFileAtomicSync } from './atomic-file-writer';
+import {
+  lkgBackupPath,
+  readLastKnownGoodSync,
+  writeCriticalConfigWithLkgSync,
+  writeFileAtomicSync
+} from './atomic-file-writer';
 
 describe('atomic-file-writer', () => {
   const tempDirs: string[] = [];
@@ -48,5 +53,33 @@ describe('atomic-file-writer', () => {
     expect(() => writeFileAtomicSync(targetPath, '{"corrupted":false}\n')).toThrow(/simulated rename lock/);
     expect(fs.readFileSync(targetPath, 'utf8')).toBe('{"preserved":true}\n');
     expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+  });
+
+  it('preserves a .lkg backup of the previous valid config before critical rewrites', () => {
+    const dir = makeTempDir();
+    const targetPath = path.join(dir, 'settings.json');
+    const isJson = (buf: Buffer) => {
+      try {
+        JSON.parse(buf.toString('utf8'));
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    // Initial write: no prior file, so no .lkg yet.
+    writeCriticalConfigWithLkgSync(targetPath, '{"version":1}\n', { validateExisting: isJson });
+    expect(fs.existsSync(lkgBackupPath(targetPath))).toBe(false);
+
+    // Second write: previous v1 is preserved as .lkg before v2 is written.
+    writeCriticalConfigWithLkgSync(targetPath, '{"version":2}\n', { validateExisting: isJson });
+    expect(fs.readFileSync(targetPath, 'utf8')).toBe('{"version":2}\n');
+    expect(readLastKnownGoodSync(targetPath, isJson)?.toString('utf8')).toBe('{"version":1}\n');
+
+    // If current file becomes corrupt, overwrite does not clobber .lkg with corrupt content.
+    fs.writeFileSync(targetPath, '{corrupt', 'utf8');
+    writeCriticalConfigWithLkgSync(targetPath, '{"version":3}\n', { validateExisting: isJson });
+    expect(fs.readFileSync(targetPath, 'utf8')).toBe('{"version":3}\n');
+    expect(readLastKnownGoodSync(targetPath, isJson)?.toString('utf8')).toBe('{"version":1}\n');
   });
 });

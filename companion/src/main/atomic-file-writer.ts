@@ -6,6 +6,74 @@ export interface AtomicWriteOptions {
   mode?: number;
 }
 
+export interface LkgBackupOptions extends AtomicWriteOptions {
+  validateExisting?: (content: Buffer) => boolean;
+}
+
+export function lkgBackupPath(targetPath: string): string {
+  return `${targetPath}.lkg`;
+}
+
+/**
+ * Preserves the current target file as a `.lkg` (last-known-good) atomic backup
+ * before overwriting a critical configuration file.
+ */
+export function preserveLastKnownGoodSync(
+  targetPath: string,
+  options: LkgBackupOptions = {}
+): boolean {
+  if (!fs.existsSync(targetPath)) {
+    return false;
+  }
+  const existing = fs.readFileSync(targetPath);
+  if (existing.byteLength === 0) {
+    return false;
+  }
+  if (options.validateExisting && !options.validateExisting(existing)) {
+    return false;
+  }
+  writeFileAtomicSync(lkgBackupPath(targetPath), existing, { mode: options.mode });
+  return true;
+}
+
+/**
+ * Atomically preserves a `.lkg` backup of the previous valid configuration (if any)
+ * and then atomically writes the new configuration to `targetPath`.
+ */
+export function writeCriticalConfigWithLkgSync(
+  targetPath: string,
+  data: string | Uint8Array,
+  options: LkgBackupOptions = {}
+): void {
+  preserveLastKnownGoodSync(targetPath, options);
+  writeFileAtomicSync(targetPath, data, { mode: options.mode });
+}
+
+/**
+ * Reads the `.lkg` backup for `targetPath` if present and valid.
+ */
+export function readLastKnownGoodSync(
+  targetPath: string,
+  validate?: (content: Buffer) => boolean
+): Buffer | null {
+  const backupPath = lkgBackupPath(targetPath);
+  if (!fs.existsSync(backupPath)) {
+    return null;
+  }
+  try {
+    const content = fs.readFileSync(backupPath);
+    if (content.byteLength === 0) {
+      return null;
+    }
+    if (validate && !validate(content)) {
+      return null;
+    }
+    return content;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Atomically writes a configuration, profile, or local cache file using
  * temp file creation + fsync + rename, with no direct-write fallback.

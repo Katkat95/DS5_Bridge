@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { writeFileAtomicSync } from './atomic-file-writer';
+import {
+  readLastKnownGoodSync,
+  writeCriticalConfigWithLkgSync
+} from './atomic-file-writer';
 import { ALLOWED_BANNER_EXTENSIONS, isCanonicalBannerPathInDir } from './game-library-scanner';
 import { getFileLastWriteUtcMs, quarantineCorruptFile } from './profile-io-service';
 import {
@@ -1553,6 +1556,21 @@ export class SettingsStore {
       if (fs.existsSync(this.filePath)) {
         quarantineCorruptFile(this.filePath);
       }
+      const lkgRaw = readLastKnownGoodSync(this.filePath, isValidJsonBuffer);
+      if (lkgRaw) {
+        try {
+          const parsed = migratePersistedSettings(JSON.parse(lkgRaw.toString('utf8')) as PersistedSettings);
+          const settings = normalizeSettings(parsed, { allowedBannerDir: this.bannerDir });
+          const fallbackCustom = settings.selectedPresetId === 'custom' ? settings : DEFAULT_SETTINGS;
+          this.lastFileMtimeMs = null;
+          return {
+            settings,
+            customSettings: customSettingsFrom(parsed.customProfile ?? fallbackCustom, this.bannerDir)
+          };
+        } catch {
+          // Fall through to defaults if LKG cannot be migrated.
+        }
+      }
       this.lastFileMtimeMs = null;
       return {
         settings: cloneSettings(DEFAULT_SETTINGS),
@@ -1594,14 +1612,25 @@ export class SettingsStore {
     if (text === this.lastWrittenText) {
       return;
     }
-    // Write a sibling temp file, fsync, and rename over the target, with no direct fallback.
-    writeFileAtomicSync(this.filePath, text);
+    // Preserve last-known-good (.lkg) backup, then write temp + fsync + rename, with no direct fallback.
+    writeCriticalConfigWithLkgSync(this.filePath, text, {
+      validateExisting: isValidJsonBuffer
+    });
     this.lastWrittenText = text;
     this.lastFileMtimeMs = getFileLastWriteUtcMs(this.filePath);
   }
 }
 
 const DEFAULT_BRIDGE_WORKSPACE: BridgeWorkspace = captureBridgeWorkspace(DEFAULT_SETTINGS);
+
+function isValidJsonBuffer(content: Buffer): boolean {
+  try {
+    const parsed = JSON.parse(content.toString('utf8'));
+    return Boolean(parsed && typeof parsed === 'object');
+  } catch {
+    return false;
+  }
+}
 
 function bridgeBookkeeping(settings: CompanionSettings): Pick<CompanionSettings,
   'selectedBridgePath' | 'selectedBridgeUniqueId' | 'bridgeIdentities' | 'bridgeWorkspaces'> {

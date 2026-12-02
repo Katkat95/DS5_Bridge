@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeCriticalConfigWithLkgSync } from './atomic-file-writer';
 
 // Ported from Kitsune Input. Keeps this computer's bootloader authorization
 // key for each bridge, encrypted with Windows protected storage (DPAPI via
@@ -137,23 +138,21 @@ export class BootloaderAuthorizationStore implements BootloaderAuthorizationStor
   }
 
   private write(data: ProtectedStoreFile): void {
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    const temporaryPath = `${this.filePath}.${process.pid}.tmp`;
-    const descriptor = fs.openSync(temporaryPath, 'w', 0o600);
-    try {
-      try {
-        fs.writeFileSync(descriptor, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
-        // Flush before the rename so a power loss cannot leave an empty or
-        // zero-filled store in place of the previous one.
-        fs.fsyncSync(descriptor);
-      } finally {
-        fs.closeSync(descriptor);
+    writeCriticalConfigWithLkgSync(
+      this.filePath,
+      `${JSON.stringify(data, null, 2)}\n`,
+      {
+        mode: 0o600,
+        validateExisting: (content) => {
+          try {
+            const parsed = JSON.parse(content.toString('utf8'));
+            return Boolean(parsed && typeof parsed === 'object');
+          } catch {
+            return false;
+          }
+        }
       }
-      fs.renameSync(temporaryPath, this.filePath);
-    } catch (error) {
-      fs.rmSync(temporaryPath, { force: true });
-      throw error;
-    }
+    );
   }
 }
 
