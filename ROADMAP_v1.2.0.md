@@ -230,7 +230,7 @@
 - `[V]` **115** `[AUDIO][Alpha]` Machine à états de réattachement automatique in-process (*auto-rebind*) avec libération déterministe des interfaces `COM` WASAPI avant réinitialisation.
 - `[V]` **116** `[AUDIO][Alpha]` Détection de l'arrêt et du redémarrage du service audio Windows (`Audiosrv`) avec reprise transparente dès sa disponibilité.
 - `[V]` **117** `[AUDIO][Alpha]` Gestion transparente des changements de fréquence d'échantillonnage ou de format de mixage en cours de session (44,1 / 48 / 96 kHz).
-- `[ ]` **118** `[AUDIO][Alpha]` Surveillance continue du niveau de remplissage (`AudioClient.CurrentPadding`) du tampon de sortie pour maintenir la latence dans une fenêtre cible étroite.
+- `[V]` **118** `[AUDIO][Alpha]` Surveillance continue du niveau de remplissage (`AudioClient.CurrentPadding`) du tampon de sortie pour maintenir la latence dans une fenêtre cible étroite.
 - `[E]` **119** `[AUDIO][Beta]` Adaptation propre lorsqu'une application tierce prend le contrôle exclusif (`Exclusive Mode`) d'un périphérique audio *(déjà en `v1.1.0` : `WasapiResilienceGuard.cs`, `Program.cs`)*.
 - `[ ]` **120** `[AUDIO][Beta]` Compatibilité avec les moteurs de spatialisation Windows (`Windows Sonic`, `Dolby Atmos`, `DTS Headphone:X`, y compris formats > 8 canaux) sans perte ni saturation de canaux.
 - `[ ]` **121** `[AUDIO][Beta]` Protection de la session `AudioHelper` contre les effets d'atténuation automatique des communications Windows (`Communication Ducking` via `SetDuckingPreference`) en respectant la limite native de capture loopback.
