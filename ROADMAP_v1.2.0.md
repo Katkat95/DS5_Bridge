@@ -116,7 +116,7 @@
 - `[V]` **029** `[COMP][Alpha]` Détection immédiate de rupture de canal IPC (`broken pipe` / sortie processus) et libération complète des handles / requêtes d'E/S en vol.
 - `[V]` **030** `[COMP][Alpha]` Reconnexion automatique exponentielle et idempotente entre `Companion` et les sous-processus `AudioHelper.exe` après arrêt brutal.
 - `[V]` **031** `[COMP][Alpha]` Supervision / *heartbeat* hôte à priorité calibrée avec fenêtre de tolérance pour absorber les pics CPU Windows sans faux redémarrage.
-- `[ ]` **032** `[COMP][Alpha]` Protection contre le lancement d'instances multiples concurrentes de `AudioHelper.exe` via verrou système nommé (`Mutex`) scopé par rôle et cible bridge.
+- `[V]` **032** `[COMP][Alpha]` Protection contre le lancement d'instances multiples concurrentes de `AudioHelper.exe` via verrou système nommé (`Mutex`) scopé par rôle et cible bridge.
 - `[ ]` **033** `[COMP][Alpha]` Écriture atomique (fichier temporaire + `fsync` + remplacement, sans fallback direct) pour tous les fichiers de configuration, profils et caches locaux.
 - `[ ]` **034** `[COMP][Alpha]` Conservation automatique d'une copie de secours `last-known-good` (`.lkg`) avant toute réécriture de configuration critique.
 - `[ ]` **035** `[COMP][Alpha]` Validation structurelle des fichiers JSON au démarrage avec bascule automatique sur `last-known-good` en cas de fichier tronqué ou corrompu.

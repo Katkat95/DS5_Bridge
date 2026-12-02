@@ -26,7 +26,16 @@ if (options.QueryWakeOnLanReadiness)
 // Chord keyboard shortcuts: a resident SendInput server that opens no bridge or audio endpoint.
 if (options.KeyboardInputServer)
 {
-    Environment.ExitCode = await KeyboardInputServer.RunAsync();
+    if (!HelperSingleInstanceGuard.TryAcquire("keyboard-input-server", null, null, out var keyboardGuard))
+    {
+        Console.Error.WriteLine("AudioHelper instance already running for role=keyboard-input-server.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    using (keyboardGuard)
+    {
+        Environment.ExitCode = await KeyboardInputServer.RunAsync();
+    }
     return;
 }
 // Bridge census: a resident server that answers each "snapshot" line, like
@@ -34,7 +43,16 @@ if (options.KeyboardInputServer)
 // or audio endpoint.
 if (options.BridgeDeviceServer)
 {
-    await BridgeCensus.RunServerAsync();
+    if (!HelperSingleInstanceGuard.TryAcquire("bridge-device-server", null, null, out var censusGuard))
+    {
+        Console.Error.WriteLine("AudioHelper instance already running for role=bridge-device-server.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    using (censusGuard)
+    {
+        await BridgeCensus.RunServerAsync();
+    }
     return;
 }
 EndpointManager.TargetBridgeContainer = options.BridgeContainer;
@@ -66,7 +84,20 @@ if (!string.IsNullOrWhiteSpace(options.ResolveIconDataUrlPath))
 }
 if (options.CompanionTransportServer)
 {
-    Environment.ExitCode = await CompanionTransportServer.RunAsync(options.CompanionDevicePath);
+    if (!HelperSingleInstanceGuard.TryAcquire(
+            "companion-transport-server",
+            EndpointManager.TargetBridgeContainer,
+            options.CompanionDevicePath,
+            out var transportGuard))
+    {
+        Console.Error.WriteLine("AudioHelper instance already running for role=companion-transport-server.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    using (transportGuard)
+    {
+        Environment.ExitCode = await CompanionTransportServer.RunAsync(options.CompanionDevicePath);
+    }
     return;
 }
 if (options.PlayTestTone)
@@ -81,8 +112,17 @@ if (options.PlayTestHaptics)
 }
 if (options.MonitorAudioSessions)
 {
-    using var monitor = new AudioSessionMonitor();
-    await monitor.RunAsync();
+    if (!HelperSingleInstanceGuard.TryAcquire("monitor-audio-sessions", null, null, out var monitorGuard))
+    {
+        Console.Error.WriteLine("AudioHelper instance already running for role=monitor-audio-sessions.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    using (monitorGuard)
+    {
+        using var monitor = new AudioSessionMonitor();
+        await monitor.RunAsync();
+    }
     return;
 }
 if (options.ListDevices)
@@ -106,8 +146,23 @@ if (options.SetDefaultRenderBridge)
     return;
 }
 
-using var helper = new AudioHelper(options);
-await helper.RunAsync();
+var residentRole = options.HapticsOnly ? "haptics-only" : "audio-bridge";
+if (!HelperSingleInstanceGuard.TryAcquire(
+        residentRole,
+        EndpointManager.TargetBridgeContainer,
+        options.CompanionDevicePath,
+        out var residentGuard))
+{
+    Console.Error.WriteLine($"AudioHelper instance already running for role={residentRole}.");
+    Environment.ExitCode = 1;
+    return;
+}
+
+using (residentGuard)
+{
+    using var helper = new AudioHelper(options);
+    await helper.RunAsync();
+}
 
 static class AudioConstants
 {
