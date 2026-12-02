@@ -272,6 +272,13 @@ add_executable(thermal_guard_test
 target_include_directories(thermal_guard_test PRIVATE ../../src)
 add_test(NAME thermal_guard_test COMMAND thermal_guard_test)
 
+add_executable(brownout_guard_test
+    brownout_guard_test.cpp
+    ../../src/brownout_guard.cpp
+)
+target_include_directories(brownout_guard_test PRIVATE ../../src)
+add_test(NAME brownout_guard_test COMMAND brownout_guard_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

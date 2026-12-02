@@ -26,6 +26,7 @@
 #include "dualsense_input_decoder.h"
 #include "dualsense_output.h"
 #include "ab_auto_rollback_target.h"
+#include "brownout_guard_target.h"
 #include "fault_crumb_noinit.h"
 #include "firmware_log.h"
 #include "flash_slot_remap.h"
@@ -960,6 +961,7 @@ int main() {
 
     board_init();
     ds5::stack_guard::arm_core0_stack_guard();
+    ds5::brownout::brownout_guard_init();
     (void)ds5::mpu_xn::arm_core0_sram_data_xn();
     ds5::flash_slot::flash_slot_remap_init();
     watchdog_enable(4000, true);
@@ -1146,6 +1148,7 @@ int main() {
         });
         watchdog_telemetry_heartbeat(time_us_32());
         ds5::thermal::thermal_guard_poll(time_us_32());
+        ds5::brownout::brownout_guard_poll(time_us_32());
 #if DS5_DEBUG_LOGS_ENABLED
         audio_transport_uart_log_if_due(time_us_32());
 #endif

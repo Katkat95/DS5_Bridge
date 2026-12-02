@@ -142,6 +142,8 @@ add_executable(ds5-bridge
         src/ab_auto_rollback_target.cpp
         src/ab_boot_journal.cpp
         src/ab_boot_journal_flash.cpp
+        src/brownout_guard.cpp
+        src/brownout_guard_target.cpp
         src/dma_pio_ring_drain.cpp
         src/fault_crumb_noinit.cpp
         src/flash_bounds_ops.cpp
