@@ -321,6 +321,13 @@ add_executable(bt_link_key_purge_test
 target_include_directories(bt_link_key_purge_test PRIVATE ../../src)
 add_test(NAME bt_link_key_purge_test COMMAND bt_link_key_purge_test)
 
+add_executable(bt_inquiry_filter_test
+    bt_inquiry_filter_test.cpp
+    ../../src/bt_inquiry_filter.cpp
+)
+target_include_directories(bt_inquiry_filter_test PRIVATE ../../src)
+add_test(NAME bt_inquiry_filter_test COMMAND bt_inquiry_filter_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

@@ -14,6 +14,7 @@
 
 #include "audio.h"
 #include "bounded_containers.h"
+#include "bt_inquiry_filter.h"
 #include "bt_link_key_purge.h"
 #include "bt_output_send_dispatcher.h"
 #include "classic_rumble_delivery_policy.h"
@@ -3189,6 +3190,8 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             uint32_t cod;
             uint8_t page_scan_repetition_mode;
             uint16_t clock_offset;
+            uint8_t const *eir = nullptr;
+            size_t eir_len = 0u;
 
             if (event_type == HCI_EVENT_INQUIRY_RESULT) {
                 cod = hci_event_inquiry_result_get_class_of_device(packet);
@@ -3211,15 +3214,18 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                     hci_event_extended_inquiry_response_get_page_scan_repetition_mode(packet);
                 clock_offset =
                     hci_event_extended_inquiry_response_get_clock_offset(packet);
+                if (size > 17u) {
+                    eir = packet + 17u;
+                    eir_len = static_cast<size_t>(size - 17u);
+                }
             }
 
-            // CoD 0x002508 = Gamepad (Major: Peripheral, Minor: Gamepad)
             if (
-                (cod & 0x000F00) == 0x000500
-                && pairing_window_active
+                pairing_window_active
                 && !device_found
                 && !acl_connection_pending
                 && acl_handle == HCI_CON_HANDLE_INVALID
+                && ds5::bt::should_accept_inquiry_candidate(addr, cod, eir, eir_len)
             ) {
                 DS5_LOG("[HCI] Gamepad found: %s (CoD: 0x%06x)\n", bd_addr_to_str(addr), (unsigned int) cod);
                 bd_addr_copy(current_device_addr, addr);

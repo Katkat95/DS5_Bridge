@@ -145,7 +145,7 @@
 ### 4.2 Sous-lot 2B — Appairage Bluetooth, L2CAP & Résilience 2,4 GHz (`RADIO` — Jalon `Beta`)
 - `[E]` **051** `[RADIO][Beta]` Détection d'échec d'authentification Bluetooth lié à une clé de liaison (`Link Key`) obsolète lorsque la manette a été ré-appairée sur PS5/PC entre-temps *(déjà en `v1.1.0` : `bt.cpp` `AUTHENTICATION_PIN_OR_KEY_MISSING`)*.
 - `[V]` **052** `[RADIO][Beta]` Notification explicite vers le Companion lors de la purge d'une clé obsolète et bascule en mode ré-appairage assisté.
-- `[ ]` **053** `[RADIO][Beta]` Filtrage des périphériques lors du scan d'appairage par préfixe d'adresse matérielle (`OUI` Sony) et signature EIR/HID DualSense.
+- `[V]` **053** `[RADIO][Beta]` Filtrage des périphériques lors du scan d'appairage par préfixe d'adresse matérielle (`OUI` Sony) et signature EIR/HID DualSense.
 - `[ ]` **054** `[RADIO][Beta]` Seuil minimal de puissance signal (`RSSI`) à l'appairage pour éviter d'accrocher une manette voisine distante.
 - `[ ]` **055** `[RADIO][Beta]` Surveillance basse fréquence / hors trafic critique de la carte des canaux `AFH` (si exposée par le firmware `CYW43439`) et détection de dégradation sur la bande 2,4 GHz.
 - `[ ]` **056** `[RADIO][Beta]` Adaptation dynamique de la cadence des rapports de sortie non critiques lorsque les indicateurs locaux de perte/retransmission Bluetooth (`l2cap_send` / `Link Quality`) dépassent un seuil d'alerte.
