@@ -4629,6 +4629,8 @@ describe('BridgeService', () => {
     await service.applyGameProfile(null, 'auto');
     const personaBackToDualSense = xboxDevice.sentReports.filter((report) => report[7] === COMMAND_ID.SET_HOST_PERSONA).at(-1);
     expect(personaBackToDualSense?.[9]).toBe(0);
+    const triggerResetOnGameExit = xboxDevice.sentReports.filter((report) => report[7] === COMMAND_ID.RESET_ADAPTIVE_TRIGGERS).at(-1);
+    expect(triggerResetOnGameExit?.[9]).toBe(1);
     expect(service.getSnapshot().settings.hostPersonaMode).toBe('dualsense');
   });
 });

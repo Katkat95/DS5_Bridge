@@ -2750,8 +2750,16 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             }
 
         case CommandResetAdaptiveTriggers:
-            if (value != 0) {
+            if (value > 1) {
                 set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            if (value == 1) {
+                adaptive_trigger_test_active = false;
+                clear_persistent_trigger_effect();
+                clear_cached_game_trigger_effects();
+                bt_reset_adaptive_triggers();
+                set_ack(command_id, sequence, AckOk);
                 return;
             }
             if (game_trigger_update_recent() && !persistent_trigger_effect_any_active()) {

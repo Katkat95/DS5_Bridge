@@ -3964,6 +3964,10 @@ export class BridgeService extends EventEmitter {
       await this.sendCommand(COMMAND_ID.SET_TRIGGER_EFFECT_INTENSITY, this.effectiveTriggerEffectIntensity(base), {
         expectSettingsRevisionChange: false
       });
+      await this.sendCommand(COMMAND_ID.RESET_ADAPTIVE_TRIGGERS, 1, {
+        expectSettingsRevisionChange: false,
+        throwOnCommandError: false
+      });
       await this.sendCommand(COMMAND_ID.SET_RADIAL_DEADZONES, 0, {
         expectSettingsRevisionChange: false,
         extraPayload: buildRadialDeadzonePayload(

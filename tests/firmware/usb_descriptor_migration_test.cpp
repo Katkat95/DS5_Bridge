@@ -2403,6 +2403,9 @@ void assert_companion_trigger_tests_survive_continuous_audio(
         || companion_cpp.find(
             "clear_persistent_trigger_effect();\n    restore_cached_game_trigger_effect_or_reset();"
         ) == std::string::npos
+        || companion_cpp.find("if (value == 1) {") == std::string::npos
+        || companion_cpp.find("clear_cached_game_trigger_effects();\n                bt_reset_adaptive_triggers();")
+            == std::string::npos
     ) {
         throw std::runtime_error(
             "Companion trigger tests must use bounded output and restore cached game effects when Lab overrides stop"
