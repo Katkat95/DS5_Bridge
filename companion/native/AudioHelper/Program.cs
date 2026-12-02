@@ -568,8 +568,8 @@ sealed class AudioHelper : IDisposable
     private readonly byte[] writePrefix = new byte[2];
     private readonly byte[] hidReport = new byte[AudioConstants.HidReportBytes];
     private readonly byte[] report = new byte[AudioConstants.CompactFrameBytes];
-    private readonly BlockingCollection<PcmCaptureChunk> pcmQueue = new(AudioConstants.MaxQueuedPcmChunks);
-    private readonly BlockingCollection<byte[]> reportQueue = new(AudioConstants.MaxQueuedReports);
+    private readonly LockFreeSpscQueue<PcmCaptureChunk> pcmQueue = new(AudioConstants.MaxQueuedPcmChunks);
+    private readonly LockFreeSpscQueue<byte[]> reportQueue = new(AudioConstants.MaxQueuedReports);
     private readonly ExactFramePool reportFramePool = new(AudioConstants.CompactFrameBytes, AudioConstants.MaxQueuedReports + 4);
     private GcSessionMonitor gcSessionMonitor;
     private readonly FrameDumpWriter? frameDump;
