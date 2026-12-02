@@ -200,6 +200,13 @@ add_executable(reboot_quiesce_test
 target_include_directories(reboot_quiesce_test PRIVATE ../../src)
 add_test(NAME reboot_quiesce_test COMMAND reboot_quiesce_test)
 
+add_executable(nvs_wear_ring_test
+    nvs_wear_ring_test.cpp
+    ../../src/nvs_wear_ring.cpp
+)
+target_include_directories(nvs_wear_ring_test PRIVATE ../../src)
+add_test(NAME nvs_wear_ring_test COMMAND nvs_wear_ring_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
