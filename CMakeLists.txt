@@ -825,6 +825,7 @@ set_property(TARGET ds5-bridge APPEND PROPERTY LINK_DEPENDS
         "${CMAKE_SOURCE_DIR}/cmake/verify_opus_strings.cmake"
         "${CMAKE_SOURCE_DIR}/cmake/verify_core1_sram.cmake"
         "${CMAKE_SOURCE_DIR}/cmake/verify_flash_slot_budget.cmake"
+        "${CMAKE_SOURCE_DIR}/cmake/verify_static_memory_drift.cmake"
         "${CMAKE_SOURCE_DIR}/cmake/linker/rp2350-flash-slot/memory_flash.incl"
         "${CMAKE_SOURCE_DIR}/cmake/linker/rp2350-flash-slot/section_extra_post_end.incl"
 )
@@ -842,6 +843,21 @@ add_custom_command(TARGET ds5-bridge POST_BUILD
                 "-DMIN_HEADROOM_BYTES=${DS5_MIN_FLASH_SLOT_HEADROOM_BYTES}"
                 -P "${CMAKE_SOURCE_DIR}/cmake/verify_flash_slot_budget.cmake"
         COMMENT "Verifying Flash A/B slot budget and reserved headroom"
+        VERBATIM
+)
+
+# Chantier 040: post-build ELF + .map static memory drift gate.
+set(DS5_MAX_STATIC_RAM_BYTES 462848)
+set(DS5_MAX_SINGLE_STATIC_SYMBOL_BYTES 32768)
+add_custom_command(TARGET ds5-bridge POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+                "-DNM=${CMAKE_NM}"
+                "-DELF=$<TARGET_FILE:ds5-bridge>"
+                "-DMAP=$<TARGET_FILE:ds5-bridge>.map"
+                "-DMAX_STATIC_RAM_BYTES=${DS5_MAX_STATIC_RAM_BYTES}"
+                "-DMAX_SINGLE_SYMBOL_BYTES=${DS5_MAX_SINGLE_STATIC_SYMBOL_BYTES}"
+                -P "${CMAKE_SOURCE_DIR}/cmake/verify_static_memory_drift.cmake"
+        COMMENT "Verifying ELF/.map static memory drift ceiling"
         VERBATIM
 )
 
