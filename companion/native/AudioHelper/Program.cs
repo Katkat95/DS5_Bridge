@@ -573,6 +573,7 @@ sealed class AudioHelper : IDisposable
     private readonly ExactFramePool reportFramePool = new(AudioConstants.CompactFrameBytes, AudioConstants.MaxQueuedReports + 4);
     private GcSessionMonitor gcSessionMonitor;
     private WasapiSilenceShortCircuit silenceShortCircuit;
+    private readonly DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine autoRebindStateMachine = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -744,11 +745,7 @@ sealed class AudioHelper : IDisposable
         catch (AggregateException)
         {
         }
-        capture?.Dispose();
-        hapticsMirrorOutput?.Dispose();
-        micCapture?.Dispose();
-        directCaptureClient?.Dispose();
-        directCaptureAudioClient?.Dispose();
+        ReleaseWasapiComInterfaces();
         directCaptureEvent?.Dispose();
         hidStream?.Dispose();
         frameDump?.Dispose();
@@ -1406,6 +1403,13 @@ sealed class AudioHelper : IDisposable
         }
         catch (COMException error)
         {
+            if (DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.IsRebindableHResult(error.HResult))
+            {
+                _ = autoRebindStateMachine.BeginRebind(
+                    error.HResult,
+                    Environment.TickCount64,
+                    ReleaseWasapiComInterfaces);
+            }
             WriteWasapiStopFailure(error);
             stopped.Set();
         }
@@ -1414,6 +1418,15 @@ sealed class AudioHelper : IDisposable
             Console.Error.WriteLine($"error: direct raw PCM capture stopped: {error.GetType().Name}: {error.Message}");
             stopped.Set();
         }
+    }
+
+    private void ReleaseWasapiComInterfaces()
+    {
+        DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref directCaptureClient);
+        DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref directCaptureAudioClient);
+        DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref capture);
+        DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref hapticsMirrorOutput);
+        DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref micCapture);
     }
 
     private void DrainDirectRawPcmPackets(AudioCaptureClient captureClient, WaveFormat format)
