@@ -296,6 +296,21 @@ void scheduler_fifo_timestamp_order_is_wrap_safe() {
     EXPECT_FALSE(output_scheduler_timestamp_at_or_before(0x20u, 0xfffffff0u));
 }
 
+void scheduler_prioritizes_trigger_changes_over_cosmetic_leds_on_congestion() {
+    // Trigger change is never deferred even under congestion.
+    EXPECT_TRUE(output_scheduler_payload_has_trigger_change(0x04u));
+    EXPECT_TRUE(output_scheduler_payload_has_trigger_change(0x08u));
+    EXPECT_FALSE(output_scheduler_payload_has_trigger_change(0x03u));
+    EXPECT_FALSE(output_scheduler_defer_cosmetic_led_on_congestion(true, true, 0x04u, 0x04u));
+
+    // Cosmetic LED-only update is deferred when radio is congested and trigger change is pending.
+    EXPECT_TRUE(output_scheduler_payload_is_cosmetic_led_only(0x00u, 0x04u));
+    EXPECT_FALSE(output_scheduler_payload_is_cosmetic_led_only(0x01u, 0x04u));
+    EXPECT_TRUE(output_scheduler_defer_cosmetic_led_on_congestion(true, true, 0x00u, 0x04u));
+    EXPECT_FALSE(output_scheduler_defer_cosmetic_led_on_congestion(false, true, 0x00u, 0x04u));
+    EXPECT_FALSE(output_scheduler_defer_cosmetic_led_on_congestion(true, false, 0x00u, 0x04u));
+}
+
 void dualsense_audio_section_mask_matches_0x39_layout() {
     EXPECT_EQ(ds5::output::audio_section_enable_mask(true), 0x7f);
     EXPECT_EQ(ds5::output::audio_section_enable_mask(false), 0x7e);
@@ -2195,6 +2210,7 @@ std::vector<TestCase> tests{
     {"trigger input conditioner validates coherence and hair trigger", trigger_input_conditioner_validates_coherence_and_hair_trigger},
     {"adaptive trigger validator enforces mode force position and frequency bounds", adaptive_trigger_validator_enforces_mode_force_position_and_frequency_bounds},
     {"adaptive trigger mechanical endstop guard limits extreme positions and force", adaptive_trigger_mechanical_endstop_guard_limits_extreme_positions_and_force},
+    {"scheduler prioritizes trigger changes over cosmetic leds on congestion", scheduler_prioritizes_trigger_changes_over_cosmetic_leds_on_congestion},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };

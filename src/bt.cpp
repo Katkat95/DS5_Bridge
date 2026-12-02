@@ -4089,10 +4089,25 @@ static __attribute__((noinline, noclone, optimize("O2"))) bool __not_in_flash_fu
         const uint32_t state_age_us = state_pending
             ? packet_age_us(now, state_pending_since_us)
             : 0;
+        const bool radio_congested =
+            bt_output_cadence.snapshot().alert_level != ds5::bt::CadenceAlertLevel::Normal;
+        const bool state_has_trigger = state_pending
+            && output_scheduler_payload_has_trigger_change(
+                state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET]
+            );
+        const bool defer_cosmetic_led = state_pending
+            && output_scheduler_defer_cosmetic_led_on_congestion(
+                radio_congested,
+                trigger_transition_smoother.in_transition() || urgent_queued,
+                state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET],
+                state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET]
+            );
+        const bool state_cadence_allowed =
+            state_has_trigger || bt_output_cadence.allow_non_critical_send(now);
         const OutputSchedulerInputs scheduler_inputs{
             audio_available,
             urgent_ready,
-            state_pending && !urgent_queued && bt_output_cadence.allow_non_critical_send(now),
+            state_pending && !urgent_queued && !defer_cosmetic_led && state_cadence_allowed,
             consecutive_audio_sends,
             state_age_us
         };
@@ -5737,6 +5752,22 @@ bool bt_write_classified_output(uint8_t *data, uint16_t len) {
     // reports share arrival-ordered FIFO scheduling.
     const bool audio_protected = speaker_output_enabled && audio_output_route_protected();
     const bool classic_rumble_transition = output_report_is_classic_rumble_transition(data, len);
+    const bool radio_congested =
+        bt_output_cadence.snapshot().alert_level != ds5::bt::CadenceAlertLevel::Normal;
+    const bool trigger_pending_or_transitioning =
+        trigger_transition_smoother.in_transition()
+        || (state_pending && output_scheduler_payload_has_trigger_change(
+            state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET]
+        ));
+    if (payload_len > OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET
+        && output_scheduler_defer_cosmetic_led_on_congestion(
+            radio_congested,
+            trigger_pending_or_transitioning,
+            payload[OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET],
+            payload[OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET]
+        )) {
+        return enqueue_state_output(data, len, OutputReasonStateOnly);
+    }
     if (!classic_rumble_transition
         && !trigger_transition_smoother.in_transition()
         && urgent_queue.empty()
