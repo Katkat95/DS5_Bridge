@@ -10,6 +10,7 @@
 #include "bt.h"
 #include "controller_input_delivery_queue.h"
 #include "controller_input_receive_batch.h"
+#include "rx_usb_jitter_tracker.h"
 #include "controller_packet_compositor.h"
 #include "controller_output_policy.h"
 #include "controller_output_submit.h"
@@ -344,7 +345,10 @@ static ControllerInputReceiveBatch controller_input_receive_batch{};
 static constexpr uint32_t kHostInputStaleTimeoutUs = 100000u;
 static bool host_input_retry_pending = false;
 static uint32_t host_input_retry_enqueued_at_us = 0;
+static uint32_t host_input_retry_rx_timestamp_us = 0;
+static bool host_input_retry_has_rx_timestamp = false;
 static BridgeControllerState host_input_retry_state{};
+static ds5::RxUsbJitterTracker rx_usb_jitter_tracker{};
 // The last report the USB class accepted; unknown after a reset or a mount.
 static BridgeControllerState host_input_accepted_state{};
 static bool host_input_have_accepted_state = false;
@@ -353,7 +357,10 @@ static bool host_input_have_accepted_state = false;
 static void clear_host_input_delivery() {
     host_input_queue.clear();
     host_input_retry_pending = false;
+    host_input_retry_has_rx_timestamp = false;
+    host_input_retry_rx_timestamp_us = 0;
     host_input_have_accepted_state = false;
+    rx_usb_jitter_tracker.reset();
 }
 
 static constexpr uint8_t kNeutralDualSenseUsbInputReport[63] = {
@@ -548,6 +555,8 @@ void interrupt_loop() {
     // report may go first, and only when it carries a button/contact edge.
     const bool received_input_pending = !controller_input_receive_batch.empty();
     bool should_send = false;
+    bool safe_has_rx_timestamp = false;
+    uint32_t safe_rx_timestamp_us = 0;
     BridgeControllerState safe_state{};
 
     critical_section_enter_blocking(&report_cs);
@@ -555,6 +564,7 @@ void interrupt_loop() {
     if (host_input_retry_pending
         && static_cast<uint32_t>(now - host_input_retry_enqueued_at_us) >= kHostInputStaleTimeoutUs) {
         host_input_retry_pending = false;
+        host_input_retry_has_rx_timestamp = false;
     }
     if (received_input_pending) {
         BridgeControllerState const *pending = host_input_retry_pending
@@ -571,9 +581,13 @@ void interrupt_loop() {
     }
     if (host_input_retry_pending) {
         safe_state = host_input_retry_state;
+        safe_rx_timestamp_us = host_input_retry_rx_timestamp_us;
+        safe_has_rx_timestamp = host_input_retry_has_rx_timestamp;
         host_input_retry_pending = false;
+        host_input_retry_has_rx_timestamp = false;
         should_send = true;
-    } else if (host_input_queue.pop_front(safe_state)) {
+    } else if (host_input_queue.pop_front(safe_state, &safe_rx_timestamp_us)) {
+        safe_has_rx_timestamp = true;
         should_send = true;
     } else if (report_dirty) {
         safe_state = interrupt_in_state;
@@ -604,11 +618,16 @@ void interrupt_loop() {
     if (queued) {
         host_input_accepted_state = safe_state;
         host_input_have_accepted_state = true;
+        if (safe_has_rx_timestamp) {
+            rx_usb_jitter_tracker.record_transfer(safe_rx_timestamp_us, time_us_32());
+        }
     } else {
         // Keep the unsent report. Equivalent newer input may refresh it, but
         // the transitions queued behind it are never skipped.
         host_input_retry_state = safe_state;
         host_input_retry_enqueued_at_us = now;
+        host_input_retry_rx_timestamp_us = safe_rx_timestamp_us;
+        host_input_retry_has_rx_timestamp = safe_has_rx_timestamp;
         host_input_retry_pending = true;
     }
     critical_section_exit(&report_cs);
@@ -653,7 +672,9 @@ void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
     // BTstack reuses its packet buffer after this callback. Copy the report,
     // but leave chords, decoding and USB submission until the radio poll has
     // returned, so the poll ends sooner and USB is serviced between reports.
-    (void)controller_input_receive_batch.push(data + 3);
+    if (controller_input_receive_batch.push(data + 3)) {
+        controller_input_receive_batch.set_back_rx_timestamp(time_us_32());
+    }
 }
 
 static ds5::battery_led::BatteryLedIndicator battery_led_indicator;
@@ -747,7 +768,7 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
             !host_input_retry_pending
             || !host_input_queue.refresh_retry(host_input_retry_state, controller_state)
         ) {
-            (void)host_input_queue.push(controller_state, now);
+            (void)host_input_queue.push(controller_state, packet.rx_timestamp_us);
         }
     }
     critical_section_exit(&report_cs);

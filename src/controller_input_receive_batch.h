@@ -12,6 +12,7 @@ namespace ds5 {
 
 struct ReceivedControllerInputPacket {
     uint32_t generation = 0;
+    uint32_t rx_timestamp_us = 0;
     uint8_t report[kDualSenseUsbInputReportSize]{};
 };
 
@@ -24,15 +25,23 @@ class ControllerInputReceiveBatch {
     static_assert(Capacity > 0);
 
 public:
-    [[nodiscard]] bool push(uint8_t const *report) {
+    [[nodiscard]] bool push(uint8_t const *report, uint32_t rx_timestamp_us = 0) {
         if (size_ == Capacity || report == nullptr) {
             return false;
         }
         auto &entry = entries_[(head_ + size_) % Capacity];
         entry.generation = generation_;
+        entry.rx_timestamp_us = rx_timestamp_us;
         std::memcpy(entry.report, report, sizeof(entry.report));
         ++size_;
         return true;
+    }
+
+    void set_back_rx_timestamp(uint32_t rx_timestamp_us) noexcept {
+        if (size_ == 0) {
+            return;
+        }
+        entries_[(head_ + size_ - 1) % Capacity].rx_timestamp_us = rx_timestamp_us;
     }
 
     [[nodiscard]] bool pop_front(ReceivedControllerInputPacket &packet) {

@@ -133,11 +133,14 @@ public:
         return true;
     }
 
-    [[nodiscard]] bool pop_front(BridgeControllerState &state) {
+    [[nodiscard]] bool pop_front(BridgeControllerState &state, uint32_t *enqueued_at_us = nullptr) {
         if (empty()) {
             return false;
         }
         state = at(0);
+        if (enqueued_at_us != nullptr) {
+            *enqueued_at_us = at_time(0);
+        }
         remove_front();
         return true;
     }
