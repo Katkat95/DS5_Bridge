@@ -101,7 +101,7 @@
 - `[ ]` **018** `[FW][Beta]` Purge volatile explicite des clés de liaison Bluetooth et données sensibles en SRAM avant mise en veille ou réinitialisation logicielle.
 
 ### 3.3 Sous-lot 1C — Déterminisme Inter-Cœurs, DMA/PIO, Horloges & Alimentation (`FW` — Jalon `Alpha`)
-- `[ ]` **019** `[FW][Alpha]` Alignement strict sur 32 bits (`alignas(4)`) et vérification de bornes des descripteurs et tampons `DMA` / `PIO`.
+- `[V]` **019** `[FW][Alpha]` Alignement strict sur 32 bits (`alignas(4)`) et vérification de bornes des descripteurs et tampons `DMA` / `PIO`.
 - `[ ]` **020** `[FW][Alpha]` Placement des descripteurs/pointeurs critiques inter-cœurs dans `SCRATCH_X` (`1 Ko` disponible dans `SRAM8`/`SRAM9`, `SCRATCH_Y` étant réservé à la pile `Core 0`) et conservation des anneaux volumineux en RAM principale sans contention.
 - `[ ]` **021** `[FW][Alpha]` Procédure de drain et de réalignement des pointeurs de *ring buffer* lors d'un abandon ou d'une réinitialisation de canal `DMA` / `PIO`.
 - `[ ]` **022** `[FW][Alpha]` Remplacement des attentes bloquantes sur *spinlocks* et FIFO inter-cœurs (`Core 0` ↔ `Core 1`) par des files `SPSC` *lock-free* ou des gardes bornés avec compteur de diagnostic.

@@ -233,6 +233,12 @@ add_executable(runtime_heap_lock_test
 target_include_directories(runtime_heap_lock_test PRIVATE ../../src)
 add_test(NAME runtime_heap_lock_test COMMAND runtime_heap_lock_test)
 
+add_executable(dma_pio_bounds_test
+    dma_pio_bounds_test.cpp
+)
+target_include_directories(dma_pio_bounds_test PRIVATE ../../src)
+add_test(NAME dma_pio_bounds_test COMMAND dma_pio_bounds_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
