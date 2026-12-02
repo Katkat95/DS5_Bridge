@@ -77,6 +77,22 @@ int main() {
     CHECK((tick_payload[kValidFlag0Offset] & kFlag0RightTriggerEffect) != 0);
     CHECK(tick_payload[kRightTriggerOffset] == 0x01u);
 
+    // Task 094: noisy telemetry hysteresis & mode-chatter dwell protection.
+    TriggerChannelSmoother noisy_guard(15000u);
+    uint8_t base_force[kTriggerEffectBlockSize]{0x01u, 30u, 150u, 0};
+    uint8_t jitter_plus2[kTriggerEffectBlockSize]{0x01u, 30u, 152u, 0};
+    uint8_t jitter_minus1[kTriggerEffectBlockSize]{0x01u, 30u, 149u, 0};
+    CHECK(noisy_guard.submit_target(base_force, 1000u, out));
+    CHECK(!noisy_guard.submit_target(jitter_plus2, 2000u, out));
+    CHECK(!noisy_guard.submit_target(jitter_minus1, 3000u, out));
+    CHECK(noisy_guard.suppressed_oscillations() == 2u);
+
+    // Rapid mode flip-flop within kModeChatterDwellUs (45 ms) is suppressed.
+    CHECK(!noisy_guard.submit_target(weapon, 5000u, out));
+    CHECK(noisy_guard.in_transition());
+    CHECK(!noisy_guard.submit_target(base_force, 10000u, out));
+    CHECK(noisy_guard.suppressed_oscillations() == 3u);
+
     std::printf("trigger_mode_transition_test passed\n");
     return 0;
 }

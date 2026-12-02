@@ -15,6 +15,18 @@ namespace {
     return static_cast<uint8_t>(std::min<uint16_t>(scaled, 255u));
 }
 
+[[nodiscard]] uint8_t max_parameter_delta(const uint8_t *a, const uint8_t *b) noexcept {
+    uint8_t max_delta = 0u;
+    for (uint16_t i = 1u; i < kTriggerEffectBlockSize; ++i) {
+        const uint8_t diff = (a[i] >= b[i]) ? static_cast<uint8_t>(a[i] - b[i])
+                                            : static_cast<uint8_t>(b[i] - a[i]);
+        if (diff > max_delta) {
+            max_delta = diff;
+        }
+    }
+    return max_delta;
+}
+
 } // namespace
 
 void scale_trigger_effect_force(
@@ -69,9 +81,12 @@ void TriggerChannelSmoother::reset() noexcept {
     std::memset(target_block_, 0, sizeof(target_block_));
     has_active_ = false;
     has_emitted_ = false;
+    has_mode_change_ = false;
     in_transition_ = false;
     phase_ = Phase::Idle;
     last_emit_us_ = 0u;
+    last_mode_change_us_ = 0u;
+    suppressed_oscillations_ = 0u;
 }
 
 bool TriggerChannelSmoother::submit_target(
@@ -99,6 +114,10 @@ bool TriggerChannelSmoother::submit_target(
     const uint8_t next_mode = target_11[0];
 
     if (current_mode == next_mode && !in_transition_) {
+        if (max_parameter_delta(active_block_, target_11) <= kSetpointHysteresisDelta) {
+            ++suppressed_oscillations_;
+            return false;
+        }
         std::memcpy(active_block_, target_11, kTriggerEffectBlockSize);
         std::memcpy(target_block_, target_11, kTriggerEffectBlockSize);
         std::memcpy(out_11, target_11, kTriggerEffectBlockSize);
@@ -108,6 +127,12 @@ bool TriggerChannelSmoother::submit_target(
     }
 
     if (!in_transition_ || target_block_[0] != next_mode) {
+        if (has_mode_change_ && static_cast<uint32_t>(now_us - last_mode_change_us_) < kModeChatterDwellUs) {
+            ++suppressed_oscillations_;
+            return in_transition_ ? tick(now_us, out_11) : false;
+        }
+        last_mode_change_us_ = now_us;
+        has_mode_change_ = true;
         std::memcpy(target_block_, target_11, kTriggerEffectBlockSize);
         if (is_active_trigger_mode(current_mode) && current_mode != next_mode) {
             phase_ = Phase::ReleaseOld;
@@ -118,7 +143,11 @@ bool TriggerChannelSmoother::submit_target(
         }
         in_transition_ = true;
     } else {
-        std::memcpy(target_block_, target_11, kTriggerEffectBlockSize);
+        if (max_parameter_delta(target_block_, target_11) > kSetpointHysteresisDelta) {
+            std::memcpy(target_block_, target_11, kTriggerEffectBlockSize);
+        } else {
+            ++suppressed_oscillations_;
+        }
     }
 
     return tick(now_us, out_11);

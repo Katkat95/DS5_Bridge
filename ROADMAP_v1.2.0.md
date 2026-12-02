@@ -196,7 +196,7 @@
 - `[V]` **091** `[RADIO][Beta]` Suppression des envois redondants lorsqu'aucun paramètre de sortie (`LED`, gâchette, haptique) n'a évolué depuis la dernière trame acquittée.
 - `[V]` **092** `[RADIO][Beta]` Priorisation des changements d'état de gâchettes sur les animations LED cosmétiques en cas de congestion radio (`output_scheduler.cpp`).
 - `[V]` **093** `[RADIO][Beta]` Profils de gâchettes par défaut sécurisés et réinitialisation immédiate à résistance nulle via `CommandResetAdaptiveTriggers` lors de la fermeture d'un jeu détectée par `Companion`.
-- `[ ]` **094** `[RADIO][Beta]` Protection contre les oscillations rapides de consigne de gâchette induites par des seuils de télémétrie bruités.
+- `[V]` **094** `[RADIO][Beta]` Protection contre les oscillations rapides de consigne de gâchette induites par des seuils de télémétrie bruités.
 - `[ ]` **095** `[RADIO][Beta]` Lecture diagnostique non bloquante des octets d'état mécanique rapportés des gâchettes (après vérification sur révisions DualSense/Edge).
 
 ### 5.3 Sous-lot 3C — Mode Compétitif & Chemin Rapide (`FW` — Jalon `Beta` / `RC`)

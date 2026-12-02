@@ -7,6 +7,8 @@ namespace ds5::trigger_transition {
 
 inline constexpr uint16_t kTriggerEffectBlockSize = 11u;
 inline constexpr uint32_t kMinTransitionIntervalUs = 15000u; // ~66.7 Hz max to avoid L2CAP saturation
+inline constexpr uint32_t kModeChatterDwellUs = 45000u;     // Minimum dwell between mode flips from noisy thresholds
+inline constexpr uint8_t kSetpointHysteresisDelta = 3u;     // Ignore <= 3 LSB parameter jitter within same mode
 inline constexpr uint8_t kAttenuationNum = 1u;
 inline constexpr uint8_t kAttenuationDen = 2u;
 
@@ -39,6 +41,10 @@ public:
         return in_transition_;
     }
 
+    [[nodiscard]] uint32_t suppressed_oscillations() const noexcept {
+        return suppressed_oscillations_;
+    }
+
     bool submit_target(const uint8_t *target_11, uint32_t now_us, uint8_t *out_11) noexcept;
     bool tick(uint32_t now_us, uint8_t *out_11) noexcept;
 
@@ -55,9 +61,12 @@ private:
     uint8_t target_block_[kTriggerEffectBlockSize]{};
     bool has_active_ = false;
     bool has_emitted_ = false;
+    bool has_mode_change_ = false;
     bool in_transition_ = false;
     Phase phase_ = Phase::Idle;
     uint32_t last_emit_us_ = 0u;
+    uint32_t last_mode_change_us_ = 0u;
+    uint32_t suppressed_oscillations_ = 0u;
 };
 
 class DualTriggerTransitionSmoother {
@@ -69,6 +78,10 @@ public:
 
     [[nodiscard]] bool in_transition() const noexcept {
         return right_.in_transition() || left_.in_transition();
+    }
+
+    [[nodiscard]] uint32_t suppressed_oscillations() const noexcept {
+        return right_.suppressed_oscillations() + left_.suppressed_oscillations();
     }
 
     void apply_to_common_payload(uint8_t *payload, uint16_t len, uint32_t now_us) noexcept;
