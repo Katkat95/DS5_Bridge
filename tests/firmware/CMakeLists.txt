@@ -158,6 +158,13 @@ add_executable(flash_bounds_guard_test
 target_include_directories(flash_bounds_guard_test PRIVATE ../../src)
 add_test(NAME flash_bounds_guard_test COMMAND flash_bounds_guard_test)
 
+add_executable(trigger_mode_transition_test
+    trigger_mode_transition_test.cpp
+    ../../src/trigger_mode_transition.cpp
+)
+target_include_directories(trigger_mode_transition_test PRIVATE ../../src)
+add_test(NAME trigger_mode_transition_test COMMAND trigger_mode_transition_test)
+
 add_executable(ab_boot_journal_test
     ab_boot_journal_test.cpp
     ../../src/ab_boot_journal.cpp

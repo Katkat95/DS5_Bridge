@@ -32,6 +32,7 @@
 #include "controller_output_state.h"
 #include "dualsense_output.h"
 #include "output_scheduler.h"
+#include "trigger_mode_transition.h"
 #include "trigger_motor_power.h"
 #ifdef ENABLE_COMPANION
 #include "companion.h"
@@ -532,6 +533,7 @@ static bool state_pending = false;
 static uint32_t state_pending_since_us = 0;
 static uint8_t state_pending_reason = OutputReasonStateOnly;
 static output_scheduler_counters output_counters{};
+static ds5::trigger_transition::DualTriggerTransitionSmoother trigger_transition_smoother;
 static uint32_t last_bt_send_us = 0;
 static uint32_t last_audio_0x36_send_us = 0;
 static uint32_t non_audio_reports_since_audio = 0;
@@ -600,6 +602,7 @@ static void clear_output_queues_locked() {
     output_counters.audio_queue_depth = 0;
     output_counters.consecutive_state_sends = 0;
     classic_rumble_state = ControllerOutputRumbleStateMachine{};
+    trigger_transition_smoother.reset();
 }
 
 static void reset_controller_output_session_locked() {
@@ -2005,6 +2008,11 @@ static void queue_adaptive_trigger_state_report(uint8_t *report, uint8_t motor_p
         (payload[OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET] & DS_OUTPUT_VALID_FLAG0_LEFT_TRIGGER_EFFECT) != 0,
         motor_power,
         true
+    );
+    trigger_transition_smoother.apply_to_common_payload(
+        payload,
+        DS_OUTPUT_REPORT_COMMON_SIZE,
+        time_us_32()
     );
     enqueue_feedback_state_output(report, DS_OUTPUT_REPORT_BT_SIZE, OutputReasonStateOnly);
 }
@@ -4121,6 +4129,20 @@ static __attribute__((noinline, noclone, optimize("O2"))) bool __not_in_flash_fu
             packet.report_id = DS_OUTPUT_REPORT_BT;
             packet.reason = state_pending_reason;
             state_pending = false;
+        } else if (trigger_transition_smoother.in_transition() && bt_output_cadence.allow_non_critical_send(now)) {
+            uint8_t report[DS_OUTPUT_REPORT_BT_SIZE];
+            init_state_report(report);
+            if (!trigger_transition_smoother.tick_common_payload(
+                    report + 3,
+                    DS_OUTPUT_REPORT_COMMON_SIZE,
+                    now
+                ) || !build_interrupt_output_packet(report, sizeof(report), packet.data)) {
+                return false;
+            }
+            packet.enqueue_time_us = now;
+            packet.packet_class = OutputPacketState;
+            packet.report_id = DS_OUTPUT_REPORT_BT;
+            packet.reason = OutputReasonStateOnly;
         } else {
             return false;
         }
@@ -5680,6 +5702,7 @@ bool bt_write_classified_output(uint8_t *data, uint16_t len) {
         audio_haptics_session_active()
     );
     apply_player_led_policy_to_payload(payload, payload_len);
+    trigger_transition_smoother.apply_to_common_payload(payload, payload_len, time_us_32());
 
     uint8_t trace_critical_depth = 0;
     uint8_t trace_audio_depth = 0;
