@@ -107,7 +107,7 @@
 - `[V]` **022** `[FW][Alpha]` Remplacement des attentes bloquantes sur *spinlocks* et FIFO inter-cœurs (`Core 0` ↔ `Core 1`) par des files `SPSC` *lock-free* ou des gardes bornés avec compteur de diagnostic.
 - `[V]` **023** `[FW][Alpha]` Discipline d'horloge logicielle asservie sur le signal `USB SOF` (1 ms, unifiée avec `usb_bus_idle()` sur `SOF_RD`) pour éliminer la dérive de cadence entre le pont et l'hôte.
 - `[E]` **024** `[FW][Alpha]` Utilisation généralisée d'horloges monotones (`time_us_64` / `Stopwatch`) pour tous les délais, *timeouts* et mesures de latence *(déjà en `v1.1.0` : `main.cpp`, `audio.cpp`, `bt.cpp`, `usb.cpp`, `Program.cs`)*.
-- `[ ]` **025** `[FW][Alpha]` Surveillance périodique basse fréquence de la sonde thermique interne RP2350 (`hardware_adc`) avec réduction progressive de charge (LED / puissance) avant seuil critique.
+- `[V]` **025** `[FW][Alpha]` Surveillance périodique basse fréquence de la sonde thermique interne RP2350 (`hardware_adc`) avec réduction progressive de charge (LED / puissance) avant seuil critique.
 - `[ ]` **026** `[FW][Alpha]` Détection de sous-tension interne via `POWMAN BOD` RP2350 avec délestage immédiat des charges locales (LED) et atténuation actionneurs pour éviter un *reset* brutal de la puce.
 
 ### 3.4 Sous-lot 1D — IPC Hôte, Supervision & Persistance Atomique (`COMP` — Jalon `Alpha`)

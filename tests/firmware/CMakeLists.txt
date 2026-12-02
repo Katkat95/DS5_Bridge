@@ -265,6 +265,13 @@ add_executable(usb_sof_discipline_test
 target_include_directories(usb_sof_discipline_test PRIVATE ../../src)
 add_test(NAME usb_sof_discipline_test COMMAND usb_sof_discipline_test)
 
+add_executable(thermal_guard_test
+    thermal_guard_test.cpp
+    ../../src/thermal_guard.cpp
+)
+target_include_directories(thermal_guard_test PRIVATE ../../src)
+add_test(NAME thermal_guard_test COMMAND thermal_guard_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

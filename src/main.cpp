@@ -32,6 +32,7 @@
 #include "mpu_xn_target.h"
 #include "runtime_heap_lock.h"
 #include "stack_guard_m33_target.h"
+#include "thermal_guard_target.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
 #include "persona/host_persona.h"
@@ -1030,6 +1031,7 @@ int main() {
     bt_register_data_callback(on_bt_data);
     wake_on_lan_init();
     hardware_profile_init();
+    ds5::thermal::thermal_guard_init();
     ds5::heap_lock::lock_runtime_heap();
 
     watchdog_enable(1000, true);
@@ -1143,6 +1145,7 @@ int main() {
             bt_output_service_after_usb();
         });
         watchdog_telemetry_heartbeat(time_us_32());
+        ds5::thermal::thermal_guard_poll(time_us_32());
 #if DS5_DEBUG_LOGS_ENABLED
         audio_transport_uart_log_if_due(time_us_32());
 #endif

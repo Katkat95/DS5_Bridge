@@ -155,6 +155,8 @@ add_executable(ds5-bridge
         src/runtime_heap_lock.cpp
         src/slot_image_verifier.cpp
         src/stack_guard_m33_target.cpp
+        src/thermal_guard.cpp
+        src/thermal_guard_target.cpp
         src/runtime_fail_fast.cpp
         src/watchdog_telemetry.cpp
         src/wake_on_lan.cpp
@@ -774,6 +776,7 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 target_link_libraries(ds5-bridge
         pico_stdlib
         pico_multicore
+        hardware_adc
         hardware_watchdog
         hardware_timer
         pico_rand
