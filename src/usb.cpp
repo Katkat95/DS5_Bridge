@@ -18,6 +18,7 @@
 #include "persona/host_persona.h"
 #include "usb.h"
 #include "usb_descriptor_mode.h"
+#include "usb_endpoint_recovery.h"
 #include "usb_sof_discipline.h"
 #include "utils.h"
 #include "wake_on_lan.h"
@@ -613,8 +614,64 @@ extern "C" void __not_in_flash_func(tud_event_hook_cb)(uint8_t rhport, uint32_t 
     }
 }
 
+static ds5::usb_recovery::UsbEndpointRecovery usb_endpoint_recovery;
+
+static void usb_execute_endpoint_recovery_action(
+    uint8_t ep_addr,
+    ds5::usb_recovery::RecoveryAction action
+) {
+    using ds5::usb_recovery::RecoveryAction;
+    if (action == RecoveryAction::None || !tud_inited()) {
+        return;
+    }
+    if (action == RecoveryAction::ClearStall) {
+        if ((ep_addr & 0x0Fu) != 0u) {
+            dcd_edpt_clear_stall(BOARD_TUD_RHPORT, ep_addr);
+        }
+        return;
+    }
+    if (action == RecoveryAction::ResetEndpoint) {
+        if ((ep_addr & 0x0Fu) != 0u) {
+            dcd_edpt_clear_stall(BOARD_TUD_RHPORT, ep_addr);
+        } else {
+            usb_reset_audio_class_state();
+        }
+        return;
+    }
+    if (action == RecoveryAction::SilentBusRecovery) {
+        usb_reset_audio_class_state();
+        usb_schedule_reconnect();
+    }
+}
+
+void usb_note_endpoint_stall(uint8_t ep_addr) {
+    const auto action = usb_endpoint_recovery.record_stall(ep_addr);
+    usb_execute_endpoint_recovery_action(ep_addr, action);
+}
+
+void usb_note_endpoint_success(uint8_t ep_addr) {
+    usb_endpoint_recovery.record_success(ep_addr);
+}
+
+void usb_note_endpoint_babble(uint8_t ep_addr) {
+    const auto action = usb_endpoint_recovery.record_babble(ep_addr);
+    usb_execute_endpoint_recovery_action(ep_addr, action);
+}
+
 void usb_pm_poll() {
     const uint32_t now = time_us_32();
+    if (usb_mounted && tud_inited()) {
+        constexpr uint32_t kUsbBabbleErrorMask =
+            USB_SIE_STATUS_RX_OVERFLOW_BITS
+            | USB_SIE_STATUS_BIT_STUFF_ERROR_BITS
+            | USB_SIE_STATUS_CRC_ERROR_BITS
+            | USB_SIE_STATUS_DATA_SEQ_ERROR_BITS;
+        const uint32_t sie_errors = usb_hw->sie_status & kUsbBabbleErrorMask;
+        if (sie_errors != 0u) {
+            usb_hw->sie_status = sie_errors;
+            usb_note_endpoint_babble(0u);
+        }
+    }
     if (usb_reconnect_grace_until_us != 0 && time_reached(now, usb_reconnect_grace_until_us)) {
         usb_reconnect_grace_until_us = 0;
     }
@@ -1033,6 +1090,7 @@ void tud_hid_report_complete_cb(uint8_t instance, uint8_t const *report, uint16_
     // Xbox 360 persona it is the keyboard, whose completions are not input.
     if (instance == 0 && host_persona_is_native_hid()) {
         host_input_report_complete();
+        usb_note_endpoint_success(0x81u);
     }
     (void) report;
     (void) len;

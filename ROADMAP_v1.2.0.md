@@ -134,7 +134,7 @@
 - `[E]` **041** `[RADIO][Alpha]` Arbitrage strict et temps borné des accès au bus partagé SPI/SDIO avec la puce sans fil `CYW43439` *(déjà en `v1.1.0` : `patch-cyw43.cmake`, `cyw43_bounded_wait.inc`, `wake_on_lan_quiet_gate`)*.
 - `[E]` **042** `[RADIO][Alpha]` Séparation nette des interfaces USB composites (interface manette HID dédiée distincte de l'interface vendeur de contrôle/télémétrie) *(déjà en `v1.1.0` : `usb_descriptors.c`, `VENDOR_BRIDGE_INTERFACE_NUMBER`)*.
 - `[V]` **043** `[RADIO][Alpha]` Validation stricte des `Report ID` et longueurs exactes de rapports HID entrants et sortants avant traitement.
-- `[ ]` **044** `[RADIO][Alpha]` Récupération silencieuse et réinitialisation ciblée des endpoints USB en cas de condition `STALL` répétée ou erreur `Babble`.
+- `[V]` **044** `[RADIO][Alpha]` Récupération silencieuse et réinitialisation ciblée des endpoints USB en cas de condition `STALL` répétée ou erreur `Babble`.
 - `[ ]` **045** `[RADIO][Alpha]` Purge complète des requêtes USB en attente et files d'entrée/audio en vol lors d'une déconnexion physique ou d'une ré-énumération hôte.
 - `[E]` **046** `[RADIO][Beta]` Gestion complète de l'état `USB Suspend` et `Selective Suspend` Windows avec mise en veille ordonnée des flux haptiques/radio *(déjà en `v1.1.0` : `usb.cpp` `tud_suspend_cb` / `usb_pm_poll`)*.
 - `[ ]` **047** `[RADIO][Beta]` Réveil propre sur événement `USB Resume` avec réinitialisation explicite des pointeurs d'anneaux et synchronisation d'état vers l'hôte.
