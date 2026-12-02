@@ -231,6 +231,9 @@ static class AudioHelperTestTone
         fileReader.Volume = Math.Clamp(options.SpeakerVolumePercent, 0, 100) / 100.0f;
         output.PlaybackStopped += (_, _) => playbackStopped.Set();
         output.Init(fileReader);
+        DS5Bridge.AudioHelper.WasapiDuckingGuard.TryDisableCommunicationDucking(
+            device,
+            DS5Bridge.AudioHelper.SessionDirection.Render);
         output.Play();
         if (!playbackStopped.Wait(TimeSpan.FromSeconds(8)))
         {
@@ -397,6 +400,9 @@ static class AudioHelperTestHaptics
         using var output = new WasapiOut(device, AudioClientShareMode.Shared, false, 80);
         waveProvider.AddSamples(pcm, 0, pcm.Length);
         output.Init(waveProvider);
+        DS5Bridge.AudioHelper.WasapiDuckingGuard.TryDisableCommunicationDucking(
+            device,
+            DS5Bridge.AudioHelper.SessionDirection.Render);
         output.Play();
         var frameCount = pcm.Length / Math.Max(1, format.BlockAlign);
         Thread.Sleep(TimeSpan.FromSeconds(frameCount / (double)format.SampleRate) + TimeSpan.FromMilliseconds(120));
@@ -1145,6 +1151,9 @@ sealed class AudioHelper : IDisposable
         };
         hapticsMirrorOutput = new WasapiOut(targetDevice, AudioClientShareMode.Shared, false, 20);
         hapticsMirrorOutput.Init(hapticsMirrorBuffer);
+        DS5Bridge.AudioHelper.WasapiDuckingGuard.TryDisableCommunicationDucking(
+            targetDevice,
+            DS5Bridge.AudioHelper.SessionDirection.Render);
         hapticsMirrorOutput.Play();
         return targetFormat;
     }
