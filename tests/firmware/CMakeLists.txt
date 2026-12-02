@@ -349,6 +349,13 @@ add_executable(bt_l2cap_watchdog_test
 target_include_directories(bt_l2cap_watchdog_test PRIVATE ../../src)
 add_test(NAME bt_l2cap_watchdog_test COMMAND bt_l2cap_watchdog_test)
 
+add_executable(bt_acl_credits_test
+    bt_acl_credits_test.cpp
+    ../../src/bt_acl_credits.cpp
+)
+target_include_directories(bt_acl_credits_test PRIVATE ../../src)
+add_test(NAME bt_acl_credits_test COMMAND bt_acl_credits_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

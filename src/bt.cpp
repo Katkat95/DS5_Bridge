@@ -14,6 +14,7 @@
 
 #include "audio.h"
 #include "bounded_containers.h"
+#include "bt_acl_credits.h"
 #include "bt_afh_monitor.h"
 #include "bt_inquiry_filter.h"
 #include "bt_l2cap_watchdog.h"
@@ -468,6 +469,7 @@ static const hci_cmd_t hci_read_afh_channel_map_cmd = {0x1406, "H"};
 static ds5::bt::BtAfhMonitor bt_afh_monitor;
 static ds5::bt::BtOutputCadenceAdapter bt_output_cadence;
 static ds5::bt::BtL2capWatchdog bt_l2cap_watchdog;
+static ds5::bt::BtAclCreditTracker bt_acl_credits;
 static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static uint16_t hid_control_cid;
 static uint16_t hid_interrupt_cid;
@@ -2413,6 +2415,7 @@ void bt_signal_strength_loop() {
         reset_signal_strength_session();
         bt_afh_monitor.reset();
         bt_output_cadence.reset();
+        bt_acl_credits.reset();
         return;
     }
 
@@ -3475,6 +3478,20 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             break;
         }
 
+        case HCI_EVENT_NUMBER_OF_COMPLETED_PACKETS: {
+            if (size >= 3 && acl_handle != HCI_CON_HANDLE_INVALID) {
+                const uint8_t num_handles = packet[2];
+                for (uint8_t i = 0; i < num_handles && (3u + (i + 1u) * 4u) <= size; ++i) {
+                    const hci_con_handle_t handle = little_endian_read_16(packet, 3 + i * 4);
+                    const uint16_t completed = little_endian_read_16(packet, 5 + i * 4);
+                    if (handle == acl_handle) {
+                        bt_acl_credits.note_completed(completed);
+                    }
+                }
+            }
+            break;
+        }
+
         case HCI_EVENT_CONNECTION_COMPLETE: {
             const uint8_t status = hci_event_connection_complete_get_status(packet);
             if (status == 0) {
@@ -4234,6 +4251,12 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
 
     const uint32_t now = time_us_32();
     critical_section_enter_blocking(&queue_lock);
+    if (!bt_acl_credits.can_send(ds5::bt::BtAclLane::Interrupt)) {
+        const bool pending = output_pending_locked();
+        critical_section_exit(&queue_lock);
+        request_can_send_if_needed(pending);
+        return;
+    }
     if (!select_next_output_packet_locked(interrupt_send_packet, now)) {
         critical_section_exit(&queue_lock);
         return;
@@ -4277,6 +4300,7 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
         }
     } else if (!interrupt_send_packet.data.empty()) {
         critical_section_enter_blocking(&queue_lock);
+        (void)bt_acl_credits.try_acquire(ds5::bt::BtAclLane::Interrupt);
         bt_output_cadence.record_l2cap_send_result(true, now);
         if (interrupt_send_packet.packet_class == OutputPacketState) {
             bt_output_cadence.note_non_critical_sent(now);
@@ -4610,6 +4634,12 @@ static __attribute__((noinline)) void l2cap_packet_handler_cold(
                 bool should_request_interrupt = false;
                 const uint32_t now = time_us_32();
                 critical_section_enter_blocking(&queue_lock);
+                if (!bt_acl_credits.can_send(ds5::bt::BtAclLane::Control)) {
+                    const bool has_more_control = control_pending_locked();
+                    critical_section_exit(&queue_lock);
+                    request_control_can_send_if_needed(has_more_control);
+                    break;
+                }
                 if (!select_next_control_packet_locked(next_packet, now)) {
                     should_request_interrupt = !audio_queue.empty();
                     critical_section_exit(&queue_lock);
@@ -4624,6 +4654,8 @@ static __attribute__((noinline)) void l2cap_packet_handler_cold(
                 uint8_t status = l2cap_send(hid_control_cid, next_packet.data.data(), next_packet.data.size());
                 if (status != 0) {
                     DS5_LOG("[L2CAP] Control Error, Status: 0x%02X\n", status);
+                } else {
+                    (void)bt_acl_credits.try_acquire(ds5::bt::BtAclLane::Control);
                 }
                 request_control_can_send_if_needed(has_more_control && should_request_control);
                 break;

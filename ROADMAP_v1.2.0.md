@@ -152,7 +152,7 @@
 - `[V]` **057** `[RADIO][Beta]` Surveillance de canal `L2CAP` bloqué et purge des tampons de réassemblage lorsqu'une trame fragmentée reste incomplète.
 - `[ ]` **058** `[RADIO][Beta]` Validation systématique de longueur exacte (`78 o`) et du `CRC-32` des trames Bluetooth DualSense (`0x31`) entrantes avant application (après vérification sur révisions DualSense/Edge).
 - `[E]` **059** `[RADIO][Beta]` *Pacing* bidirectionnel des paquets `ACL` afin d'empêcher les trames de sortie haptique/LED d'étouffer les rapports d'entrée 500–1000 Hz *(déjà en `v1.1.0` : `bt_output_send_dispatcher.h`, `output_scheduler.cpp`)*.
-- `[ ]` **060** `[RADIO][Beta]` Suivi applicatif des crédits de paquets en vol (`in-flight ACL credits`, marge réservée au canal contrôle) pour prévenir l'épuisement des tampons internes de `BTstack` / `CYW43439`.
+- `[V]` **060** `[RADIO][Beta]` Suivi applicatif des crédits de paquets en vol (`in-flight ACL credits`, marge réservée au canal contrôle) pour prévenir l'épuisement des tampons internes de `BTstack` / `CYW43439`.
 - `[E]` **061** `[RADIO][Beta]` Gestion propre de l'ouverture/fermeture des canaux `L2CAP` contrôle (`PSM 0x0011`) et interruption (`PSM 0x0013`) en cas de déconnexion asymétrique *(déjà en `v1.1.0` : `bt.cpp`)*.
 - `[ ]` **062** `[RADIO][Beta]` Reconnexion rapide et ordonnée après coupure de portée radio avec remise à zéro immédiate des entrées USB et bascule propre vers *bridge-only*.
 - `[ ]` **063** `[RADIO][Beta]` Détection et élimination des trames d'entrée dupliquées ou hors séquence grâce au compteur de trame DualSense.
