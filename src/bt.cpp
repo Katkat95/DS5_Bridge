@@ -32,6 +32,7 @@
 #include "controller_output_state.h"
 #include "dualsense_output.h"
 #include "output_scheduler.h"
+#include "output_redundancy_filter.h"
 #include "trigger_mode_transition.h"
 #include "trigger_motor_power.h"
 #ifdef ENABLE_COMPANION
@@ -534,6 +535,7 @@ static uint32_t state_pending_since_us = 0;
 static uint8_t state_pending_reason = OutputReasonStateOnly;
 static output_scheduler_counters output_counters{};
 static ds5::trigger_transition::DualTriggerTransitionSmoother trigger_transition_smoother;
+static ds5::output::OutputRedundancyFilter output_redundancy_filter;
 static uint32_t last_bt_send_us = 0;
 static uint32_t last_audio_0x36_send_us = 0;
 static uint32_t non_audio_reports_since_audio = 0;
@@ -603,6 +605,7 @@ static void clear_output_queues_locked() {
     output_counters.consecutive_state_sends = 0;
     classic_rumble_state = ControllerOutputRumbleStateMachine{};
     trigger_transition_smoother.reset();
+    output_redundancy_filter.reset();
 }
 
 static void reset_controller_output_session_locked() {
@@ -4780,6 +4783,10 @@ static void commit_interrupt_output_packet_sent(output_send_packet const &packet
     if (!dualsense_output_transport_report(packet)) {
         return;
     }
+    output_redundancy_filter.record_acked_report(
+        packet.data.data(),
+        static_cast<uint16_t>(packet.data.size())
+    );
     state_report_seq = static_cast<uint8_t>((state_report_seq + 1) & 0x0f);
 }
 
@@ -5671,6 +5678,10 @@ static bool enqueue_state_output(uint8_t *data, uint16_t len, uint8_t reason) {
     }
     const uint32_t now = time_us_32();
     critical_section_enter_blocking(&queue_lock);
+    if (reason == OutputReasonStateOnly && !state_pending && output_redundancy_filter.is_redundant_bt_report(data, len)) {
+        critical_section_exit(&queue_lock);
+        return true;
+    }
     merge_state_output_locked(data, len, now, reason);
     update_queue_depth_counters_locked();
     critical_section_exit(&queue_lock);
@@ -5726,6 +5737,13 @@ bool bt_write_classified_output(uint8_t *data, uint16_t len) {
     // reports share arrival-ordered FIFO scheduling.
     const bool audio_protected = speaker_output_enabled && audio_output_route_protected();
     const bool classic_rumble_transition = output_report_is_classic_rumble_transition(data, len);
+    if (!classic_rumble_transition
+        && !trigger_transition_smoother.in_transition()
+        && urgent_queue.empty()
+        && !state_pending
+        && output_redundancy_filter.is_redundant_common_payload(payload, payload_len)) {
+        return true;
+    }
     const bool enqueued = enqueue_urgent_output(
         data,
         len,

@@ -172,6 +172,13 @@ add_executable(led_current_limiter_test
 target_include_directories(led_current_limiter_test PRIVATE ../../src)
 add_test(NAME led_current_limiter_test COMMAND led_current_limiter_test)
 
+add_executable(output_redundancy_filter_test
+    output_redundancy_filter_test.cpp
+    ../../src/output_redundancy_filter.cpp
+)
+target_include_directories(output_redundancy_filter_test PRIVATE ../../src)
+add_test(NAME output_redundancy_filter_test COMMAND output_redundancy_filter_test)
+
 add_executable(ab_boot_journal_test
     ab_boot_journal_test.cpp
     ../../src/ab_boot_journal.cpp
