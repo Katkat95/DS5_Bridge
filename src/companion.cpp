@@ -32,6 +32,7 @@
 #include "micro_drift_guard.h"
 #include "button_debounce.h"
 #include "imu_filter.h"
+#include "imu_bias_calibrator.h"
 #include "trigger_motor_power.h"
 #include "volatile_purge.h"
 #include "wake_on_lan.h"
@@ -388,6 +389,7 @@ ds5::micro_drift_guard::MicroDriftGuard left_stick_drift_guard{};
 ds5::micro_drift_guard::MicroDriftGuard right_stick_drift_guard{};
 ds5::button_debounce::AsymmetricButtonDebouncer button_debouncer{};
 ds5::imu::ImuProcessor imu_processor{};
+ds5::imu::ImuBiasCalibrator imu_bias_calibrator{};
 bool shortcut_binding_last_pressed[kShortcutBindingCount]{};
 uint32_t shortcut_binding_last_step_us[kShortcutBindingCount]{};
 ds5::home_chord_gate::State home_chord_gate{};
@@ -922,6 +924,7 @@ void restore_defaults() {
     right_stick_drift_guard.reset();
     button_debouncer.reset();
     imu_processor.reset();
+    imu_bias_calibrator.reset();
     std::fill(shortcut_binding_last_pressed, shortcut_binding_last_pressed + kShortcutBindingCount, false);
     std::fill(shortcut_binding_last_step_us, shortcut_binding_last_step_us + kShortcutBindingCount, 0);
     home_chord_gate = {};
@@ -3770,6 +3773,7 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
     report[1] = left_stick.y;
     report[2] = right_stick.x;
     report[3] = right_stick.y;
+    imu_bias_calibrator.process_dualsense_report(report, len);
     imu_processor.process_dualsense_report(report, len);
 }
 

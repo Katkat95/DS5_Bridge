@@ -25,6 +25,7 @@
 #include "micro_drift_guard.h"
 #include "button_debounce.h"
 #include "imu_filter.h"
+#include "imu_bias_calibrator.h"
 #include "usb_audio_render_gain.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -1971,6 +1972,41 @@ void imu_processor_preserves_zero_phase_lag_in_raw_mode_and_filters_when_enabled
     EXPECT_TRUE(second.gyro_x > 1000 && second.gyro_x < 2000);
 }
 
+void imu_bias_calibrator_learns_resting_bias_during_stillness_only() {
+    using ds5::imu::ImuAxes;
+    using ds5::imu::ImuBiasCalibrator;
+    using ds5::imu::ImuBiasConfig;
+
+    ImuBiasCalibrator cal;
+    EXPECT_TRUE(!cal.enabled());
+
+    const ImuAxes resting{18, -12, 7, 0, 8192, 0};
+    const auto raw = cal.apply(resting);
+    EXPECT_EQ(raw.gyro_x, 18);
+    EXPECT_EQ(raw.gyro_y, -12);
+
+    cal.configure(ImuBiasConfig{true, 16u, 32, 96});
+    // First sample establishes previous reference; next 16 still samples complete calibration.
+    for (int i = 0; i < 17; ++i) {
+        (void)cal.apply(resting);
+    }
+    EXPECT_TRUE(cal.calibrated());
+    EXPECT_EQ(cal.bias_gyro_x(), 18);
+    EXPECT_EQ(cal.bias_gyro_y(), -12);
+    EXPECT_EQ(cal.bias_gyro_z(), 7);
+
+    const auto zeroed = cal.apply(resting);
+    EXPECT_EQ(zeroed.gyro_x, 0);
+    EXPECT_EQ(zeroed.gyro_y, 0);
+    EXPECT_EQ(zeroed.gyro_z, 0);
+
+    // Active motion does not overwrite calibrated resting bias.
+    const ImuAxes moving{2000, -1500, 500, 1200, 8192, 300};
+    const auto moved = cal.apply(moving);
+    EXPECT_EQ(moved.gyro_x, 2000 - 18);
+    EXPECT_EQ(cal.bias_gyro_x(), 18);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -2033,6 +2069,7 @@ std::vector<TestCase> tests{
     {"micro drift guard cancels resting drift and bypasses instantly when disabled", micro_drift_guard_cancels_resting_drift_and_bypasses_instantly_when_disabled},
     {"asymmetric button debouncer acts immediately on press and filters release", asymmetric_button_debouncer_acts_immediately_on_press_and_filters_release},
     {"imu processor preserves zero phase lag in raw mode and filters when enabled", imu_processor_preserves_zero_phase_lag_in_raw_mode_and_filters_when_enabled},
+    {"imu bias calibrator learns resting bias during stillness only", imu_bias_calibrator_learns_resting_bias_during_stillness_only},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };
