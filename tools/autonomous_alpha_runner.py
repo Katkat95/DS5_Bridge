@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline-only autonomous Alpha batch runner for DS5_Bridge (Zero Big Bang)."""
+"""Offline-only autonomous Alpha/Beta batch runner for DS5_Bridge (Zero Big Bang)."""
 
 from __future__ import annotations
 
@@ -26,11 +26,19 @@ AGENT_ROLE_MAP = {
     "COMP": "Companion-Catalog-Guard",
 }
 
-# Tasks explicitly gated on physical hardware verification (BOOTSEL / SWD / bench).
-HARDWARE_GATED_IDS = {"003"}
+# Tasks explicitly gated on physical hardware verification (BOOTSEL / SWD / bench / real controller).
+HARDWARE_GATED_IDS = {
+    "003",  # BOOTSEL/SWD target verification
+    "050",  # Physical PC S3 / Modern Standby USB wake verification
+    "058",  # Requires verification on physical DualSense / DualSense Edge revisions
+    "095",  # Requires verification on physical DualSense / DualSense Edge revisions
+    "169",  # Real hardware bench anti-cheat compliance audit
+}
 HARDWARE_KEYWORDS_RE = re.compile(
-    r"\b(SWD|cible réelle|sur cible|banc physique|banc matériel|mesure physique|"
-    r"campagne d'endurance|Vanguard|Easy Anti-Cheat|BattlEye|Ricochet)\b",
+    r"(SWD|BOOTSEL|cible réelle|sur cible|banc physique|banc matériel|banc réel|"
+    r"mesure physique|oscilloscope|sonde (?:de )?courant|latence USB/BT réelle|"
+    r"haut-parleur/VCM physique|VCM physique|campagne d'endurance|Modern Standby|"
+    r"révisions DualSense/Edge|Vanguard|Easy Anti-Cheat|BattlEye|Ricochet)",
     re.IGNORECASE,
 )
 
@@ -45,10 +53,13 @@ class RoadmapTask:
     line_index: int
 
 
-def parse_eligible_alpha_tasks(roadmap_path: Path) -> tuple[list[RoadmapTask], list[tuple[RoadmapTask, str]]]:
+def parse_eligible_tasks(
+    roadmap_path: Path, phase: str = "Alpha"
+) -> tuple[list[RoadmapTask], list[tuple[RoadmapTask, str]]]:
     lines = roadmap_path.read_text(encoding="utf-8").splitlines()
     eligible: list[RoadmapTask] = []
     skipped: list[tuple[RoadmapTask, str]] = []
+    normalized_phase = phase.strip().capitalize()
 
     for idx, line in enumerate(lines):
         match = TASK_PATTERN.match(line.strip())
@@ -57,7 +68,7 @@ def parse_eligible_alpha_tasks(roadmap_path: Path) -> tuple[list[RoadmapTask], l
         if match.group("status") != " ":
             continue
         milestone = match.group("milestone")
-        if "Alpha" not in milestone:
+        if normalized_phase not in milestone:
             continue
 
         task_id = match.group("id")
@@ -73,7 +84,7 @@ def parse_eligible_alpha_tasks(roadmap_path: Path) -> tuple[list[RoadmapTask], l
         )
 
         if task_id in HARDWARE_GATED_IDS:
-            skipped.append((task, "hardware-gated task ID (requires BOOTSEL/SWD target verification)"))
+            skipped.append((task, "hardware-gated task ID (requires physical target/controller/bench verification)"))
             continue
         hw_match = HARDWARE_KEYWORDS_RE.search(desc)
         if hw_match:
@@ -83,6 +94,11 @@ def parse_eligible_alpha_tasks(roadmap_path: Path) -> tuple[list[RoadmapTask], l
         eligible.append(task)
 
     return eligible, skipped
+
+
+def parse_eligible_alpha_tasks(roadmap_path: Path) -> tuple[list[RoadmapTask], list[tuple[RoadmapTask, str]]]:
+    """Backwards-compatible alias for Alpha task parsing."""
+    return parse_eligible_tasks(roadmap_path, phase="Alpha")
 
 
 def build_task_prompt(task: RoadmapTask, retry_error: str | None = None) -> str:
@@ -132,14 +148,18 @@ def build_verification_env(repo_root: Path) -> dict[str, str]:
         str(repo_root.parent / "arm-toolchain" / "bin"),
         str(repo_root / "build_local" / "_deps" / "picotool"),
     ]
+    dotnet_root = repo_root.parent / "dotnet"
+    if dotnet_root.exists() and "DOTNET_ROOT" not in env:
+        env["DOTNET_ROOT"] = str(dotnet_root)
+        extra_paths.append(str(dotnet_root))
     env["PATH"] = os.pathsep.join(extra_paths + [env.get("PATH", "")])
     return env
 
 
-def run_offline_verification(repo_root: Path, env: dict[str, str]) -> tuple[bool, str]:
-    checks: list[tuple[str, list[str] | str, bool]] = [
-        ("Build 4MB (pico2_w)", ["cmake", "--build", "build_local", "--target", "ds5-bridge"], False),
-        ("Build 16MB (waveshare_rp2350b_plus_w)", ["cmake", "--build", "build/waveshare", "--target", "ds5-bridge"], False),
+def run_offline_verification(repo_root: Path, env: dict[str, str], phase: str = "Alpha") -> tuple[bool, str]:
+    checks: list[tuple[str, list[str] | str, bool, Path]] = [
+        ("Build 4MB (pico2_w)", ["cmake", "--build", "build_local", "--target", "ds5-bridge"], False, repo_root),
+        ("Build 16MB (waveshare_rp2350b_plus_w)", ["cmake", "--build", "build/waveshare", "--target", "ds5-bridge"], False, repo_root),
     ]
 
     vcvars = r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
@@ -148,13 +168,23 @@ def run_offline_verification(repo_root: Path, env: dict[str, str]) -> tuple[bool
             "Host unit tests (ctest)",
             f'cmd /c "\"{vcvars}\" > nul && cmake --build build-firmware-tests && ctest --test-dir build-firmware-tests --output-on-failure"',
             True,
+            repo_root,
         ))
     else:
-        checks.append(("Host unit tests (ctest)", ["ctest", "--test-dir", "build-firmware-tests", "--output-on-failure"], False))
+        checks.append(("Host unit tests (ctest)", ["ctest", "--test-dir", "build-firmware-tests", "--output-on-failure"], False, repo_root))
+
+    if phase.strip().capitalize() == "Beta":
+        companion_dir = repo_root / "companion"
+        npm_cmd = "npm.cmd" if os.name == "nt" else "npm"
+        checks.extend([
+            ("Companion typecheck", [npm_cmd, "run", "typecheck"], False, companion_dir),
+            ("Companion vitest", [npm_cmd, "run", "test:companion"], False, companion_dir),
+            (".NET AudioHelper tests", [npm_cmd, "run", "test:native"], False, companion_dir),
+        ])
 
     combined_output: list[str] = []
-    for label, cmd, use_shell in checks:
-        rc, out = run_cmd(cmd, repo_root, env, shell=use_shell)
+    for label, cmd, use_shell, workdir in checks:
+        rc, out = run_cmd(cmd, workdir, env, shell=use_shell)
         combined_output.append(f"=== {label} (rc={rc}) ===\n{out}")
         if rc != 0:
             return False, "\n".join(combined_output)
@@ -207,13 +237,22 @@ def invoke_agent(agent_cmd_template: str, prompt: str, task: RoadmapTask, repo_r
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Offline autonomous Alpha runner for DS5_Bridge.")
+    parser = argparse.ArgumentParser(description="Offline autonomous Alpha/Beta runner for DS5_Bridge.")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--max-tasks", type=int, default=3, help="Maximum Alpha tasks to process per batch (default: 3).")
+    parser.add_argument(
+        "--phase",
+        type=str,
+        choices=["Alpha", "Beta", "alpha", "beta"],
+        default="Alpha",
+        help="Roadmap milestone phase to process (Alpha or Beta, default: Alpha).",
+    )
+    parser.add_argument("--max-tasks", type=int, default=3, help="Maximum tasks to process per batch (default: 3).")
     parser.add_argument("--agent-cmd", type=str, default="", help="Non-interactive agent CLI command template (supports {prompt_file}, {task_id}, {agent_role}).")
-    parser.add_argument("--dry-run", action="store_true", help="List eligible offline Alpha tasks and generated prompts without modifying files.")
+    parser.add_argument("--dry-run", action="store_true", help="List eligible offline tasks and generated prompts without modifying files.")
     args = parser.parse_args()
 
+    phase = args.phase.strip().capitalize()
+    phase_slug = phase.lower()
     repo_root: Path = args.repo_root.resolve()
     roadmap_path = repo_root / "ROADMAP_v1.2.0.md"
     log_path = repo_root / "AUTONOMOUS_LOG.md"
@@ -223,16 +262,19 @@ def main() -> int:
         print(f"ERROR: Missing {roadmap_path}", file=sys.stderr)
         return 1
 
-    eligible, skipped = parse_eligible_alpha_tasks(roadmap_path)
+    eligible, skipped = parse_eligible_tasks(roadmap_path, phase=phase)
     selected = eligible[: max(0, args.max_tasks)]
 
-    print(f"Eligible offline [Alpha] tasks: {len(eligible)} (batch limit: {args.max_tasks})")
-    for task in selected:
-        print(f"  [QUEUE] {task.task_id} | {task.agent_role} | {task.description}")
+    print(f"Eligible offline [{phase}] tasks: {len(eligible)} (batch limit: {args.max_tasks})")
+    display_tasks = eligible if args.dry_run else selected
+    selected_ids = {t.task_id for t in selected}
+    for task in display_tasks:
+        tag = "[QUEUE]" if task.task_id in selected_ids else "[ELIGIBLE]"
+        print(f"  {tag:10s} {task.task_id} | {task.agent_role} | {task.description}")
     if skipped:
         print(f"Filtered out (hardware/target required): {len(skipped)}")
         for task, reason in skipped:
-            print(f"  [SKIP]  {task.task_id} | {task.agent_role} | {reason}")
+            print(f"  [SKIP]     {task.task_id} | {task.agent_role} | {reason}")
 
     if args.dry_run:
         if selected:
@@ -245,10 +287,10 @@ def main() -> int:
         return 2
 
     if not log_path.exists():
-        log_path.write_text("# AUTONOMOUS_LOG.md — Journal d'exécution autonome Alpha\n\n", encoding="utf-8")
+        log_path.write_text(f"# AUTONOMOUS_LOG.md — Journal d'exécution autonome\n\n", encoding="utf-8")
 
     for task in selected:
-        append_log(log_path, f"START task {task.task_id} ({task.agent_role})")
+        append_log(log_path, f"START [{phase}] task {task.task_id} ({task.agent_role})")
         success = False
         last_error = ""
 
@@ -259,7 +301,7 @@ def main() -> int:
                 last_error = f"Agent CLI exited with {rc_agent}:\n{out_agent}"
                 continue
 
-            ok_verify, verify_out = run_offline_verification(repo_root, env)
+            ok_verify, verify_out = run_offline_verification(repo_root, env, phase=phase)
             if ok_verify:
                 success = True
                 break
@@ -267,23 +309,24 @@ def main() -> int:
 
         if not success:
             git_rollback(repo_root, env)
-            append_log(log_path, f"FAIL & ROLLBACK task {task.task_id}: {last_error.splitlines()[-1] if last_error else 'unknown error'}")
+            append_log(log_path, f"FAIL & ROLLBACK [{phase}] task {task.task_id}: {last_error.splitlines()[-1] if last_error else 'unknown error'}")
             print(f"Task {task.task_id} FAILED. Full rollback executed; see AUTONOMOUS_LOG.md.", file=sys.stderr)
             return 1
 
         mark_task_verified(roadmap_path, task.task_id)
         run_cmd(["git", "add", "-A", "--", ".", ":!AUTONOMOUS_LOG.md"], repo_root, env)
+        commit_msg = f"feat({phase_slug}): complete task {task.task_id}"
         rc_commit, out_commit = run_cmd(
-            ["git", "commit", "-m", f"feat(alpha): complete task {task.task_id}"],
+            ["git", "commit", "-m", commit_msg],
             repo_root,
             env,
         )
         if rc_commit != 0:
             git_rollback(repo_root, env)
-            append_log(log_path, f"COMMIT FAIL & ROLLBACK task {task.task_id}: {out_commit}")
+            append_log(log_path, f"COMMIT FAIL & ROLLBACK [{phase}] task {task.task_id}: {out_commit}")
             return 1
 
-        append_log(log_path, f"PASS & COMMIT task {task.task_id} -> feat(alpha): complete task {task.task_id}")
+        append_log(log_path, f"PASS & COMMIT [{phase}] task {task.task_id} -> {commit_msg}")
         print(f"Task {task.task_id} PASSED and committed locally.")
 
     return 0
