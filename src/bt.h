@@ -7,6 +7,7 @@
 #define DS5_BRIDGE_BT_H
 
 #include <cstdint>
+#include "bt_radio_telemetry.h"
 
 enum CHANNEL_TYPE {
     INTERRUPT,
@@ -45,8 +46,10 @@ bool bt_is_controller_connected();
 uint8_t bt_controller_type();
 int8_t bt_get_signal_strength();
 bool bt_has_signal_strength();
+int8_t bt_get_smoothed_signal_strength();
 bool bt_afh_band_degraded();
 uint8_t bt_afh_active_channel_count();
+void bt_get_radio_telemetry(ds5::bt::BtRadioTelemetrySnapshot *snapshot);
 bool bt_disconnect();
 bool bt_disconnect_with_intent(BtControllerDisconnectIntent intent);
 bool bt_expected_disconnect_pending();

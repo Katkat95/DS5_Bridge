@@ -25,6 +25,7 @@ export const REPORT_ID = {
   FIRMWARE_LOG: 0x0e,
   BOOTLOADER_AUTHORIZATION: 0x12,
   RESET_EVIDENCE: 0x13,
+  RADIO_TELEMETRY: 0x14,
   WAKE_ON_LAN: 0x1d
 } as const;
 
@@ -543,6 +544,25 @@ export interface BridgeStatusPayload {
   };
   hostPersonaMode: HostPersonaMode;
   supportedHostPersonaModes: HostPersonaMode[];
+  protocolVersion: string;
+}
+
+export interface BridgeRadioTelemetryPayload {
+  controllerConnected: boolean;
+  rawRssiDbm: number | null;
+  smoothedRssiDbm: number | null;
+  linkQuality: number | null;
+  afhSupported: boolean;
+  afhMapValid: boolean;
+  afhEnabled: boolean;
+  afhBandDegraded: boolean;
+  afhActiveChannels: number;
+  cadenceAlertLevel: number;
+  txPacketLossCount: number;
+  txRetransmissionCount: number;
+  rxPacketLossCount: number;
+  afhDegradedEvents: number;
+  throttledDeferrals: number;
   protocolVersion: string;
 }
 
@@ -1358,6 +1378,36 @@ export function parseDeviceIdentityReport(
     controllerName: controllerName.length > 0 ? controllerName : null,
     vendorId: vendorId === 0 ? null : vendorId,
     productId: productId === 0 ? null : productId,
+    protocolVersion: `${report[5]}.${report[6]}`
+  };
+}
+
+export function parseRadioTelemetryReport(
+  report: ArrayLike<number>
+): BridgeRadioTelemetryPayload {
+  assertReport(report, REPORT_ID.RADIO_TELEMETRY);
+  assertVersion(report);
+
+  const flags = report[8];
+  const rssiValid = (flags & 0x01) !== 0;
+  const linkQualityValid = (flags & 0x02) !== 0;
+
+  return {
+    controllerConnected: report[7] === 1,
+    rawRssiDbm: rssiValid ? (report[9] << 24) >> 24 : null,
+    smoothedRssiDbm: rssiValid ? (report[10] << 24) >> 24 : null,
+    linkQuality: linkQualityValid ? report[11] : null,
+    afhSupported: (flags & 0x04) !== 0,
+    afhMapValid: (flags & 0x08) !== 0,
+    afhEnabled: (flags & 0x10) !== 0,
+    afhBandDegraded: (flags & 0x20) !== 0,
+    afhActiveChannels: report[12],
+    cadenceAlertLevel: report[13],
+    txPacketLossCount: readU32(report, 15),
+    txRetransmissionCount: readU32(report, 19),
+    rxPacketLossCount: readU32(report, 23),
+    afhDegradedEvents: readU32(report, 27),
+    throttledDeferrals: readU32(report, 31),
     protocolVersion: `${report[5]}.${report[6]}`
   };
 }

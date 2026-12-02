@@ -32,6 +32,7 @@ import {
   parseFeedbackTraceReport,
   parseFirmwareLogReport,
   parseDeviceIdentityReport,
+  parseRadioTelemetryReport,
   parseCompanionInputReport,
   parseTriggerTraceReport,
   parseStatusReport,
@@ -779,6 +780,41 @@ describe('companion protocol', () => {
       micPlcCount: 6,
       micUsbStreaming: true,
       protocolVersion: '1.2'
+    });
+  });
+
+  it('parses radio link quality telemetry reports with smoothed RSSI, loss/retransmission counters, and AFH state', () => {
+    const report = baseReport(REPORT_ID.RADIO_TELEMETRY);
+    report[7] = 1;
+    report[8] = 0x01 | 0x02 | 0x04 | 0x08 | 0x10 | 0x20;
+    report[9] = (-58) & 0xff;
+    report[10] = (-54) & 0xff;
+    report[11] = 184;
+    report[12] = 24;
+    report[13] = 1;
+    writeU32(report, 15, 7);
+    writeU32(report, 19, 3);
+    writeU32(report, 23, 1);
+    writeU32(report, 27, 4);
+    writeU32(report, 31, 9);
+
+    expect(parseRadioTelemetryReport(report)).toEqual({
+      controllerConnected: true,
+      rawRssiDbm: -58,
+      smoothedRssiDbm: -54,
+      linkQuality: 184,
+      afhSupported: true,
+      afhMapValid: true,
+      afhEnabled: true,
+      afhBandDegraded: true,
+      afhActiveChannels: 24,
+      cadenceAlertLevel: 1,
+      txPacketLossCount: 7,
+      txRetransmissionCount: 3,
+      rxPacketLossCount: 1,
+      afhDegradedEvents: 4,
+      throttledDeferrals: 9,
+      protocolVersion: `${PROTOCOL_MAJOR}.${PROTOCOL_MINOR}`
     });
   });
 

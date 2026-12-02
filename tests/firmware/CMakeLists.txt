@@ -377,6 +377,15 @@ add_executable(bt_reconnect_backoff_test
 target_include_directories(bt_reconnect_backoff_test PRIVATE ../../src)
 add_test(NAME bt_reconnect_backoff_test COMMAND bt_reconnect_backoff_test)
 
+add_executable(bt_radio_telemetry_test
+    bt_radio_telemetry_test.cpp
+    ../../src/bt_radio_telemetry.cpp
+    ../../src/bt_afh_monitor.cpp
+    ../../src/bt_output_cadence.cpp
+)
+target_include_directories(bt_radio_telemetry_test PRIVATE ../../src)
+add_test(NAME bt_radio_telemetry_test COMMAND bt_radio_telemetry_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

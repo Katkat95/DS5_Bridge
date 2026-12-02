@@ -21,6 +21,7 @@
 #include "bt_link_key_purge.h"
 #include "bt_output_cadence.h"
 #include "bt_output_send_dispatcher.h"
+#include "bt_radio_telemetry.h"
 #include "bt_range_reconnect.h"
 #include "bt_reconnect_backoff.h"
 #include "classic_rumble_delivery_policy.h"
@@ -470,6 +471,7 @@ static const hci_cmd_t wake_read_scan_enable = {0x0c19, ""};
 static const hci_cmd_t hci_read_afh_channel_map_cmd = {0x1406, "H"};
 static ds5::bt::BtAfhMonitor bt_afh_monitor;
 static ds5::bt::BtOutputCadenceAdapter bt_output_cadence;
+static ds5::bt::BtRadioTelemetry bt_radio_telemetry;
 static ds5::bt::BtL2capWatchdog bt_l2cap_watchdog;
 static ds5::bt::BtAclCreditTracker bt_acl_credits;
 static ds5::bt::BtRangeReconnectCoordinator bt_range_reconnect;
@@ -672,6 +674,7 @@ static void reset_signal_strength_session() {
     bt_rssi_pending_epoch = 0;
     bt_rssi_last_activity_us = 0;
     bt_rssi_last_request_us = 0;
+    bt_radio_telemetry.reset();
 }
 
 static void arm_signal_strength_idle_epoch(uint64_t now_us) {
@@ -1710,6 +1713,10 @@ bool bt_has_signal_strength() {
     return bt_rssi_known;
 }
 
+int8_t bt_get_smoothed_signal_strength() {
+    return bt_radio_telemetry.smoothed_rssi_dbm();
+}
+
 bool bt_pairing_active() {
     return pairing_window_active;
 }
@@ -1728,6 +1735,16 @@ bool bt_afh_band_degraded() {
 
 uint8_t bt_afh_active_channel_count() {
     return bt_afh_monitor.snapshot().active_channels;
+}
+
+void bt_get_radio_telemetry(ds5::bt::BtRadioTelemetrySnapshot *snapshot) {
+    if (snapshot == nullptr) {
+        return;
+    }
+    *snapshot = bt_radio_telemetry.snapshot(
+        bt_afh_monitor.snapshot(),
+        bt_output_cadence.snapshot()
+    );
 }
 
 bool bt_get_device_identity(BtDeviceIdentitySnapshot *snapshot) {
@@ -3934,6 +3951,7 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             if (handle == acl_handle) {
                 bt_rssi = static_cast<int8_t>(gap_event_rssi_measurement_get_rssi(packet));
                 bt_rssi_known = true;
+                bt_radio_telemetry.record_rssi(bt_rssi);
                 bt_rssi_request_pending = false;
                 if (bt_rssi_pending_epoch == bt_rssi_idle_epoch) {
                     bt_rssi_idle_epoch_armed = false;
@@ -4316,6 +4334,7 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
         }
         critical_section_exit(&queue_lock);
         if (requeue_managed_rumble_on_send_failure(interrupt_send_packet, now)) {
+            bt_radio_telemetry.record_tx_retransmission();
             // The failed transition remains at the head until its bounded
             // backoff expires. Audio may continue meanwhile.
             critical_section_enter_blocking(&queue_lock);

@@ -157,7 +157,7 @@
 - `[V]` **062** `[RADIO][Beta]` Reconnexion rapide et ordonnée après coupure de portée radio avec remise à zéro immédiate des entrées USB et bascule propre vers *bridge-only*.
 - `[V]` **063** `[RADIO][Beta]` Détection et élimination des trames d'entrée dupliquées ou hors séquence grâce au compteur de trame DualSense.
 - `[V]` **064** `[RADIO][Beta]` Protection contre les tempêtes de reconnexion Bluetooth (temporisation progressive bornée entre tentatives en cas de rejet répété).
-- `[ ]` **065** `[RADIO][Beta]` Exposition d'indicateurs de qualité de lien radio (RSSI lissé, compteurs de perte/retransmission, état AFH) dans la télémétrie sans injecter de gigue en jeu actif.
+- `[V]` **065** `[RADIO][Beta]` Exposition d'indicateurs de qualité de lien radio (RSSI lissé, compteurs de perte/retransmission, état AFH) dans la télémétrie sans injecter de gigue en jeu actif.
 
 ### 4.3 Sous-lot 2C — Transport Hybride & Alimentation Contrôleur (`RADIO` — Jalon `Beta`)
 - `[E]` **066** `[RADIO][Beta]` Détection du branchement d'un câble USB-C de charge sur la manette pendant une session sans fil sans perte de contrôle *(déjà en `v1.1.0` : `dualsense_input_decoder.cpp`, `dualsense_battery_status.h`)*.

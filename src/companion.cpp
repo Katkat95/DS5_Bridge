@@ -1942,6 +1942,23 @@ uint16_t build_reset_evidence(uint8_t *buffer, uint16_t reqlen) {
     return COMPANION_PAYLOAD_SIZE;
 }
 
+uint16_t build_radio_telemetry(uint8_t *buffer, uint16_t reqlen) {
+    if (reqlen < COMPANION_PAYLOAD_SIZE) {
+        return 0;
+    }
+
+    memset(buffer, 0, COMPANION_PAYLOAD_SIZE);
+    write_magic_and_version(buffer);
+    ds5::bt::BtRadioTelemetrySnapshot snapshot{};
+    bt_get_radio_telemetry(&snapshot);
+    ds5::bt::encode_radio_telemetry_fields(
+        snapshot,
+        bt_is_controller_connected(),
+        buffer
+    );
+    return COMPANION_PAYLOAD_SIZE;
+}
+
 uint16_t build_input_report(uint8_t *buffer, uint16_t reqlen) {
     if (reqlen < COMPANION_PAYLOAD_SIZE) {
         return 0;
@@ -3927,6 +3944,8 @@ uint16_t companion_get_report(uint8_t report_id, hid_report_type_t report_type, 
             return build_bootloader_authorization(buffer, reqlen);
         case COMPANION_REPORT_RESET_EVIDENCE:
             return build_reset_evidence(buffer, reqlen);
+        case COMPANION_REPORT_RADIO_TELEMETRY:
+            return build_radio_telemetry(buffer, reqlen);
 #if DS5_TRIGGER_TRACE_ENABLED
         case COMPANION_REPORT_TRIGGER_TRACE:
             return build_trigger_trace(buffer, reqlen);
