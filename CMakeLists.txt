@@ -145,6 +145,7 @@ add_executable(ds5-bridge
         src/bt_acl_credits.cpp
         src/bt_afh_monitor.cpp
         src/bt_inquiry_filter.cpp
+        src/bt_input_sequence_filter.cpp
         src/bt_l2cap_watchdog.cpp
         src/bt_link_key_purge.cpp
         src/bt_output_cadence.cpp

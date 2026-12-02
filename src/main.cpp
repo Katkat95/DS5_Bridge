@@ -17,6 +17,7 @@
 #include "resample.h"
 #include "audio.h"
 #include "battery_led_indicator.h"
+#include "bt_input_sequence_filter.h"
 #include "hardware_profile.h"
 #include "usb.h"
 #include "usb_control_report_isolation.h"
@@ -500,7 +501,10 @@ void host_input_note_usb_mounted() {
     host_input_fallback_until_us = 0;
 }
 
+static ds5::bt::BtInputSequenceFilter bt_input_sequence_filter;
+
 void reset_controller_input_report_cache() {
+    bt_input_sequence_filter.reset();
     controller_input_receive_batch.clear();
     BridgeControllerState default_state{};
     (void)dualsense_decode_usb_input_report(
@@ -638,6 +642,10 @@ void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
     }
 
     if (len < 3 + sizeof(interrupt_in_data)) {
+        return;
+    }
+
+    if (bt_input_sequence_filter.evaluate((data + 3)[6]) != ds5::bt::SequenceDecision::Accept) {
         return;
     }
 

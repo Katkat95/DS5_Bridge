@@ -363,6 +363,13 @@ add_executable(bt_range_reconnect_test
 target_include_directories(bt_range_reconnect_test PRIVATE ../../src)
 add_test(NAME bt_range_reconnect_test COMMAND bt_range_reconnect_test)
 
+add_executable(bt_input_sequence_filter_test
+    bt_input_sequence_filter_test.cpp
+    ../../src/bt_input_sequence_filter.cpp
+)
+target_include_directories(bt_input_sequence_filter_test PRIVATE ../../src)
+add_test(NAME bt_input_sequence_filter_test COMMAND bt_input_sequence_filter_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
