@@ -142,6 +142,7 @@ add_executable(ds5-bridge
         src/ab_auto_rollback_target.cpp
         src/ab_boot_journal.cpp
         src/ab_boot_journal_flash.cpp
+        src/fault_crumb_noinit.cpp
         src/flash_bounds_ops.cpp
         src/flash_slot_remap.cpp
         src/mpu_xn_target.cpp

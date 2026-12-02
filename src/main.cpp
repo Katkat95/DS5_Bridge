@@ -26,6 +26,7 @@
 #include "dualsense_input_decoder.h"
 #include "dualsense_output.h"
 #include "ab_auto_rollback_target.h"
+#include "fault_crumb_noinit.h"
 #include "firmware_log.h"
 #include "flash_slot_remap.h"
 #include "mpu_xn_target.h"
@@ -962,6 +963,7 @@ int main() {
     watchdog_enable(4000, true);
     ds5::ab_rollback::ab_auto_rollback_boot_eval();
     watchdog_telemetry_boot_capture();
+    ds5::fault_crumb::fault_crumb_boot_capture(watchdog_enable_caused_reboot());
     {
         // Synthetic persona identities are per bridge, so Steam and SDL never
         // merge two bridges into one controller. Set before USB enumerates.
