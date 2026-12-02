@@ -2612,6 +2612,34 @@ void assert_competitive_fast_path_short_circuits_secondary_processing(
     }
 }
 
+void assert_fast_path_is_float_free_and_no_double_promotion(
+    std::filesystem::path const &root
+) {
+    const auto cmake_txt = read_text(root / "CMakeLists.txt");
+    const auto companion_cpp = read_text(root / "src" / "companion.cpp");
+    const std::string report_fn = extract_between(
+        companion_cpp,
+        "void companion_process_controller_report(",
+        "\nvoid companion_update_controller_report("
+    );
+    const std::string fast_path_segment = extract_between(
+        report_fn,
+        "void companion_process_controller_report(",
+        "if (competitive_fast_path_enabled) {\n        return;\n    }"
+    );
+    if (
+        cmake_txt.find("-Werror=double-promotion") == std::string::npos
+        || fast_path_segment.find("float") != std::string::npos
+        || fast_path_segment.find("double") != std::string::npos
+        || fast_path_segment.find("radial_deadzone") != std::string::npos
+        || fast_path_segment.find("imu_") != std::string::npos
+    ) {
+        throw std::runtime_error(
+            "Fast-Path must be float/double-free and CMake must enforce -Werror=double-promotion"
+        );
+    }
+}
+
 int main() {
     try {
         const auto source_root = std::filesystem::path(DS5_SOURCE_ROOT);
@@ -2652,6 +2680,7 @@ int main() {
         assert_bluetooth_input_is_handed_off_after_the_poll(source_root);
         assert_runtime_objects_run_from_sram(source_root);
         assert_competitive_fast_path_short_circuits_secondary_processing(source_root);
+        assert_fast_path_is_float_free_and_no_double_promotion(source_root);
 
         if (bcd_device != kExpectedUsbDeviceRevision) {
             std::cerr << "USB bcdDevice changed unexpectedly. Expected 0x" << std::hex

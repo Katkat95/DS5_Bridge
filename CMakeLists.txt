@@ -592,7 +592,7 @@ set_source_files_properties(src/ram_mem.c PROPERTIES COMPILE_OPTIONS
         "-fno-builtin;-fno-tree-loop-distribute-patterns"
 )
 
-target_compile_options(ds5-bridge PRIVATE -fsigned-char)
+target_compile_options(ds5-bridge PRIVATE -fsigned-char -Werror=double-promotion)
 target_compile_definitions(wdl_resampler PRIVATE
         WDL_RESAMPLE_TYPE=float
 )

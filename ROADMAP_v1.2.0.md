@@ -202,7 +202,7 @@
 ### 5.3 Sous-lot 3C — Mode Compétitif & Chemin Rapide (`FW` — Jalon `Beta` / `RC`)
 - `[V]` **096** `[FW][Beta]` Mode compétitif `Zero-DSP / Direct-Register Fast-Path` court-circuitant tout traitement secondaire (`chords`, deadzones, gestes) sur la chaîne d'entrée.
 - `[V]` **097** `[FW][Beta]` Désactivation automatique des animations LED et effets cosmétiques gourmands en bande passante lorsque le mode compétitif est engagé.
-- `[ ]` **098** `[FW][Beta]` Garantie d'absence de calcul flottant sur le chemin critique compétitif `Fast-Path` (et absence de `double` soft-float sur le chemin standard utilisant la FPU matérielle).
+- `[V]` **098** `[FW][Beta]` Garantie d'absence de calcul flottant sur le chemin critique compétitif `Fast-Path` (et absence de `double` soft-float sur le chemin standard utilisant la FPU matérielle).
 - `[ ]` **099** `[FW][Beta]` Garantie d'un budget d'exécution déterministe par trame HID (`time_us_32`) avec alerte télémétrique en cas de dépassement.
 - `[ ]` **100** `[FW][Beta]` Bascule instantanée et sans coupure d'état entre mode standard et mode compétitif via raccourci ou profil de jeu.
 - `[E]` **101** `[RADIO][Beta]` Inhibition configurable des retours haptiques audio en mode tournoi tout en conservant les entrées brutes à fréquence maximale *(déjà en `v1.1.0` : `companion.cpp` `audio_set_quiet_mode`)*.
