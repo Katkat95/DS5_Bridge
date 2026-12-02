@@ -18,6 +18,7 @@
 #include "persona/host_persona.h"
 #include "usb.h"
 #include "usb_descriptor_mode.h"
+#include "usb_sof_discipline.h"
 #include "utils.h"
 #include "wake_on_lan.h"
 
@@ -70,6 +71,7 @@ static uint32_t usb_sof_frame_seen = 0;
 static uint32_t usb_sof_changed_at_us = 0;
 static uint32_t usb_sof_sampled_at_us = 0;
 static bool usb_sof_idle = false;
+static ds5::usb_sof::UsbSofDiscipline usb_sof_discipline{};
 
 extern "C" {
 uint8_t usb_hid_polling_interval_ms_value = 1;
@@ -188,22 +190,26 @@ static bool usb_bus_idle(uint32_t now) {
     if (!tud_inited()) {
         usb_sof_sampled = false;
         usb_sof_idle = false;
+        usb_sof_discipline.reset();
         return false;
     }
     const uint32_t frame = usb_hw->sof_rd & USB_SOF_RD_BITS;
     const bool stale = static_cast<uint32_t>(now - usb_sof_sampled_at_us) >= USB_SOF_SAMPLE_STALE_US;
     usb_sof_sampled_at_us = now;
     if (stale && usb_sof_sampled && usb_sof_idle && frame == usb_sof_frame_seen) {
+        usb_sof_discipline.observe_sof(frame, now, true);
         return true;
     }
     if (!usb_sof_sampled || stale || frame != usb_sof_frame_seen) {
         usb_sof_sampled = true;
         usb_sof_frame_seen = frame;
         usb_sof_changed_at_us = now;
+        usb_sof_discipline.observe_sof(frame, now, false);
         usb_sof_idle = false;
         return false;
     }
     usb_sof_idle = static_cast<uint32_t>(now - usb_sof_changed_at_us) >= USB_BUS_IDLE_US;
+    usb_sof_discipline.observe_sof(frame, now, usb_sof_idle);
     return usb_sof_idle;
 }
 

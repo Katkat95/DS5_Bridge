@@ -259,6 +259,12 @@ add_executable(spsc_lockfree_ring_test
 target_include_directories(spsc_lockfree_ring_test PRIVATE ../../src)
 add_test(NAME spsc_lockfree_ring_test COMMAND spsc_lockfree_ring_test)
 
+add_executable(usb_sof_discipline_test
+    usb_sof_discipline_test.cpp
+)
+target_include_directories(usb_sof_discipline_test PRIVATE ../../src)
+add_test(NAME usb_sof_discipline_test COMMAND usb_sof_discipline_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
