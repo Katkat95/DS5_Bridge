@@ -144,6 +144,7 @@ add_executable(ds5-bridge
         src/ab_auto_rollback_target.cpp
         src/bt_afh_monitor.cpp
         src/bt_inquiry_filter.cpp
+        src/bt_l2cap_watchdog.cpp
         src/bt_link_key_purge.cpp
         src/bt_output_cadence.cpp
         src/ab_boot_journal.cpp

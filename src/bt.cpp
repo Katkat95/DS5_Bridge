@@ -16,6 +16,7 @@
 #include "bounded_containers.h"
 #include "bt_afh_monitor.h"
 #include "bt_inquiry_filter.h"
+#include "bt_l2cap_watchdog.h"
 #include "bt_link_key_purge.h"
 #include "bt_output_cadence.h"
 #include "bt_output_send_dispatcher.h"
@@ -466,6 +467,7 @@ static const hci_cmd_t wake_read_scan_enable = {0x0c19, ""};
 static const hci_cmd_t hci_read_afh_channel_map_cmd = {0x1406, "H"};
 static ds5::bt::BtAfhMonitor bt_afh_monitor;
 static ds5::bt::BtOutputCadenceAdapter bt_output_cadence;
+static ds5::bt::BtL2capWatchdog bt_l2cap_watchdog;
 static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static uint16_t hid_control_cid;
 static uint16_t hid_interrupt_cid;
@@ -2813,6 +2815,14 @@ void bt_connection_recovery_loop() {
     }
 
     const uint32_t now = time_us_32();
+    (void)bt_l2cap_watchdog.purge_incomplete_if_expired(now);
+    if (bt_l2cap_watchdog.check_interrupt_stall(now)) {
+        interrupt_can_send_event_requested = false;
+        request_can_send_if_needed(true);
+    }
+    if (bt_l2cap_watchdog.check_control_stall(now)) {
+        request_control_can_send_if_needed(true);
+    }
     if (connection_phase == BtConnectionPhase::Disconnecting) {
         service_disconnect_recovery(now);
         return;
@@ -4322,6 +4332,7 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
         // BTstack consumed this channel's request whether or not the
         // notification is admitted, so a deferred wakeup must re-request.
         interrupt_can_send_event_requested = false;
+        bt_l2cap_watchdog.note_interrupt_can_send_now();
     }
     const auto lane = interrupt_lane
         ? ds5::bt::BtOutputSendChannel::Interrupt
@@ -4569,6 +4580,7 @@ static __attribute__((noinline)) void l2cap_packet_handler_cold(
             if (!owned_channel) {
                 break;
             }
+            bt_l2cap_watchdog.purge_reassembly();
             if (connection_phase == BtConnectionPhase::Ready) {
                 connection_phase = BtConnectionPhase::HidOpening;
                 note_connection_phase_started();
@@ -4593,6 +4605,7 @@ static __attribute__((noinline)) void l2cap_packet_handler_cold(
             }
             const uint16_t local_cid = l2cap_event_can_send_now_get_local_cid(packet);
             if (local_cid == hid_control_cid) {
+                bt_l2cap_watchdog.note_control_can_send_now();
                 control_packet next_packet{};
                 bool should_request_interrupt = false;
                 const uint32_t now = time_us_32();
@@ -4715,11 +4728,13 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
                 return;
             }
             interrupt_can_send_event_requested = true;
+            bt_l2cap_watchdog.note_interrupt_send_requested(time_us_32());
             l2cap_request_can_send_now_event(hid_interrupt_cid);
         } else {
             if (hid_control_cid == 0) {
                 return;
             }
+            bt_l2cap_watchdog.note_control_send_requested(time_us_32());
             l2cap_request_can_send_now_event(hid_control_cid);
         }
     });

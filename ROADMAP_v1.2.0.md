@@ -149,7 +149,7 @@
 - `[V]` **054** `[RADIO][Beta]` Seuil minimal de puissance signal (`RSSI`) à l'appairage pour éviter d'accrocher une manette voisine distante.
 - `[V]` **055** `[RADIO][Beta]` Surveillance basse fréquence / hors trafic critique de la carte des canaux `AFH` (si exposée par le firmware `CYW43439`) et détection de dégradation sur la bande 2,4 GHz.
 - `[V]` **056** `[RADIO][Beta]` Adaptation dynamique de la cadence des rapports de sortie non critiques lorsque les indicateurs locaux de perte/retransmission Bluetooth (`l2cap_send` / `Link Quality`) dépassent un seuil d'alerte.
-- `[ ]` **057** `[RADIO][Beta]` Surveillance de canal `L2CAP` bloqué et purge des tampons de réassemblage lorsqu'une trame fragmentée reste incomplète.
+- `[V]` **057** `[RADIO][Beta]` Surveillance de canal `L2CAP` bloqué et purge des tampons de réassemblage lorsqu'une trame fragmentée reste incomplète.
 - `[ ]` **058** `[RADIO][Beta]` Validation systématique de longueur exacte (`78 o`) et du `CRC-32` des trames Bluetooth DualSense (`0x31`) entrantes avant application (après vérification sur révisions DualSense/Edge).
 - `[E]` **059** `[RADIO][Beta]` *Pacing* bidirectionnel des paquets `ACL` afin d'empêcher les trames de sortie haptique/LED d'étouffer les rapports d'entrée 500–1000 Hz *(déjà en `v1.1.0` : `bt_output_send_dispatcher.h`, `output_scheduler.cpp`)*.
 - `[ ]` **060** `[RADIO][Beta]` Suivi applicatif des crédits de paquets en vol (`in-flight ACL credits`, marge réservée au canal contrôle) pour prévenir l'épuisement des tampons internes de `BTstack` / `CYW43439`.
