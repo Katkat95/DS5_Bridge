@@ -213,6 +213,12 @@ add_executable(stack_guard_m33_test
 target_include_directories(stack_guard_m33_test PRIVATE ../../src)
 add_test(NAME stack_guard_m33_test COMMAND stack_guard_m33_test)
 
+add_executable(mpu_xn_policy_test
+    mpu_xn_policy_test.cpp
+)
+target_include_directories(mpu_xn_policy_test PRIVATE ../../src)
+add_test(NAME mpu_xn_policy_test COMMAND mpu_xn_policy_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

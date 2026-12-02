@@ -144,6 +144,7 @@ add_executable(ds5-bridge
         src/ab_boot_journal_flash.cpp
         src/flash_bounds_ops.cpp
         src/flash_slot_remap.cpp
+        src/mpu_xn_target.cpp
         src/nvs_wear_ring.cpp
         src/preflash_image_validator.cpp
         src/reboot_quiesce.cpp

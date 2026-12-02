@@ -28,6 +28,7 @@
 #include "ab_auto_rollback_target.h"
 #include "firmware_log.h"
 #include "flash_slot_remap.h"
+#include "mpu_xn_target.h"
 #include "stack_guard_m33_target.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -956,6 +957,7 @@ int main() {
 
     board_init();
     ds5::stack_guard::arm_core0_stack_guard();
+    (void)ds5::mpu_xn::arm_core0_sram_data_xn();
     ds5::flash_slot::flash_slot_remap_init();
     watchdog_enable(4000, true);
     ds5::ab_rollback::ab_auto_rollback_boot_eval();
