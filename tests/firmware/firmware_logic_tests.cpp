@@ -23,6 +23,7 @@
 #include "output_scheduler.h"
 #include "radial_deadzone.h"
 #include "micro_drift_guard.h"
+#include "button_debounce.h"
 #include "usb_audio_render_gain.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -1882,6 +1883,52 @@ void micro_drift_guard_cancels_resting_drift_and_bypasses_instantly_when_disable
     EXPECT_EQ(raw_again.y, 125);
 }
 
+void asymmetric_button_debouncer_acts_immediately_on_press_and_filters_release() {
+    using ds5::button_debounce::AsymmetricButtonDebouncer;
+
+    AsymmetricButtonDebouncer debouncer;
+    debouncer.set_release_debounce_us(500u);
+
+    constexpr uint32_t kCrossBit = 1u << 5;
+    // Press edge is immediate at t = 1000 us.
+    EXPECT_EQ(debouncer.filter_mask(kCrossBit, 1000u), kCrossBit);
+
+    // Release bounce at t = 1100 us and t = 1450 us stays pressed.
+    EXPECT_EQ(debouncer.filter_mask(0u, 1100u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 1450u), kCrossBit);
+
+    // Re-pressing before 500 us cancels pending release.
+    EXPECT_EQ(debouncer.filter_mask(kCrossBit, 1480u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 1500u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 1999u), kCrossBit);
+
+    // Sustained release >= 500 us from new release start (1500 + 500 = 2000 us).
+    EXPECT_EQ(debouncer.filter_mask(0u, 2000u), 0u);
+
+    // 32-bit microsecond wrap-around.
+    EXPECT_EQ(debouncer.filter_mask(kCrossBit, 0xFFFFFF00u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 0xFFFFFF80u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 0x00000100u), kCrossBit); // 384 us < 500 us
+    EXPECT_EQ(debouncer.filter_mask(0u, 0x00000200u), 0u);        // 640 us >= 500 us
+
+    // DualSense report helper preserves sticks and debounces Cross (report[7] & 0x20).
+    uint8_t report[10]{};
+    report[0] = 0x42;
+    report[7] = 0x28; // Cross + neutral hat
+    debouncer.reset();
+    debouncer.filter_dualsense_report(report, sizeof(report), 1000u);
+    EXPECT_EQ(report[0], 0x42);
+    EXPECT_EQ(report[7], 0x28);
+
+    report[7] = 0x08; // Release bounce at 1200 us
+    debouncer.filter_dualsense_report(report, sizeof(report), 1200u);
+    EXPECT_EQ(report[7], 0x28);
+
+    report[7] = 0x08; // Release completes at 1700 us
+    debouncer.filter_dualsense_report(report, sizeof(report), 1700u);
+    EXPECT_EQ(report[7], 0x08);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -1942,6 +1989,7 @@ std::vector<TestCase> tests{
     {"radial deadzone preserves direction and rescales remaining travel", radial_deadzone_preserves_direction_and_rescales_remaining_travel},
     {"stick calibration applies quadrant compensation and inner outer deadzones", stick_calibration_applies_quadrant_compensation_and_inner_outer_deadzones},
     {"micro drift guard cancels resting drift and bypasses instantly when disabled", micro_drift_guard_cancels_resting_drift_and_bypasses_instantly_when_disabled},
+    {"asymmetric button debouncer acts immediately on press and filters release", asymmetric_button_debouncer_acts_immediately_on_press_and_filters_release},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };

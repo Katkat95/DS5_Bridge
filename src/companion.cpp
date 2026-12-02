@@ -30,6 +30,7 @@
 #include "profile_session_isolation.h"
 #include "radial_deadzone.h"
 #include "micro_drift_guard.h"
+#include "button_debounce.h"
 #include "trigger_motor_power.h"
 #include "volatile_purge.h"
 #include "wake_on_lan.h"
@@ -384,6 +385,7 @@ ds5::radial_deadzone::StickCalibrationConfig left_stick_calibration{};
 ds5::radial_deadzone::StickCalibrationConfig right_stick_calibration{};
 ds5::micro_drift_guard::MicroDriftGuard left_stick_drift_guard{};
 ds5::micro_drift_guard::MicroDriftGuard right_stick_drift_guard{};
+ds5::button_debounce::AsymmetricButtonDebouncer button_debouncer{};
 bool shortcut_binding_last_pressed[kShortcutBindingCount]{};
 uint32_t shortcut_binding_last_step_us[kShortcutBindingCount]{};
 ds5::home_chord_gate::State home_chord_gate{};
@@ -916,6 +918,7 @@ void restore_defaults() {
     right_stick_drift_guard.set_enabled(false);
     left_stick_drift_guard.reset();
     right_stick_drift_guard.reset();
+    button_debouncer.reset();
     std::fill(shortcut_binding_last_pressed, shortcut_binding_last_pressed + kShortcutBindingCount, false);
     std::fill(shortcut_binding_last_step_us, shortcut_binding_last_step_us + kShortcutBindingCount, 0);
     home_chord_gate = {};
@@ -3628,6 +3631,8 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
     if (report == nullptr || len <= 9) {
         return;
     }
+
+    button_debouncer.filter_dualsense_report(report, len, time_us_32());
 
     critical_section_enter_blocking(&companion_report_cs);
     memcpy(last_raw_stick_axes, report, sizeof(last_raw_stick_axes));
