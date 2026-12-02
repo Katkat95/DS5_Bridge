@@ -2100,6 +2100,35 @@ void adaptive_trigger_validator_enforces_mode_force_position_and_frequency_bound
     EXPECT_EQ(payload[36], 0x73u);
 }
 
+void adaptive_trigger_mechanical_endstop_guard_limits_extreme_positions_and_force() {
+    using ds5::adaptive_trigger::ValidationStatus;
+    using ds5::adaptive_trigger::kMaxEndStopContinuousForce;
+    using ds5::adaptive_trigger::kMaxSafeTriggerPosition;
+    using ds5::adaptive_trigger::kMinSafeTriggerPosition;
+    using ds5::adaptive_trigger::validate_and_sanitize_effect;
+
+    uint8_t out[11]{};
+
+    // Continuous (0x01) at resting stop 0 with max force 255 -> clamped.
+    const uint8_t cont[11]{0x01u, 0u, 255u};
+    EXPECT_EQ(validate_and_sanitize_effect(cont, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[1], kMinSafeTriggerPosition);
+    EXPECT_EQ(out[2], kMaxEndStopContinuousForce);
+
+    // Section (0x02) spanning extreme stops [2..255] with force 250 -> clamped.
+    const uint8_t sect[11]{0x02u, 2u, 255u, 250u};
+    EXPECT_EQ(validate_and_sanitize_effect(sect, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[1], kMinSafeTriggerPosition);
+    EXPECT_EQ(out[2], kMaxSafeTriggerPosition);
+    EXPECT_EQ(out[3], kMaxEndStopContinuousForce);
+
+    // Vibration (0x06) at full-bottom stop 252 with amplitude 255 -> clamped.
+    const uint8_t vib[11]{0x06u, 40u, 255u, 252u};
+    EXPECT_EQ(validate_and_sanitize_effect(vib, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[2], kMaxEndStopContinuousForce);
+    EXPECT_EQ(out[3], kMaxSafeTriggerPosition);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -2165,6 +2194,7 @@ std::vector<TestCase> tests{
     {"imu bias calibrator learns resting bias during stillness only", imu_bias_calibrator_learns_resting_bias_during_stillness_only},
     {"trigger input conditioner validates coherence and hair trigger", trigger_input_conditioner_validates_coherence_and_hair_trigger},
     {"adaptive trigger validator enforces mode force position and frequency bounds", adaptive_trigger_validator_enforces_mode_force_position_and_frequency_bounds},
+    {"adaptive trigger mechanical endstop guard limits extreme positions and force", adaptive_trigger_mechanical_endstop_guard_limits_extreme_positions_and_force},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };

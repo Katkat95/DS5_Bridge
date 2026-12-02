@@ -12,6 +12,9 @@ inline constexpr uint8_t kMaxVibrationFrequencyHz = 60u;
 inline constexpr uint8_t kMaxExtendedVibrationFrequencyHz = 120u;
 inline constexpr uint8_t kMaxExtendedStrength = 8u;
 inline constexpr uint8_t kMaxMotorPowerReductionNibble = 7u;
+inline constexpr uint8_t kMinSafeTriggerPosition = 12u;
+inline constexpr uint8_t kMaxSafeTriggerPosition = 240u;
+inline constexpr uint8_t kMaxEndStopContinuousForce = 220u;
 
 enum class ValidationStatus : uint8_t {
     Valid = 0,
@@ -77,6 +80,17 @@ inline ValidationStatus validate_and_sanitize_effect(
             break;
 
         case 0x01u: // Continuous: [1]=start_pos, [2]=force
+            if (buf[1] < kMinSafeTriggerPosition) {
+                buf[1] = kMinSafeTriggerPosition;
+                clamped = true;
+            } else if (buf[1] > kMaxSafeTriggerPosition) {
+                buf[1] = kMaxSafeTriggerPosition;
+                clamped = true;
+            }
+            if (buf[2] > kMaxEndStopContinuousForce) {
+                buf[2] = kMaxEndStopContinuousForce;
+                clamped = true;
+            }
             for (uint16_t i = 3u; i < kTriggerEffectBlockSize; ++i) {
                 if (buf[i] != 0u) {
                     buf[i] = 0u;
@@ -86,8 +100,22 @@ inline ValidationStatus validate_and_sanitize_effect(
             break;
 
         case 0x02u: // Section: [1]=start_pos, [2]=end_pos (>= start_pos), [3]=force
+            if (buf[1] < kMinSafeTriggerPosition) {
+                buf[1] = kMinSafeTriggerPosition;
+                clamped = true;
+            } else if (buf[1] > kMaxSafeTriggerPosition) {
+                buf[1] = kMaxSafeTriggerPosition;
+                clamped = true;
+            }
             if (buf[2] < buf[1]) {
                 buf[2] = buf[1];
+                clamped = true;
+            } else if (buf[2] > kMaxSafeTriggerPosition) {
+                buf[2] = kMaxSafeTriggerPosition;
+                clamped = true;
+            }
+            if (buf[3] > kMaxEndStopContinuousForce) {
+                buf[3] = kMaxEndStopContinuousForce;
                 clamped = true;
             }
             for (uint16_t i = 4u; i < kTriggerEffectBlockSize; ++i) {
@@ -103,8 +131,19 @@ inline ValidationStatus validate_and_sanitize_effect(
                 buf[1] = kMaxVibrationFrequencyHz;
                 clamped = true;
             }
+            if (buf[2] > kMaxEndStopContinuousForce) {
+                buf[2] = kMaxEndStopContinuousForce;
+                clamped = true;
+            }
             if (buf[1] == 0u && buf[2] != 0u) {
                 buf[2] = 0u;
+                clamped = true;
+            }
+            if (buf[3] < kMinSafeTriggerPosition) {
+                buf[3] = kMinSafeTriggerPosition;
+                clamped = true;
+            } else if (buf[3] > kMaxSafeTriggerPosition) {
+                buf[3] = kMaxSafeTriggerPosition;
                 clamped = true;
             }
             for (uint16_t i = 4u; i < kTriggerEffectBlockSize; ++i) {
