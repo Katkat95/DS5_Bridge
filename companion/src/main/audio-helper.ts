@@ -12,6 +12,7 @@ import {
   ExponentialReconnectScheduler,
   HostHeartbeatSupervisor,
   IpcChannelSupervisor,
+  companionIpcHealth,
   isBrokenPipeError,
   releaseIpcProcessHandles
 } from '../shared/ipc-channel-lifecycle';
@@ -363,13 +364,19 @@ export class SystemAudioHapticsEngine extends EventEmitter {
     this.supervisor = new IpcChannelSupervisor(helper, {
       onUnexpectedError: (error) => this.emit('error', error),
       onBroken: (reason) => {
+        if (reason.includes('broken pipe')) {
+          companionIpcHealth.recordBrokenPipe();
+        }
         if (this.process === helper) {
           this.process = null;
           this.supervisor = null;
           this.emit('status', `system audio haptics helper ${reason}`);
           if (!this.intentionallyStopped) {
             const delayMs = this.reconnectScheduler.schedule(
-              () => this.start(this.activeConfig, this.activeHostPersonaMode),
+              () => {
+                companionIpcHealth.recordReconnect();
+                return this.start(this.activeConfig, this.activeHostPersonaMode);
+              },
               (err, attempt) => {
                 const detail = err instanceof Error ? err.message : String(err);
                 this.emit('status', `system audio haptics helper reconnect attempt ${attempt} failed: ${detail}`);
@@ -409,6 +416,7 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   private readonly stoppingHelpers = new WeakSet<ChildProcessWithoutNullStreams>();
   private stdoutBuffer = '';
   private readonly ingressMonitor = new IpcFrameIngressMonitor((summary) => {
+    companionIpcHealth.recordRejectedFrames(1);
     this.emit('status', summary);
   });
   private stderrBuffer = '';
@@ -502,6 +510,9 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
       onUnexpectedError: (error) => this.emit('error', error),
       onBroken: (reason) => {
         this.heartbeat.stop();
+        if (reason.includes('broken pipe')) {
+          companionIpcHealth.recordBrokenPipe();
+        }
         const wasStoppedByCompanion = this.stoppingHelpers.has(helper);
         this.stoppingHelpers.delete(helper);
         if (this.process === helper) {
@@ -515,7 +526,10 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
           this.emit('status', `audio session monitor ${reason}`);
           if (!this.intentionallyStopped) {
             const delayMs = this.reconnectScheduler.schedule(
-              () => this.start(),
+              () => {
+                companionIpcHealth.recordReconnect();
+                return this.start();
+              },
               (err, attempt) => {
                 const detail = err instanceof Error ? err.message : String(err);
                 this.emit('status', `audio session monitor reconnect attempt ${attempt} failed: ${detail}`);
@@ -853,6 +867,7 @@ function runAudioHelperCommandOnce(
   args: string[],
   timeoutMs: number
 ): Promise<{ stdout: string; stderr: string }> {
+  const startedAtMs = Date.now();
   const helper = spawn(command, args, {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -875,6 +890,7 @@ function runAudioHelperCommandOnce(
         }
         reject(error);
       } else {
+        companionIpcHealth.recordRoundTripMs(Date.now() - startedAtMs);
         resolve({ stdout, stderr });
       }
     };

@@ -1,3 +1,5 @@
+import type { IpcHealthCounters } from './types';
+
 export interface IpcStreamLike {
   destroyed?: boolean;
   writable?: boolean;
@@ -457,3 +459,69 @@ export class HostHeartbeatSupervisor {
     };
   }
 }
+
+/**
+ * Tracks IPC health counters (rejected frames, reconnects, broken pipes, round-trip latency)
+ * exposed via `BridgeSnapshot.diagnostics.ipcHealth`.
+ */
+export class IpcHealthTracker {
+  private rejectedFrames = 0;
+  private reconnectCount = 0;
+  private brokenPipeCount = 0;
+  private lastRoundTripMs: number | null = null;
+  private maxRoundTripMs: number | null = null;
+  private totalRoundTripMs = 0;
+  private roundTripSamples = 0;
+
+  recordRejectedFrames(count = 1): void {
+    if (!Number.isFinite(count) || count <= 0) {
+      return;
+    }
+    this.rejectedFrames += Math.round(count);
+  }
+
+  recordReconnect(): void {
+    this.reconnectCount += 1;
+  }
+
+  recordBrokenPipe(): void {
+    this.brokenPipeCount += 1;
+  }
+
+  recordRoundTripMs(latencyMs: number): void {
+    if (!Number.isFinite(latencyMs) || latencyMs < 0) {
+      return;
+    }
+    const rounded = Math.round(latencyMs);
+    this.lastRoundTripMs = rounded;
+    this.maxRoundTripMs = this.maxRoundTripMs === null ? rounded : Math.max(this.maxRoundTripMs, rounded);
+    this.totalRoundTripMs += rounded;
+    this.roundTripSamples += 1;
+  }
+
+  snapshot(): IpcHealthCounters {
+    return {
+      rejectedFrames: this.rejectedFrames,
+      reconnectCount: this.reconnectCount,
+      brokenPipeCount: this.brokenPipeCount,
+      lastRoundTripMs: this.lastRoundTripMs,
+      avgRoundTripMs:
+        this.roundTripSamples > 0
+          ? Math.round(this.totalRoundTripMs / this.roundTripSamples)
+          : null,
+      maxRoundTripMs: this.maxRoundTripMs
+    };
+  }
+
+  reset(): void {
+    this.rejectedFrames = 0;
+    this.reconnectCount = 0;
+    this.brokenPipeCount = 0;
+    this.lastRoundTripMs = null;
+    this.maxRoundTripMs = null;
+    this.totalRoundTripMs = 0;
+    this.roundTripSamples = 0;
+  }
+}
+
+export const companionIpcHealth = new IpcHealthTracker();

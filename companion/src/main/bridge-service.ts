@@ -43,6 +43,7 @@ import {
   normalizeBridgePresetId,
   pollingRateModeValue
 } from '../shared/protocol';
+import { companionIpcHealth } from '../shared/ipc-channel-lifecycle';
 import type {
   AdaptiveTriggerPreviewEffect,
   AudioReactiveHapticsAttack,
@@ -241,6 +242,7 @@ type BridgeDiagnosticsWithoutAudioLog = Omit<
   | 'feedbackTraceLines'
   | 'feedbackTraceDroppedCount'
   | 'audioStatus'
+  | 'ipcHealth'
 >;
 
 type CommandOptions = {
@@ -1819,7 +1821,8 @@ export class BridgeService extends EventEmitter {
       triggerTraceDroppedCount: this.triggerTraceDroppedCount,
       feedbackTraceLines: [...this.feedbackTraceLines],
       feedbackTraceDroppedCount: this.feedbackTraceDroppedCount,
-      audioStatus: this.audioStatus ? { ...this.audioStatus } : null
+      audioStatus: this.audioStatus ? { ...this.audioStatus } : null,
+      ipcHealth: companionIpcHealth.snapshot()
     };
   }
 

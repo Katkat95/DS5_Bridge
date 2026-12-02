@@ -4,6 +4,7 @@ import {
   ExponentialReconnectScheduler,
   HostHeartbeatSupervisor,
   IpcChannelSupervisor,
+  IpcHealthTracker,
   isBrokenPipeError,
   type IpcChildProcessLike,
   type IpcStreamLike
@@ -256,5 +257,37 @@ describe('ipc-channel-lifecycle', () => {
     });
 
     heartbeat.stop();
+  });
+
+  it('tracks rejected frames, reconnects, broken pipes, and round-trip latency', () => {
+    const tracker = new IpcHealthTracker();
+    expect(tracker.snapshot()).toEqual({
+      rejectedFrames: 0,
+      reconnectCount: 0,
+      brokenPipeCount: 0,
+      lastRoundTripMs: null,
+      avgRoundTripMs: null,
+      maxRoundTripMs: null
+    });
+
+    tracker.recordRejectedFrames(3);
+    tracker.recordReconnect();
+    tracker.recordBrokenPipe();
+    tracker.recordRoundTripMs(10);
+    tracker.recordRoundTripMs(20);
+    tracker.recordRoundTripMs(30);
+
+    expect(tracker.snapshot()).toEqual({
+      rejectedFrames: 3,
+      reconnectCount: 1,
+      brokenPipeCount: 1,
+      lastRoundTripMs: 30,
+      avgRoundTripMs: 20,
+      maxRoundTripMs: 30
+    });
+
+    tracker.reset();
+    expect(tracker.snapshot().rejectedFrames).toBe(0);
+    expect(tracker.snapshot().lastRoundTripMs).toBeNull();
   });
 });
