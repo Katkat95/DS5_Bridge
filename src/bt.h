@@ -45,6 +45,8 @@ bool bt_is_controller_connected();
 uint8_t bt_controller_type();
 int8_t bt_get_signal_strength();
 bool bt_has_signal_strength();
+bool bt_afh_band_degraded();
+uint8_t bt_afh_active_channel_count();
 bool bt_disconnect();
 bool bt_disconnect_with_intent(BtControllerDisconnectIntent intent);
 bool bt_expected_disconnect_pending();

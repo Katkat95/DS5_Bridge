@@ -14,6 +14,7 @@
 
 #include "audio.h"
 #include "bounded_containers.h"
+#include "bt_afh_monitor.h"
 #include "bt_inquiry_filter.h"
 #include "bt_link_key_purge.h"
 #include "bt_output_send_dispatcher.h"
@@ -461,6 +462,8 @@ static bool wake_radio_scan_read_pending = false;
 static bool wake_radio_scan_read_stale = false;
 // HCI Read Scan Enable (Core specification, OGF 0x03 / OCF 0x0019).
 static const hci_cmd_t wake_read_scan_enable = {0x0c19, ""};
+static const hci_cmd_t hci_read_afh_channel_map_cmd = {0x1406, "H"};
+static ds5::bt::BtAfhMonitor bt_afh_monitor;
 static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static uint16_t hid_control_cid;
 static uint16_t hid_interrupt_cid;
@@ -1706,6 +1709,14 @@ bool bt_assisted_repairing_active() {
     return bt_link_key_purge_state.assisted_repairing_active();
 }
 
+bool bt_afh_band_degraded() {
+    return bt_afh_monitor.snapshot().band_degraded;
+}
+
+uint8_t bt_afh_active_channel_count() {
+    return bt_afh_monitor.snapshot().active_channels;
+}
+
 bool bt_get_device_identity(BtDeviceIdentitySnapshot *snapshot) {
     if (snapshot == nullptr) {
         return false;
@@ -2396,6 +2407,7 @@ void bt_lightbar_loop() {
 void bt_signal_strength_loop() {
     if (acl_handle == HCI_CON_HANDLE_INVALID || hid_interrupt_cid == 0) {
         reset_signal_strength_session();
+        bt_afh_monitor.reset();
         return;
     }
 
@@ -2412,6 +2424,18 @@ void bt_signal_strength_loop() {
             } else {
                 bt_rssi_idle_epoch_armed = false;
             }
+        }
+    }
+
+    const bool critical_traffic = audio_recent() || usb_speaker_streaming_active();
+    if (
+        !critical_traffic
+        && now - bt_rssi_last_activity_us >= RSSI_INPUT_IDLE_GRACE_US
+        && bt_afh_monitor.should_poll(now, true, false)
+        && hci_can_send_command_packet_now()
+    ) {
+        if (hci_send_cmd(&hci_read_afh_channel_map_cmd, acl_handle) == ERROR_CODE_SUCCESS) {
+            bt_afh_monitor.note_poll_issued(now);
         }
     }
 
@@ -3418,6 +3442,18 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                     && size >= 7
                     && status == ERROR_CODE_SUCCESS
                     && hci_event_command_complete_get_return_parameters(packet)[1] == 0;
+            } else if (opcode == hci_read_afh_channel_map_cmd.opcode) {
+                uint8_t const *params = hci_event_command_complete_get_return_parameters(packet);
+                if (status == ERROR_CODE_SUCCESS && size >= 19) {
+                    std::array<uint8_t, ds5::bt::kAfhMapBytes> map{};
+                    memcpy(map.data(), params + 4, ds5::bt::kAfhMapBytes);
+                    bt_afh_monitor.update_channel_map(params[3] != 0u, map);
+                } else if (
+                    status == ERROR_CODE_UNKNOWN_HCI_COMMAND
+                    || status == ERROR_CODE_UNSUPPORTED_FEATURE_OR_PARAMETER_VALUE
+                ) {
+                    bt_afh_monitor.note_unsupported();
+                }
             }
             DS5_LOG("[HCI] CmdComplete %s(0x%04X) status=0x%02X\n", opcode_to_str(opcode), opcode, status);
             break;

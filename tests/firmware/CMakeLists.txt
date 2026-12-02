@@ -328,6 +328,13 @@ add_executable(bt_inquiry_filter_test
 target_include_directories(bt_inquiry_filter_test PRIVATE ../../src)
 add_test(NAME bt_inquiry_filter_test COMMAND bt_inquiry_filter_test)
 
+add_executable(bt_afh_monitor_test
+    bt_afh_monitor_test.cpp
+    ../../src/bt_afh_monitor.cpp
+)
+target_include_directories(bt_afh_monitor_test PRIVATE ../../src)
+add_test(NAME bt_afh_monitor_test COMMAND bt_afh_monitor_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
