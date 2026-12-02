@@ -463,6 +463,14 @@ static bool dualsense_feature_report_may_use_bt_passthrough(
     return upstream_type == ControllerTypeDualSense;
 }
 
+void host_input_purge_pending() {
+    controller_input_receive_batch.clear();
+    critical_section_enter_blocking(&report_cs);
+    clear_host_input_delivery();
+    report_dirty = false;
+    critical_section_exit(&report_cs);
+}
+
 void host_input_prepare_persona_switch() {
     controller_input_receive_batch.clear();
     const HostPersonaMode current_persona = host_persona_active();

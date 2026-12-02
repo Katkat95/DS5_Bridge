@@ -129,6 +129,7 @@ add_executable(ds5-bridge
         src/persona/xusb360_usb.cpp
         src/usb.cpp
         src/usb_endpoint_recovery.cpp
+        src/usb_disconnect_purge.cpp
         src/controller_packet_compositor.cpp
         src/controller_output_policy.cpp
         src/controller_output_rumble_state.cpp
@@ -542,7 +543,7 @@ function(relocate_objects_to_ram _suffixes _comment)
 endfunction()
 
 relocate_objects_to_ram(
-        "src/main.cpp.o@src/bt.cpp.o@src/usb.cpp.o@src/usb_endpoint_recovery.cpp.o@src/audio.cpp.o@src/watchdog_telemetry.cpp.o@src/wake_on_lan.cpp.o@src/button_functions.cpp.o@src/kitsune_button_gesture.cpp.o@src/persona/host_persona.cpp.o@src/persona/dualsense_persona.cpp.o@src/persona/ds4_persona.cpp.o@src/persona/xusb360_persona.cpp.o@src/persona/xusb360_usb.cpp.o@src/controller_packet_compositor.cpp.o@src/controller_output_policy.cpp.o@src/controller_output_rumble_state.cpp.o@src/controller_output_state.cpp.o@src/haptics_test_signal.cpp.o@src/firmware_log.cpp.o"
+        "src/main.cpp.o@src/bt.cpp.o@src/usb.cpp.o@src/usb_endpoint_recovery.cpp.o@src/usb_disconnect_purge.cpp.o@src/audio.cpp.o@src/watchdog_telemetry.cpp.o@src/wake_on_lan.cpp.o@src/button_functions.cpp.o@src/kitsune_button_gesture.cpp.o@src/persona/host_persona.cpp.o@src/persona/dualsense_persona.cpp.o@src/persona/ds4_persona.cpp.o@src/persona/xusb360_persona.cpp.o@src/persona/xusb360_usb.cpp.o@src/controller_packet_compositor.cpp.o@src/controller_output_policy.cpp.o@src/controller_output_rumble_state.cpp.o@src/controller_output_state.cpp.o@src/haptics_test_signal.cpp.o@src/firmware_log.cpp.o"
         "Relocating the firmware's runtime objects to SRAM"
 )
 if(ENABLE_COMPANION)

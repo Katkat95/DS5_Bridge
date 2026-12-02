@@ -272,6 +272,13 @@ add_executable(usb_endpoint_recovery_test
 target_include_directories(usb_endpoint_recovery_test PRIVATE ../../src)
 add_test(NAME usb_endpoint_recovery_test COMMAND usb_endpoint_recovery_test)
 
+add_executable(usb_disconnect_purge_test
+    usb_disconnect_purge_test.cpp
+    ../../src/usb_disconnect_purge.cpp
+)
+target_include_directories(usb_disconnect_purge_test PRIVATE ../../src)
+add_test(NAME usb_disconnect_purge_test COMMAND usb_disconnect_purge_test)
+
 add_executable(thermal_guard_test
     thermal_guard_test.cpp
     ../../src/thermal_guard.cpp

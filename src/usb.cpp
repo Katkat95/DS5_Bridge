@@ -18,6 +18,7 @@
 #include "persona/host_persona.h"
 #include "usb.h"
 #include "usb_descriptor_mode.h"
+#include "usb_disconnect_purge.h"
 #include "usb_endpoint_recovery.h"
 #include "usb_sof_discipline.h"
 #include "utils.h"
@@ -228,6 +229,10 @@ static uint8_t hid_polling_interval_for_mode(uint8_t mode) {
 
 static void usb_note_reconnect_disconnect(uint32_t now);
 
+static void usb_reset_audio_class_state();
+static void usb_execute_disconnect_purge(ds5::usb_purge::PurgeReason reason, bool close_endpoints);
+static volatile bool usb_bus_reset_purge_pending = false;
+
 static void usb_begin_descriptor_reconnect(uint32_t now, bool bridge_only) {
     DS5_LOG("[USB] detach (bridge-only=%d) at %lu ms\n", bridge_only ? 1 : 0, usb_log_ms());
     usb_note_reattach_hold(nullptr);
@@ -243,6 +248,7 @@ static void usb_begin_descriptor_reconnect(uint32_t now, bool bridge_only) {
     // RP2's forced VBUS detection does not reset endpoint hardware when only
     // the pull-up is removed. Reclaim DPRAM and publish the local unplug event
     // before presenting a descriptor topology with different interfaces.
+    usb_reset_audio_class_state();
     dcd_edpt_close_all(BOARD_TUD_RHPORT);
     dcd_event_bus_signal(BOARD_TUD_RHPORT, DCD_EVENT_UNPLUGGED, false);
 }
@@ -543,6 +549,7 @@ extern "C" void tud_umount_cb(void) {
     usb_speaker_streaming = false;
     usb_mic_streaming = false;
     usb_line_streaming = false;
+    usb_execute_disconnect_purge(ds5::usb_purge::PurgeReason::PhysicalDisconnect, true);
 }
 
 extern "C" bool tud_audio_set_itf_cb(uint8_t rhport, tusb_control_request_t const *p_request) {
@@ -611,10 +618,32 @@ extern "C" void __not_in_flash_func(tud_event_hook_cb)(uint8_t rhport, uint32_t 
         if (was_mounted) {
             arm_suspend_disconnect(time_us_32());
         }
+        usb_bus_reset_purge_pending = true;
     }
 }
 
 static ds5::usb_recovery::UsbEndpointRecovery usb_endpoint_recovery;
+static ds5::usb_purge::UsbDisconnectPurgeTracker usb_disconnect_purge;
+
+static void usb_purge_close_endpoints() {
+    if (tud_inited()) {
+        dcd_edpt_close_all(BOARD_TUD_RHPORT);
+    }
+}
+
+static void usb_purge_reset_recovery() {
+    usb_endpoint_recovery.reset();
+}
+
+static void usb_execute_disconnect_purge(ds5::usb_purge::PurgeReason reason, bool close_endpoints) {
+    const ds5::usb_purge::PurgeCallbacks callbacks{
+        host_input_purge_pending,
+        usb_reset_audio_class_state,
+        close_endpoints ? usb_purge_close_endpoints : nullptr,
+        usb_purge_reset_recovery,
+    };
+    usb_disconnect_purge.execute(reason, callbacks);
+}
 
 static void usb_execute_endpoint_recovery_action(
     uint8_t ep_addr,
@@ -660,6 +689,10 @@ void usb_note_endpoint_babble(uint8_t ep_addr) {
 
 void usb_pm_poll() {
     const uint32_t now = time_us_32();
+    if (usb_bus_reset_purge_pending) {
+        usb_bus_reset_purge_pending = false;
+        usb_execute_disconnect_purge(ds5::usb_purge::PurgeReason::HostReenumeration, false);
+    }
     if (usb_mounted && tud_inited()) {
         constexpr uint32_t kUsbBabbleErrorMask =
             USB_SIE_STATUS_RX_OVERFLOW_BITS
