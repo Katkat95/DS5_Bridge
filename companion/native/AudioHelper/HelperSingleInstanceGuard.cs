@@ -3,6 +3,9 @@ using System.Text;
 
 internal sealed class HelperSingleInstanceGuard : IDisposable
 {
+    private static readonly object ActiveGate = new();
+    private static readonly HashSet<string> ActiveMutexNames = new(StringComparer.Ordinal);
+
     private readonly Mutex _mutex;
     private bool _disposed;
 
@@ -49,6 +52,15 @@ internal sealed class HelperSingleInstanceGuard : IDisposable
 
     public static bool TryAcquireByName(string mutexName, out HelperSingleInstanceGuard? guard)
     {
+        lock (ActiveGate)
+        {
+            if (!ActiveMutexNames.Add(mutexName))
+            {
+                guard = null;
+                return false;
+            }
+        }
+
         var mutex = new Mutex(initiallyOwned: false, name: mutexName);
         var acquired = false;
         try
@@ -64,6 +76,10 @@ internal sealed class HelperSingleInstanceGuard : IDisposable
 
             if (!acquired)
             {
+                lock (ActiveGate)
+                {
+                    ActiveMutexNames.Remove(mutexName);
+                }
                 mutex.Dispose();
                 guard = null;
                 return false;
@@ -76,6 +92,10 @@ internal sealed class HelperSingleInstanceGuard : IDisposable
         {
             if (!acquired)
             {
+                lock (ActiveGate)
+                {
+                    ActiveMutexNames.Remove(mutexName);
+                }
                 mutex.Dispose();
             }
             throw;
@@ -99,6 +119,10 @@ internal sealed class HelperSingleInstanceGuard : IDisposable
         }
         finally
         {
+            lock (ActiveGate)
+            {
+                ActiveMutexNames.Remove(MutexName);
+            }
             _mutex.Dispose();
         }
     }
