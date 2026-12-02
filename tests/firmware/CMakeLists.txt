@@ -179,6 +179,13 @@ add_executable(firmware_identity_abi_test
 target_include_directories(firmware_identity_abi_test PRIVATE ../../src)
 add_test(NAME firmware_identity_abi_test COMMAND firmware_identity_abi_test)
 
+add_executable(preflash_image_validator_test
+    preflash_image_validator_test.cpp
+    ../../src/preflash_image_validator.cpp
+)
+target_include_directories(preflash_image_validator_test PRIVATE ../../src)
+add_test(NAME preflash_image_validator_test COMMAND preflash_image_validator_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

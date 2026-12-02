@@ -144,6 +144,7 @@ add_executable(ds5-bridge
         src/ab_boot_journal_flash.cpp
         src/flash_bounds_ops.cpp
         src/flash_slot_remap.cpp
+        src/preflash_image_validator.cpp
         src/runtime_fail_fast.cpp
         src/watchdog_telemetry.cpp
         src/wake_on_lan.cpp
