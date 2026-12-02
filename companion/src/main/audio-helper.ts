@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { CompanionDebugConfig, DEBUG_ENV } from './debug-config';
+import { appendBoundedIpcLines, validateIpcJsonLine } from '../shared/ipc-frame-guard';
 import type {
   AudioReactiveHapticsSource,
   AudioReactiveHapticsAttack,
@@ -496,10 +497,9 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   }
 
   private processMonitorStdout(chunk: Buffer, onSnapshot?: () => void): void {
-    this.stdoutBuffer += chunk.toString('utf8');
-    const lines = this.stdoutBuffer.split(/\r?\n/);
-    this.stdoutBuffer = lines.pop() ?? '';
-    for (const line of lines) {
+    const framed = appendBoundedIpcLines(this.stdoutBuffer, chunk.toString('utf8'));
+    this.stdoutBuffer = framed.nextBuffer;
+    for (const line of framed.lines) {
       const sessions = parseAudioHapticsSessionMonitorLine(line);
       if (!sessions) {
         continue;
@@ -552,16 +552,11 @@ function normalizeSystemAudioHapticsConfig(config: SystemAudioHapticsConfig): Sy
 }
 
 function parseAudioHapticsSessionMonitorLine(raw: string): AudioHapticsSession[] | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
+  const checked = validateIpcJsonLine<{ type?: unknown; sessions?: unknown }>(raw);
+  if (!checked.ok || !checked.payload) {
     return null;
   }
-  if (!parsed || typeof parsed !== 'object') {
-    return null;
-  }
-  const message = parsed as { type?: unknown; sessions?: unknown };
+  const message = checked.payload;
   if (message.type !== 'snapshot') {
     return null;
   }

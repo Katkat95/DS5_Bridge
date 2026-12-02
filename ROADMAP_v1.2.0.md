@@ -111,7 +111,7 @@
 - `[V]` **026** `[FW][Alpha]` Détection de sous-tension interne via `POWMAN BOD` RP2350 avec délestage immédiat des charges locales (LED) et atténuation actionneurs pour éviter un *reset* brutal de la puce.
 
 ### 3.4 Sous-lot 1D — IPC Hôte, Supervision & Persistance Atomique (`COMP` — Jalon `Alpha`)
-- `[ ]` **027** `[COMP][Alpha]` Validation stricte d'en-tête/cadrage, de version de schéma et de taille maximale sur chaque trame `IPC` (`Companion` ↔ `AudioHelper.exe` ↔ Pont).
+- `[V]` **027** `[COMP][Alpha]` Validation stricte d'en-tête/cadrage, de version de schéma et de taille maximale sur chaque trame `IPC` (`Companion` ↔ `AudioHelper.exe` ↔ Pont).
 - `[ ]` **028** `[COMP][Alpha]` Rejet silencieux, borné en taille et journalisé des trames `IPC` tronquées, malformées ou hors séquence sans interruption de service.
 - `[ ]` **029** `[COMP][Alpha]` Détection immédiate de rupture de canal IPC (`broken pipe` / sortie processus) et libération complète des handles / requêtes d'E/S en vol.
 - `[ ]` **030** `[COMP][Alpha]` Reconnexion automatique exponentielle et idempotente entre `Companion` et les sous-processus `AudioHelper.exe` après arrêt brutal.
