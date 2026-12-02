@@ -193,6 +193,13 @@ add_executable(slot_image_verifier_test
 target_include_directories(slot_image_verifier_test PRIVATE ../../src)
 add_test(NAME slot_image_verifier_test COMMAND slot_image_verifier_test)
 
+add_executable(reboot_quiesce_test
+    reboot_quiesce_test.cpp
+    ../../src/reboot_quiesce.cpp
+)
+target_include_directories(reboot_quiesce_test PRIVATE ../../src)
+add_test(NAME reboot_quiesce_test COMMAND reboot_quiesce_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

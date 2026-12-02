@@ -16,6 +16,7 @@
 #include "dualsense_battery_status.h"
 #include "firmware_identity_abi.h"
 #include "flash_slot_remap.h"
+#include "reboot_quiesce_target.h"
 #include "firmware_log.h"
 #include "hardware_profile.h"
 #include "home_chord_gate.h"
@@ -2425,6 +2426,7 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
         set_ack(command_id, sequence, static_cast<AckResult>(result.ack));
         if (result.enter_bootloader_after_ack) {
             firmware_log_printf("[Companion] Authorized reboot to BOOTSEL\n");
+            ds5::quiesce::run_target_quiesce();
             reset_usb_boot(0, 0);
         }
         return;
