@@ -10,6 +10,7 @@ import {
 } from '../shared/ipc-frame-guard';
 import {
   ExponentialReconnectScheduler,
+  HostHeartbeatSupervisor,
   IpcChannelSupervisor,
   isBrokenPipeError,
   releaseIpcProcessHandles
@@ -400,6 +401,11 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
     maxDelayMs: 10_000,
     maxAttempts: 8
   });
+  private readonly heartbeat = new HostHeartbeatSupervisor({
+    intervalMs: 5_000,
+    missToleranceCount: 3,
+    cpuSpikeGraceMs: 5_000
+  });
   private readonly stoppingHelpers = new WeakSet<ChildProcessWithoutNullStreams>();
   private stdoutBuffer = '';
   private readonly ingressMonitor = new IpcFrameIngressMonitor((summary) => {
@@ -439,6 +445,7 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   async stop(): Promise<void> {
     this.intentionallyStopped = true;
     this.reconnectScheduler.cancel();
+    this.heartbeat.stop();
     const helper = this.process;
     const supervisor = this.supervisor;
     this.process = null;
@@ -494,6 +501,7 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
     const supervisor = new IpcChannelSupervisor(helper, {
       onUnexpectedError: (error) => this.emit('error', error),
       onBroken: (reason) => {
+        this.heartbeat.stop();
         const wasStoppedByCompanion = this.stoppingHelpers.has(helper);
         this.stoppingHelpers.delete(helper);
         if (this.process === helper) {
@@ -549,6 +557,16 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
           reject(error);
         } else {
           this.reconnectScheduler.reset();
+          this.heartbeat.start(
+            () => this.writeControlLine('refresh', helper),
+            (detail) => {
+              this.emit('status', `audio session monitor ${detail}`);
+              if (!helper.killed) {
+                helper.kill();
+              }
+              supervisor.trip(detail);
+            }
+          );
           resolve();
         }
       };
@@ -603,6 +621,7 @@ export class AudioHapticsSessionMonitor extends EventEmitter {
   }
 
   private processMonitorStdout(chunk: Buffer, onSnapshot?: () => void): void {
+    this.heartbeat.recordActivity();
     const framed = appendBoundedIpcLines(this.stdoutBuffer, chunk.toString('utf8'));
     this.stdoutBuffer = framed.nextBuffer;
     this.ingressMonitor.recordOversizeDrop(framed.droppedOversize);

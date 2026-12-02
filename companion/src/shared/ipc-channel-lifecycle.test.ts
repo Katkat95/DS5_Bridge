@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ExponentialReconnectScheduler,
+  HostHeartbeatSupervisor,
   IpcChannelSupervisor,
   isBrokenPipeError,
   type IpcChildProcessLike,
@@ -196,5 +197,64 @@ describe('ipc-channel-lifecycle', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('absorbs host CPU spikes without false restarts and detects genuine hangs', () => {
+    let nowMs = 1_000;
+    const heartbeat = new HostHeartbeatSupervisor({
+      intervalMs: 1_000,
+      missToleranceCount: 3,
+      cpuSpikeGraceMs: 2_500,
+      now: () => nowMs
+    });
+
+    const pings = vi.fn();
+    const onStalled = vi.fn();
+    heartbeat.start(pings, onStalled);
+
+    // 1. Normal activity resets misses
+    nowMs = 1_500;
+    heartbeat.recordActivity(nowMs);
+    nowMs = 2_000;
+    expect(heartbeat.evaluateTick(pings, nowMs)).toEqual({
+      cpuSpikeAbsorbed: false,
+      consecutiveMisses: 0,
+      stalled: false
+    });
+
+    // 2. Host CPU spike: tick delayed by 2200ms (> 1.5 * 1000ms)
+    nowMs = 4_200;
+    const spikeTick = heartbeat.evaluateTick(pings, nowMs);
+    expect(spikeTick.cpuSpikeAbsorbed).toBe(true);
+    expect(spikeTick.stalled).toBe(false);
+    expect(spikeTick.consecutiveMisses).toBe(0);
+
+    // Next ticks still inside 2500ms spike grace window (4200 + 2500 = 6700)
+    nowMs = 5_200;
+    expect(heartbeat.evaluateTick(pings, nowMs).cpuSpikeAbsorbed).toBe(true);
+    nowMs = 6_200;
+    expect(heartbeat.evaluateTick(pings, nowMs).cpuSpikeAbsorbed).toBe(true);
+
+    // 3. After grace window expires (nowMs = 7200), 3 consecutive missed windows trigger stall
+    nowMs = 7_200;
+    expect(heartbeat.evaluateTick(pings, nowMs)).toEqual({
+      cpuSpikeAbsorbed: false,
+      consecutiveMisses: 1,
+      stalled: false
+    });
+    nowMs = 8_200;
+    expect(heartbeat.evaluateTick(pings, nowMs)).toEqual({
+      cpuSpikeAbsorbed: false,
+      consecutiveMisses: 2,
+      stalled: false
+    });
+    nowMs = 9_200;
+    expect(heartbeat.evaluateTick(pings, nowMs)).toEqual({
+      cpuSpikeAbsorbed: false,
+      consecutiveMisses: 3,
+      stalled: true
+    });
+
+    heartbeat.stop();
   });
 });

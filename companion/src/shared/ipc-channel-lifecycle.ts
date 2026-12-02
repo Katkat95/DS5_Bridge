@@ -326,3 +326,134 @@ export class ExponentialReconnectScheduler {
     return delayMs;
   }
 }
+
+export interface HostHeartbeatOptions {
+  intervalMs?: number;
+  missToleranceCount?: number;
+  cpuSpikeGraceMs?: number;
+  now?: () => number;
+}
+
+export interface HeartbeatTickResult {
+  cpuSpikeAbsorbed: boolean;
+  consecutiveMisses: number;
+  stalled: boolean;
+}
+
+/**
+ * Calibrated host heartbeat supervisor with a tolerance window and event-loop
+ * lag detection so Windows CPU spikes do not cause false helper restarts.
+ */
+export class HostHeartbeatSupervisor {
+  private readonly intervalMs: number;
+  private readonly missToleranceCount: number;
+  private readonly cpuSpikeGraceMs: number;
+  private readonly now: () => number;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private lastActivityMs = 0;
+  private lastTickMs = 0;
+  private spikeGraceUntilMs = 0;
+  private consecutiveMisses = 0;
+  private stalled = false;
+
+  constructor(options: HostHeartbeatOptions = {}) {
+    this.intervalMs = Math.max(100, Math.round(options.intervalMs ?? 5_000));
+    this.missToleranceCount = Math.max(1, Math.round(options.missToleranceCount ?? 3));
+    this.cpuSpikeGraceMs = Math.max(0, Math.round(options.cpuSpikeGraceMs ?? 5_000));
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  start(sendPing: () => void, onStalled: (detail: string) => void): void {
+    this.stop();
+    const current = this.now();
+    this.lastActivityMs = current;
+    this.lastTickMs = current;
+    this.spikeGraceUntilMs = 0;
+    this.consecutiveMisses = 0;
+    this.stalled = false;
+
+    this.timer = setInterval(() => {
+      const result = this.evaluateTick(sendPing);
+      if (result.stalled) {
+        this.stop();
+        onStalled(
+          `heartbeat timeout after ${this.consecutiveMisses} missed windows (tolerance=${this.missToleranceCount}, grace=${this.cpuSpikeGraceMs}ms)`
+        );
+      }
+    }, this.intervalMs);
+    this.timer.unref?.();
+  }
+
+  stop(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
+  recordActivity(timestampMs = this.now()): void {
+    this.lastActivityMs = timestampMs;
+    this.consecutiveMisses = 0;
+    this.stalled = false;
+  }
+
+  getConsecutiveMisses(): number {
+    return this.consecutiveMisses;
+  }
+
+  /**
+   * Evaluates one heartbeat tick; exported for deterministic unit testing.
+   */
+  evaluateTick(sendPing?: () => void, timestampMs = this.now()): HeartbeatTickResult {
+    if (this.stalled) {
+      return {
+        cpuSpikeAbsorbed: false,
+        consecutiveMisses: this.consecutiveMisses,
+        stalled: true
+      };
+    }
+
+    const tickDelta = timestampMs - this.lastTickMs;
+    this.lastTickMs = timestampMs;
+
+    // If the host event loop itself was delayed by >= 1.5x interval, treat it as
+    // a host CPU spike and extend the grace window instead of counting a miss.
+    if (tickDelta > this.intervalMs * 1.5) {
+      this.spikeGraceUntilMs = Math.max(this.spikeGraceUntilMs, timestampMs + this.cpuSpikeGraceMs);
+      sendPing?.();
+      return {
+        cpuSpikeAbsorbed: true,
+        consecutiveMisses: this.consecutiveMisses,
+        stalled: false
+      };
+    }
+
+    if (timestampMs < this.spikeGraceUntilMs) {
+      sendPing?.();
+      return {
+        cpuSpikeAbsorbed: true,
+        consecutiveMisses: this.consecutiveMisses,
+        stalled: false
+      };
+    }
+
+    const idleMs = timestampMs - this.lastActivityMs;
+    if (idleMs >= this.intervalMs) {
+      this.consecutiveMisses += 1;
+      sendPing?.();
+    } else {
+      this.consecutiveMisses = 0;
+    }
+
+    const requiredIdleMs = this.intervalMs * this.missToleranceCount;
+    if (this.consecutiveMisses >= this.missToleranceCount && idleMs >= requiredIdleMs) {
+      this.stalled = true;
+    }
+
+    return {
+      cpuSpikeAbsorbed: false,
+      consecutiveMisses: this.consecutiveMisses,
+      stalled: this.stalled
+    };
+  }
+}
