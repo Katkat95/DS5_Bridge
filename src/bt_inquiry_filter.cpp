@@ -64,6 +64,17 @@ bool is_gamepad_cod(uint32_t cod) noexcept {
     return (cod & 0x001F0Cu) == 0x000508u;
 }
 
+bool has_sufficient_pairing_rssi(
+    bool rssi_available,
+    int8_t rssi_dbm,
+    int8_t min_rssi_dbm
+) noexcept {
+    if (!rssi_available) {
+        return true;
+    }
+    return rssi_dbm >= min_rssi_dbm;
+}
+
 EirSignature parse_eir_signature(uint8_t const *eir, size_t eir_len) noexcept {
     EirSignature sig{};
     if (eir == nullptr || eir_len == 0u) {
@@ -123,9 +134,16 @@ bool should_accept_inquiry_candidate(
     uint8_t const addr[6],
     uint32_t cod,
     uint8_t const *eir,
-    size_t eir_len
+    size_t eir_len,
+    bool rssi_available,
+    int8_t rssi_dbm,
+    int8_t min_rssi_dbm
 ) noexcept {
-    if (addr == nullptr || !is_gamepad_cod(cod)) {
+    if (
+        addr == nullptr
+        || !is_gamepad_cod(cod)
+        || !has_sufficient_pairing_rssi(rssi_available, rssi_dbm, min_rssi_dbm)
+    ) {
         return false;
     }
 

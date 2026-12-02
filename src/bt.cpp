@@ -3192,6 +3192,8 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             uint16_t clock_offset;
             uint8_t const *eir = nullptr;
             size_t eir_len = 0u;
+            bool rssi_available = false;
+            int8_t rssi_dbm = 0;
 
             if (event_type == HCI_EVENT_INQUIRY_RESULT) {
                 cod = hci_event_inquiry_result_get_class_of_device(packet);
@@ -3207,6 +3209,8 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                     hci_event_inquiry_result_with_rssi_get_page_scan_repetition_mode(packet);
                 clock_offset =
                     hci_event_inquiry_result_with_rssi_get_clock_offset(packet);
+                rssi_available = true;
+                rssi_dbm = hci_event_inquiry_result_with_rssi_get_rssi(packet);
             } else {
                 cod = hci_event_extended_inquiry_response_get_class_of_device(packet);
                 hci_event_extended_inquiry_response_get_bd_addr(packet, addr);
@@ -3214,6 +3218,8 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                     hci_event_extended_inquiry_response_get_page_scan_repetition_mode(packet);
                 clock_offset =
                     hci_event_extended_inquiry_response_get_clock_offset(packet);
+                rssi_available = true;
+                rssi_dbm = hci_event_extended_inquiry_response_get_rssi(packet);
                 if (size > 17u) {
                     eir = packet + 17u;
                     eir_len = static_cast<size_t>(size - 17u);
@@ -3225,7 +3231,14 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                 && !device_found
                 && !acl_connection_pending
                 && acl_handle == HCI_CON_HANDLE_INVALID
-                && ds5::bt::should_accept_inquiry_candidate(addr, cod, eir, eir_len)
+                && ds5::bt::should_accept_inquiry_candidate(
+                    addr,
+                    cod,
+                    eir,
+                    eir_len,
+                    rssi_available,
+                    rssi_dbm
+                )
             ) {
                 DS5_LOG("[HCI] Gamepad found: %s (CoD: 0x%06x)\n", bd_addr_to_str(addr), (unsigned int) cod);
                 bd_addr_copy(current_device_addr, addr);

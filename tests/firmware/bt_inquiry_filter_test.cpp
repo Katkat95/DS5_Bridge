@@ -5,8 +5,10 @@
 
 #include "bt_inquiry_filter.h"
 
+using ds5::bt::has_sufficient_pairing_rssi;
 using ds5::bt::is_gamepad_cod;
 using ds5::bt::is_sony_oui;
+using ds5::bt::kMinPairingRssiDbm;
 using ds5::bt::parse_eir_signature;
 using ds5::bt::should_accept_inquiry_candidate;
 
@@ -57,6 +59,14 @@ int main() {
     const auto bad_sig = parse_eir_signature(bad_eir, sizeof(bad_eir));
     assert(!bad_sig.has_local_name);
     assert(should_accept_inquiry_candidate(sony_addr, kDualSenseCod, bad_eir, sizeof(bad_eir)));
+
+    // 5. Minimum RSSI threshold at pairing rejects distant neighbor controllers.
+    assert(has_sufficient_pairing_rssi(false, -120));
+    assert(has_sufficient_pairing_rssi(true, kMinPairingRssiDbm));
+    assert(has_sufficient_pairing_rssi(true, -52));
+    assert(!has_sufficient_pairing_rssi(true, static_cast<int8_t>(kMinPairingRssiDbm - 1)));
+    assert(should_accept_inquiry_candidate(sony_addr, kDualSenseCod, ds_eir.data(), ds_eir.size(), true, -60));
+    assert(!should_accept_inquiry_candidate(sony_addr, kDualSenseCod, ds_eir.data(), ds_eir.size(), true, -88));
 
     return 0;
 }
