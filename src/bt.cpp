@@ -35,6 +35,7 @@
 #include "pico/stdio.h"
 #include "usb.h"
 #include "utils.h"
+#include "volatile_purge.h"
 #include "wake_on_lan.h"
 #include "bsp/board_api.h"
 #include "hardware/watchdog.h"
@@ -5771,4 +5772,18 @@ void init_feature() {
     schedule_feature_prefetch(0x22, 64);
     schedule_feature_prefetch(0x05, 41);
     feature_prefetch_next_us = time_us_32();
+}
+
+void bt_purge_volatile_link_keys(bool full_reset) {
+    ds5::volatile_purge::secure_zero(cleared_controller_addrs, sizeof(cleared_controller_addrs));
+    cleared_controller_addr_count = 0;
+    if (full_reset) {
+        ds5::volatile_purge::secure_zero(current_device_addr, sizeof(current_device_addr));
+        current_device_page_scan_repetition_mode = 0;
+        current_device_clock_offset = 0;
+        pairing_authorized_session = false;
+        pairing_link_key_required = false;
+        current_link_key_persisted = false;
+        stored_link_key_present = false;
+    }
 }

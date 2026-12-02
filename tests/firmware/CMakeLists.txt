@@ -300,6 +300,13 @@ add_executable(hid_report_validator_test
 target_include_directories(hid_report_validator_test PRIVATE ../../src)
 add_test(NAME hid_report_validator_test COMMAND hid_report_validator_test)
 
+add_executable(volatile_purge_test
+    volatile_purge_test.cpp
+    ../../src/volatile_purge.cpp
+)
+target_include_directories(volatile_purge_test PRIVATE ../../src)
+add_test(NAME volatile_purge_test COMMAND volatile_purge_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

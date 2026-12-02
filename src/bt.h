@@ -159,5 +159,6 @@ void bt_output_service_after_usb();
 bool bt_copy_feature_data(uint8_t report_id, uint8_t *buffer, uint16_t capacity, uint16_t *copied);
 void init_feature();
 void set_feature_data(uint8_t reportId, uint8_t const* data,uint16_t len);
+void bt_purge_volatile_link_keys(bool full_reset);
 
 #endif //DS5_BRIDGE_BT_H

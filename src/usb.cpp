@@ -22,6 +22,7 @@
 #include "usb_endpoint_recovery.h"
 #include "usb_sof_discipline.h"
 #include "utils.h"
+#include "volatile_purge_target.h"
 #include "wake_on_lan.h"
 
 uint8_t mute[2]; // 0: speaker/LED fallback, 1: mic/idle-disconnect fallback
@@ -588,6 +589,7 @@ extern "C" void tud_suspend_cb(bool remote_wakeup_en) {
     usb_speaker_streaming = false;
     usb_mic_streaming = false;
     usb_line_streaming = false;
+    (void)ds5::volatile_purge::run_target_volatile_purge(ds5::volatile_purge::PurgeReason::UsbSuspend);
 }
 
 extern "C" void tud_resume_cb(void) {

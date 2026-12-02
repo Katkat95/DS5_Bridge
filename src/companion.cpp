@@ -28,6 +28,7 @@
 #include "profile_switch_gesture.h"
 #include "radial_deadzone.h"
 #include "trigger_motor_power.h"
+#include "volatile_purge.h"
 #include "wake_on_lan.h"
 #include "wake_on_lan_domain.h"
 #include "watchdog_telemetry.h"
@@ -3952,4 +3953,29 @@ void companion_set_report(uint8_t report_id, hid_report_type_t report_type, uint
 
 bool companion_profile_switch_flash_active() {
     return profile_switch_gesture.is_flash_active();
+}
+
+void companion_purge_volatile_secrets(bool full_reset) {
+    ds5::volatile_purge::secure_zero(pending_wake_command, sizeof(pending_wake_command));
+    wake_command_pending = false;
+    ds5::volatile_purge::secure_zero(&bootloader_confirmation_state, sizeof(bootloader_confirmation_state));
+
+    if (full_reset) {
+        ds5::volatile_purge::secure_zero(&bootloader_auth_state, sizeof(bootloader_auth_state));
+    } else {
+        ds5::volatile_purge::secure_zero(&bootloader_auth_state.pending, sizeof(bootloader_auth_state.pending));
+        bootloader_auth_state.enrollment_pending = false;
+        bootloader_auth_state.challenge_active = false;
+        ds5::volatile_purge::secure_zero(bootloader_auth_state.nonce, sizeof(bootloader_auth_state.nonce));
+        bootloader_auth_state.challenge_id = 0;
+        ds5::volatile_purge::secure_zero(
+            bootloader_auth_state.physical_confirmation_sequence,
+            sizeof(bootloader_auth_state.physical_confirmation_sequence)
+        );
+        bootloader_auth_state.physical_confirmation_purpose =
+            ds5::bootloader_authorization::PhysicalConfirmationPurpose::None;
+        bootloader_auth_state.physical_confirmation_confirmed = false;
+        bootloader_auth_state.physical_confirmation_progress = 0;
+        bootloader_auth_state.physical_confirmation_mistakes = 0;
+    }
 }
