@@ -165,6 +165,13 @@ add_executable(trigger_mode_transition_test
 target_include_directories(trigger_mode_transition_test PRIVATE ../../src)
 add_test(NAME trigger_mode_transition_test COMMAND trigger_mode_transition_test)
 
+add_executable(led_current_limiter_test
+    led_current_limiter_test.cpp
+    ../../src/controller_output_policy.cpp
+)
+target_include_directories(led_current_limiter_test PRIVATE ../../src)
+add_test(NAME led_current_limiter_test COMMAND led_current_limiter_test)
+
 add_executable(ab_boot_journal_test
     ab_boot_journal_test.cpp
     ../../src/ab_boot_journal.cpp

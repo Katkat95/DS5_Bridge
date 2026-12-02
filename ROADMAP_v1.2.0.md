@@ -191,7 +191,7 @@
 - `[V]` **086** `[RADIO][Beta]` Validation stricte des paramètres de force, position et fréquence envoyés aux moteurs des gâchettes adaptatives `L2` / `R2` (y compris passthrough jeu `0x31`).
 - `[V]` **087** `[RADIO][Beta]` Bornage de sécurité près des butées mécaniques extrêmes des gâchettes pour limiter l'usure des engrenages et la chauffe.
 - `[V]` **088** `[RADIO][Beta]` Transition douce bornée en fréquence de trames `0x31` lors du changement de mode de gâchette pour éviter les à-coups mécaniques sans saturer `L2CAP`.
-- `[ ]` **089** `[RADIO][Beta]` Limiteur de courant et d'intensité globale des `LED RVB` et indicateurs joueurs en fonction du niveau de batterie et du mode d'alimentation.
+- `[V]` **089** `[RADIO][Beta]` Limiteur de courant et d'intensité globale des `LED RVB` et indicateurs joueurs en fonction du niveau de batterie et du mode d'alimentation.
 - `[E]` **090** `[RADIO][Beta]` Regroupement atomique (*coalescing*) des mises à jour `LED`, indicateurs joueurs, vibration et gâchettes dans un unique rapport `0x31` *(déjà en `v1.1.0` : `bt.cpp` `merge_state_output_locked`)*.
 - `[ ]` **091** `[RADIO][Beta]` Suppression des envois redondants lorsqu'aucun paramètre de sortie (`LED`, gâchette, haptique) n'a évolué depuis la dernière trame acquittée.
 - `[ ]` **092** `[RADIO][Beta]` Priorisation des changements d'état de gâchettes sur les animations LED cosmétiques en cas de congestion radio (`output_scheduler.cpp`).

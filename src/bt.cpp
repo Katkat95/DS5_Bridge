@@ -5156,11 +5156,11 @@ static void apply_player_led_policy_to_payload(uint8_t *payload, uint16_t payloa
     if (payload == nullptr || payload_len <= OUTPUT_PAYLOAD_PLAYER_LEDS_OFFSET) {
         return;
     }
-    if (player_led_enabled) {
-        return;
+    if (!player_led_enabled) {
+        payload[OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET] |= DS_OUTPUT_VALID_FLAG1_PLAYER_INDICATOR_CONTROL_ENABLE;
+        payload[OUTPUT_PAYLOAD_PLAYER_LEDS_OFFSET] = 0;
     }
-    payload[OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET] |= DS_OUTPUT_VALID_FLAG1_PLAYER_INDICATOR_CONTROL_ENABLE;
-    payload[OUTPUT_PAYLOAD_PLAYER_LEDS_OFFSET] = 0;
+    controller_output_policy_apply_led_current_limit_payload(payload, payload_len);
 }
 
 static bool has_unclassified_state_payload_data(uint8_t const *payload, uint16_t payload_len) {

@@ -12,6 +12,12 @@ constexpr uint8_t kPowerFull = 0x02;
 constexpr uint8_t kCriticalSafetyThresholdPercent = 5;
 constexpr uint8_t kLowBatteryAlertThresholdPercent = 15;
 constexpr uint8_t kLowBatteryAlertClearPercent = 25;
+constexpr uint8_t kLedMediumBatteryThresholdPercent = 30;
+constexpr uint16_t kLedMaxRgbSumUsbOrCharging = 765;
+constexpr uint16_t kLedMaxRgbSumBatteryNormal = 480;
+constexpr uint16_t kLedMaxRgbSumBatteryMedium = 360;
+constexpr uint16_t kLedMaxRgbSumBatteryLow = 210;
+constexpr uint16_t kLedMaxRgbSumBatteryCritical = 90;
 constexpr uint8_t kBatteryConfirmSamples = 4;
 
 struct Reading {
@@ -40,6 +46,90 @@ inline uint8_t scale_actuator_for_critical_battery(uint8_t raw_value, const Read
         return raw_value;
     }
     return static_cast<uint8_t>((static_cast<uint16_t>(raw_value) * 25u + 50u) / 100u);
+}
+
+inline uint8_t led_global_intensity_limit_percent(const Reading &reading) noexcept {
+    if (is_charging_or_full(reading) || reading.percent == kUnknownPercent) {
+        return 100u;
+    }
+    if (reading.percent < kCriticalSafetyThresholdPercent) {
+        return 15u;
+    }
+    if (reading.percent < kLowBatteryAlertThresholdPercent) {
+        return 35u;
+    }
+    if (reading.percent < kLedMediumBatteryThresholdPercent) {
+        return 60u;
+    }
+    return 100u;
+}
+
+inline uint16_t led_max_rgb_sum_for_battery(const Reading &reading) noexcept {
+    if (is_charging_or_full(reading) || reading.percent == kUnknownPercent) {
+        return kLedMaxRgbSumUsbOrCharging;
+    }
+    if (reading.percent < kCriticalSafetyThresholdPercent) {
+        return kLedMaxRgbSumBatteryCritical;
+    }
+    if (reading.percent < kLowBatteryAlertThresholdPercent) {
+        return kLedMaxRgbSumBatteryLow;
+    }
+    if (reading.percent < kLedMediumBatteryThresholdPercent) {
+        return kLedMaxRgbSumBatteryMedium;
+    }
+    return kLedMaxRgbSumBatteryNormal;
+}
+
+// DualSense led_brightness encoding: 0 = High, 1 = Medium, 2 = Low.
+inline uint8_t min_player_led_dim_level(const Reading &reading) noexcept {
+    if (is_charging_or_full(reading) || reading.percent == kUnknownPercent) {
+        return 0u;
+    }
+    if (reading.percent < kLowBatteryAlertThresholdPercent) {
+        return 2u;
+    }
+    if (reading.percent < kLedMediumBatteryThresholdPercent) {
+        return 1u;
+    }
+    return 0u;
+}
+
+inline void apply_led_current_and_intensity_limit(
+    uint8_t &r,
+    uint8_t &g,
+    uint8_t &b,
+    uint8_t &led_brightness,
+    uint8_t &player_leds,
+    const Reading &reading
+) noexcept {
+    const uint8_t intensity_pct = led_global_intensity_limit_percent(reading);
+    if (intensity_pct < 100u) {
+        r = static_cast<uint8_t>((static_cast<uint16_t>(r) * intensity_pct + 50u) / 100u);
+        g = static_cast<uint8_t>((static_cast<uint16_t>(g) * intensity_pct + 50u) / 100u);
+        b = static_cast<uint8_t>((static_cast<uint16_t>(b) * intensity_pct + 50u) / 100u);
+    }
+
+    const uint16_t max_sum = led_max_rgb_sum_for_battery(reading);
+    const uint16_t rgb_sum = static_cast<uint16_t>(r) + static_cast<uint16_t>(g) + static_cast<uint16_t>(b);
+    if (rgb_sum > max_sum && rgb_sum > 0u) {
+        r = static_cast<uint8_t>((static_cast<uint32_t>(r) * max_sum) / rgb_sum);
+        g = static_cast<uint8_t>((static_cast<uint32_t>(g) * max_sum) / rgb_sum);
+        b = static_cast<uint8_t>((static_cast<uint32_t>(b) * max_sum) / rgb_sum);
+    }
+
+    const uint8_t min_dim = min_player_led_dim_level(reading);
+    if (led_brightness < min_dim) {
+        led_brightness = min_dim;
+    }
+
+    if (is_critical_safety_active(reading)) {
+        const uint8_t mask = static_cast<uint8_t>(player_leds & 0x1Fu);
+        if (mask != 0u) {
+            // Keep at most a single indicator LED active in critical battery mode.
+            const uint8_t single_bit = static_cast<uint8_t>(mask & static_cast<uint8_t>(-static_cast<int8_t>(mask)));
+            player_leds = static_cast<uint8_t>((player_leds & static_cast<uint8_t>(~0x1Fu)) | single_bit);
+        }
+    }
 }
 
 inline Reading decode_status(uint8_t status) {
