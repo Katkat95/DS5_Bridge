@@ -26,6 +26,7 @@
 #include "button_debounce.h"
 #include "imu_filter.h"
 #include "imu_bias_calibrator.h"
+#include "trigger_input_conditioning.h"
 #include "usb_audio_render_gain.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -2007,6 +2008,37 @@ void imu_bias_calibrator_learns_resting_bias_during_stillness_only() {
     EXPECT_EQ(cal.bias_gyro_x(), 18);
 }
 
+void trigger_input_conditioner_validates_coherence_and_hair_trigger() {
+    using ds5::trigger_input::TriggerConditioningConfig;
+    using ds5::trigger_input::TriggerInputConditioner;
+
+    TriggerInputConditioner cond;
+
+    // Coherence: digital pressed with analog == 0 promotes analog to 1.
+    const auto coherent = TriggerInputConditioner::process_channel(0u, true, 0u, 0u, true);
+    EXPECT_EQ(coherent.analog, 1u);
+    EXPECT_TRUE(coherent.digital_pressed);
+
+    // Deadzone + hair-trigger threshold.
+    cond.configure(TriggerConditioningConfig{10u, 10u, 15u, 20u, true});
+    uint8_t report[10]{};
+    report[4] = 8u;   // L2 <= deadzone -> 0, digital false
+    report[5] = 40u;  // R2 > deadzone -> rescaled > 20 -> hair-trigger digital true
+    report[8] = 0x04u; // stale L2 digital bit should be cleared by coherence
+    cond.apply_dualsense_report(report, sizeof(report));
+    EXPECT_EQ(report[4], 0u);
+    EXPECT_EQ(report[8] & 0x04u, 0u);
+    EXPECT_TRUE(report[5] >= 20u);
+    EXPECT_EQ(report[8] & 0x08u, 0x08u);
+
+    // Below hair-trigger threshold keeps digital false.
+    report[4] = 20u; // rescaled = (10 * 255 + 122) / 245 = 10 < 15
+    report[5] = 20u;
+    report[8] = 0u;
+    cond.apply_dualsense_report(report, sizeof(report));
+    EXPECT_EQ(report[8] & 0x0Cu, 0u);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -2070,6 +2102,7 @@ std::vector<TestCase> tests{
     {"asymmetric button debouncer acts immediately on press and filters release", asymmetric_button_debouncer_acts_immediately_on_press_and_filters_release},
     {"imu processor preserves zero phase lag in raw mode and filters when enabled", imu_processor_preserves_zero_phase_lag_in_raw_mode_and_filters_when_enabled},
     {"imu bias calibrator learns resting bias during stillness only", imu_bias_calibrator_learns_resting_bias_during_stillness_only},
+    {"trigger input conditioner validates coherence and hair trigger", trigger_input_conditioner_validates_coherence_and_hair_trigger},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };

@@ -33,6 +33,7 @@
 #include "button_debounce.h"
 #include "imu_filter.h"
 #include "imu_bias_calibrator.h"
+#include "trigger_input_conditioning.h"
 #include "trigger_motor_power.h"
 #include "volatile_purge.h"
 #include "wake_on_lan.h"
@@ -390,6 +391,7 @@ ds5::micro_drift_guard::MicroDriftGuard right_stick_drift_guard{};
 ds5::button_debounce::AsymmetricButtonDebouncer button_debouncer{};
 ds5::imu::ImuProcessor imu_processor{};
 ds5::imu::ImuBiasCalibrator imu_bias_calibrator{};
+ds5::trigger_input::TriggerInputConditioner trigger_input_conditioner{};
 bool shortcut_binding_last_pressed[kShortcutBindingCount]{};
 uint32_t shortcut_binding_last_step_us[kShortcutBindingCount]{};
 ds5::home_chord_gate::State home_chord_gate{};
@@ -925,6 +927,7 @@ void restore_defaults() {
     button_debouncer.reset();
     imu_processor.reset();
     imu_bias_calibrator.reset();
+    trigger_input_conditioner.reset();
     std::fill(shortcut_binding_last_pressed, shortcut_binding_last_pressed + kShortcutBindingCount, false);
     std::fill(shortcut_binding_last_step_us, shortcut_binding_last_step_us + kShortcutBindingCount, 0);
     home_chord_gate = {};
@@ -3639,6 +3642,7 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
     }
 
     button_debouncer.filter_dualsense_report(report, len, time_us_32());
+    trigger_input_conditioner.apply_dualsense_report(report, len);
 
     critical_section_enter_blocking(&companion_report_cs);
     memcpy(last_raw_stick_axes, report, sizeof(last_raw_stick_axes));
