@@ -309,6 +309,19 @@ void scheduler_prioritizes_trigger_changes_over_cosmetic_leds_on_congestion() {
     EXPECT_TRUE(output_scheduler_defer_cosmetic_led_on_congestion(true, true, 0x00u, 0x04u));
     EXPECT_FALSE(output_scheduler_defer_cosmetic_led_on_congestion(false, true, 0x00u, 0x04u));
     EXPECT_FALSE(output_scheduler_defer_cosmetic_led_on_congestion(true, false, 0x00u, 0x04u));
+
+    // Task 097: competitive mode strips cosmetic LED bits and drops cosmetic-only packets.
+    uint8_t flag1_cosmetic_only = 0x1Cu;
+    EXPECT_TRUE(output_scheduler_strip_cosmetic_led_in_competitive_mode(true, 0x00u, flag1_cosmetic_only));
+    EXPECT_EQ(flag1_cosmetic_only, 0x00u);
+
+    uint8_t flag1_mixed = 0x06u; // 0x02 (mic/power) | 0x04 (lightbar)
+    EXPECT_FALSE(output_scheduler_strip_cosmetic_led_in_competitive_mode(true, 0x01u, flag1_mixed));
+    EXPECT_EQ(flag1_mixed, 0x02u);
+
+    uint8_t flag1_normal = 0x04u;
+    EXPECT_FALSE(output_scheduler_strip_cosmetic_led_in_competitive_mode(false, 0x00u, flag1_normal));
+    EXPECT_EQ(flag1_normal, 0x04u);
 }
 
 void dualsense_audio_section_mask_matches_0x39_layout() {

@@ -56,4 +56,12 @@ bool output_scheduler_defer_cosmetic_led_on_congestion(
     uint8_t flag1
 );
 
+// In competitive mode, strips cosmetic LED updates from flag1 and returns true
+// if the packet carried only cosmetic LEDs (so the caller can drop it).
+bool output_scheduler_strip_cosmetic_led_in_competitive_mode(
+    bool competitive_mode,
+    uint8_t flag0,
+    uint8_t &flag1
+);
+
 #endif // DS5_BRIDGE_OUTPUT_SCHEDULER_H

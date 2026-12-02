@@ -1132,6 +1132,9 @@ void toggle_quiet_mode() {
 }
 
 void apply_profile_switch_flash_step(ds5::profile_switch::FlashStepResult const &step) {
+    if (competitive_fast_path_enabled) {
+        return;
+    }
     if (step.action == ds5::profile_switch::LedAction::SetColor) {
         bt_set_lightbar_temporary_color(step.color.r, step.color.g, step.color.b, 100);
     } else if (step.action == ds5::profile_switch::LedAction::Restore) {
@@ -1140,7 +1143,7 @@ void apply_profile_switch_flash_step(ds5::profile_switch::FlashStepResult const 
 }
 
 void profile_switch_flash_loop() {
-    if (!bt_is_controller_connected()) {
+    if (competitive_fast_path_enabled || !bt_is_controller_connected()) {
         return;
     }
     const uint32_t now_ms = to_ms_since_boot(get_absolute_time());

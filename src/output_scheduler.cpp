@@ -67,3 +67,17 @@ bool output_scheduler_defer_cosmetic_led_on_congestion(
     }
     return trigger_change_pending && output_scheduler_payload_is_cosmetic_led_only(flag0, flag1);
 }
+
+bool output_scheduler_strip_cosmetic_led_in_competitive_mode(
+    bool competitive_mode,
+    uint8_t flag0,
+    uint8_t &flag1
+) {
+    if (!competitive_mode) {
+        return false;
+    }
+    constexpr uint8_t kCosmeticLedMask = 0x1Cu; // Lightbar (0x04) | ReleaseLeds (0x08) | PlayerLeds (0x10)
+    const bool cosmetic_only = output_scheduler_payload_is_cosmetic_led_only(flag0, flag1);
+    flag1 = static_cast<uint8_t>(flag1 & ~kCosmeticLedMask);
+    return cosmetic_only && flag1 == 0u;
+}

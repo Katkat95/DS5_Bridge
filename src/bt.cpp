@@ -2431,6 +2431,11 @@ void bt_save_lightbar_color(uint8_t red, uint8_t green, uint8_t blue, uint8_t br
 }
 
 void bt_lightbar_loop() {
+#ifdef ENABLE_COMPANION
+    if (companion_is_competitive_fast_path_enabled()) {
+        return;
+    }
+#endif
     if (!lightbar_restore_enabled || !lightbar_restore_pending || hid_interrupt_cid == 0) {
         return;
     }
@@ -5759,6 +5764,16 @@ bool bt_write_classified_output(uint8_t *data, uint16_t len) {
         || (state_pending && output_scheduler_payload_has_trigger_change(
             state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET]
         ));
+#ifdef ENABLE_COMPANION
+    if (payload_len > OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET
+        && output_scheduler_strip_cosmetic_led_in_competitive_mode(
+            companion_is_competitive_fast_path_enabled(),
+            payload[OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET],
+            payload[OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET]
+        )) {
+        return true;
+    }
+#endif
     if (payload_len > OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET
         && output_scheduler_defer_cosmetic_led_on_congestion(
             radio_congested,
