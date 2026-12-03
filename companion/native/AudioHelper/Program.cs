@@ -2439,6 +2439,28 @@ sealed class AudioHelper : IDisposable
             return;
         }
 
+        if (trimmed.StartsWith("haptics-preset ", StringComparison.OrdinalIgnoreCase))
+        {
+            var jsonPayload = trimmed.Substring("haptics-preset ".Length).Trim();
+            if (DS5Bridge.AudioHelper.DspPresetValidator.TryLoadFromJson(jsonPayload, out var validation))
+            {
+                var p = validation.Parameters;
+                Volatile.Write(ref hapticsGainPercent, p.GainPercent);
+                Volatile.Write(ref hapticsBassFocus, p.BassFocus);
+                Volatile.Write(ref hapticsResponse, p.Response);
+                Volatile.Write(ref hapticsAttack, p.Attack);
+                Volatile.Write(ref hapticsRelease, p.Release);
+                acousticDelayBuffer.SetDelayMs(p.AcousticDelayMs);
+                hapticsFilterLeft = 0;
+                hapticsFilterRight = 0;
+                hapticsEnvelopeLeft = 0;
+                hapticsEnvelopeRight = 0;
+                hapticsGate = 0;
+                hapticsFadeRamp.BeginProfileTransition();
+            }
+            return;
+        }
+
         if (parts.Length == 1 && string.Equals(parts[0], "haptics-pause", StringComparison.OrdinalIgnoreCase))
         {
             if (hapticsLinkGuard.SetUserPaused(true))
