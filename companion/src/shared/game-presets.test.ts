@@ -6,7 +6,8 @@ import {
   createGameProfileFromPreset,
   matchGamePresetByAppId,
   matchGamePresetByExecutable,
-  matchGamePresetById
+  matchGamePresetById,
+  searchActiveGamePresets
 } from './game-presets';
 
 function normalizeTitle(name: string): string {
@@ -128,5 +129,27 @@ describe('game-presets catalog & calibration', () => {
     const nativeProfile = createGameProfileFromPreset(matchGamePresetById('ghost-of-tsushima')!);
     expect(nativeProfile.supportTier).toBe('native');
     expect(nativeProfile.hostPersonaMode).toBe('dualsense');
+  });
+
+  it('searches 2,050+ catalog entries via Map index in under 30 ms', () => {
+    const elden = searchActiveGamePresets('elden ring', 50);
+    expect(elden.items.some((p) => p.presetId === 'elden-ring')).toBe(true);
+
+    const byAppId = searchActiveGamePresets('2651280', 50);
+    expect(byAppId.items[0]?.name).toBe("Marvel's Spider-Man 2");
+
+    const romanOrArabic = searchActiveGamePresets('hades 2', 50);
+    expect(romanOrArabic.items.some((p) => p.steamAppId === '1145350')).toBe(true);
+
+    const queries = ['elden', 'spider', 'cyberpunk', 'forza', 'halo', 'final', 'resident', 'dark', 'persona', 'witcher'];
+    const start = performance.now();
+    for (let i = 0; i < 10; i += 1) {
+      for (const q of queries) {
+        const res = searchActiveGamePresets(q, 50);
+        expect(res.items.length).toBeGreaterThan(0);
+      }
+    }
+    const elapsedMs = performance.now() - start;
+    expect(elapsedMs).toBeLessThan(30);
   });
 });

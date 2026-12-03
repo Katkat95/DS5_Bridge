@@ -1,5 +1,6 @@
 import type { HostPersonaMode, PollingRateMode } from './protocol';
 import type { GameProfile, GameProfileSupportTier } from './types';
+import { normalizeSearchText } from './game-detection-rules';
 
 export const EMBEDDED_CATALOG_VERSION = '2026.11.29';
 
@@ -37331,6 +37332,8 @@ const PRESET_BY_ID_MAP = new Map<string, GamePresetDefinition>();
 const PRESET_BY_APP_ID_MAP = new Map<string, GamePresetDefinition>();
 const PRESET_BY_EXECUTABLE_MAP = new Map<string, GamePresetDefinition>();
 const PRESET_BY_NORMALIZED_NAME_MAP = new Map<string, GamePresetDefinition>();
+const PRESET_SEARCH_TEXT_MAP = new Map<string, string>();
+const PRESET_PREFIX_MAP = new Map<string, GamePresetDefinition[]>();
 
 function normalizePresetTitle(name: string): string {
   return name
@@ -37343,12 +37346,25 @@ function normalizePresetTitle(name: string): string {
     .trim();
 }
 
+function addToPrefixIndex(key: string, preset: GamePresetDefinition): void {
+  let bucket = PRESET_PREFIX_MAP.get(key);
+  if (!bucket) {
+    bucket = [];
+    PRESET_PREFIX_MAP.set(key, bucket);
+  }
+  if (bucket[bucket.length - 1] !== preset) {
+    bucket.push(preset);
+  }
+}
+
 function rebuildPresetIndexes(catalog: readonly GamePresetDefinition[]): void {
   activeGamePresetCatalog = catalog;
   PRESET_BY_ID_MAP.clear();
   PRESET_BY_APP_ID_MAP.clear();
   PRESET_BY_EXECUTABLE_MAP.clear();
   PRESET_BY_NORMALIZED_NAME_MAP.clear();
+  PRESET_SEARCH_TEXT_MAP.clear();
+  PRESET_PREFIX_MAP.clear();
 
   for (const template of GAME_PROFILE_TEMPLATES) {
     PRESET_BY_ID_MAP.set(template.presetId, template);
@@ -37362,6 +37378,26 @@ function rebuildPresetIndexes(catalog: readonly GamePresetDefinition[]): void {
     if (normName && !PRESET_BY_NORMALIZED_NAME_MAP.has(normName)) {
       PRESET_BY_NORMALIZED_NAME_MAP.set(normName, preset);
     }
+    const searchParts = [
+      normalizeSearchText(preset.name),
+      preset.steamAppId ?? '',
+      ...preset.executables.map((e) => e.toLowerCase())
+    ].filter(Boolean);
+    const searchText = searchParts.join(' ');
+    PRESET_SEARCH_TEXT_MAP.set(preset.presetId, searchText);
+
+    const indexedPrefixes = new Set<string>();
+    for (const token of searchText.split(/\s+/)) {
+      if (!token) continue;
+      indexedPrefixes.add(token.slice(0, 1));
+      if (token.length >= 2) {
+        indexedPrefixes.add(token.slice(0, 2));
+      }
+    }
+    for (const prefix of indexedPrefixes) {
+      addToPrefixIndex(prefix, preset);
+    }
+
     for (const executable of preset.executables) {
       const key = executable.toLowerCase();
       if (!PRESET_BY_EXECUTABLE_MAP.has(key)) {
@@ -37408,6 +37444,58 @@ export function matchGamePresetByTitle(title: string): GamePresetDefinition | un
   const normalized = normalizePresetTitle(title);
   if (!normalized) return undefined;
   return PRESET_BY_NORMALIZED_NAME_MAP.get(normalized);
+}
+
+/**
+ * Fast Map-indexed search over the active 2,050+ preset catalog.
+ * Uses precomputed token-prefix buckets so UI search stays well below 30 ms.
+ */
+export function searchActiveGamePresets(
+  query: string,
+  limit?: number
+): { items: GamePresetDefinition[]; totalCount: number } {
+  const normalizedQuery = normalizeSearchText(query);
+  if (!normalizedQuery) {
+    const totalCount = activeGamePresetCatalog.length;
+    const items = limit !== undefined
+      ? activeGamePresetCatalog.slice(0, limit)
+      : [...activeGamePresetCatalog];
+    return { items, totalCount };
+  }
+
+  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  const firstToken = tokens[0]!;
+  const prefixKey = firstToken.length >= 2 ? firstToken.slice(0, 2) : firstToken.slice(0, 1);
+  const bucket = PRESET_PREFIX_MAP.get(prefixKey);
+
+  const scanCandidates = (candidates: readonly GamePresetDefinition[]): GamePresetDefinition[] => {
+    const found: GamePresetDefinition[] = [];
+    for (const preset of candidates) {
+      const searchText = PRESET_SEARCH_TEXT_MAP.get(preset.presetId);
+      if (!searchText) continue;
+      let allMatched = true;
+      for (const token of tokens) {
+        if (!searchText.includes(token)) {
+          allMatched = false;
+          break;
+        }
+      }
+      if (allMatched) {
+        found.push(preset);
+      }
+    }
+    return found;
+  };
+
+  let matches = bucket ? scanCandidates(bucket) : [];
+  if (matches.length === 0) {
+    matches = scanCandidates(activeGamePresetCatalog);
+  }
+
+  return {
+    items: limit !== undefined ? matches.slice(0, limit) : matches,
+    totalCount: matches.length
+  };
 }
 
 export function createGameProfileFromPreset(

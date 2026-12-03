@@ -303,7 +303,7 @@
 - `[V]` **172** `[COMP][Beta]` *Rollback* atomique vers le catalogue `last-known-good` validé en cas d'échec de signature, de schéma invalide ou d'archive incomplète.
 - `[V]` **173** `[COMP][Beta]` Mécanisme de *pinning* du profil actif pendant une session de jeu en cours lors d'une mise à jour à chaud du catalogue de 2 050+ presets (`PresetCatalogUpdater` ↔ `ProfileSelectionCoordinator`).
 - `[E]` **174** `[COMP][Beta]` Préservation systématique des réglages marqués `userCustomized` lors de la fusion ou mise à jour d'un preset officiel du catalogue *(déjà en `v1.1.0` : `preset-catalog-updater.ts` `mergePresetCatalogs`)*.
-- `[ ]` **175** `[COMP][Beta]` Indexation mémoire rapide (`Map`) du catalogue (2 050+ entrées) pour maintenir une recherche instantanée (< 30 ms) dans l'interface.
+- `[V]` **175** `[COMP][Beta]` Indexation mémoire rapide (`Map`) du catalogue (2 050+ entrées) pour maintenir une recherche instantanée (< 30 ms) dans l'interface.
 - `[E]` **176** `[COMP][Beta]` Validation stricte du schéma de chaque preset chargé (bornes DSP, gâchettes, LED) avant transmission vers `AudioHelper.exe` ou le pont *(déjà en `v1.1.0` : `preset-catalog-updater.ts` `validateRemotePresetEntry`, à étendre aux nouveaux champs DSP Lot 5)*.
 - `[E]` **177** `[COMP][Beta]` Support complet du mode hors-ligne premier (*offline-first*) sans erreur ni blocage au démarrage en l'absence d'accès réseau *(déjà en `v1.1.0` : `preset-catalog-updater.ts` `GAME_PRESET_CATALOG`)*.
 - `[E]` **178** `[COMP][Beta]` Export et import individuel de profils utilisateur au format portable vérifié avec gestion propre des conflits de noms *(déjà en `v1.1.0` : `profile-io-service.ts`)*.
