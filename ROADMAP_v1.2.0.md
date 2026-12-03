@@ -262,7 +262,7 @@
 - `[E]` **141** `[AUDIO][Beta]` Détecteur d'enveloppe transitoire rapide accentuant les impacts courts (tirs, chocs, pas) sans relever le bruit de fond continu *(déjà en `v1.1.0` : `Program.cs` `FollowHapticsEnvelope` + `HapticsEnvelopePunch`)*.
 - `[E]` **142** `[AUDIO][Beta]` Courbe de compression dynamique douce (*soft-knee*) maintenant la lisibilité des détails faibles tout en contenant les explosions *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `SoftKneeLimit` 0.70f / 0.95f)*.
 - `[E]` **143** `[AUDIO][Beta]` Séparation stéréo gauche/droite dédiée aux deux actionneurs VCM pour restituer la latéralisation des impacts *(déjà en `v1.1.0` : `HapticsDspPipeline.cs`, `Program.cs`)*.
-- `[ ]` **144** `[AUDIO][Beta]` Égalisation paramétrique légère (biquads IIR pré-calculés, zero-allocation) compensant les résonances propres du châssis de la DualSense.
+- `[V]` **144** `[AUDIO][Beta]` Égalisation paramétrique légère (biquads IIR pré-calculés, zero-allocation) compensant les résonances propres du châssis de la DualSense.
 - `[E]` **145** `[AUDIO][Beta]` Seuil de bruit intelligent (*noise gate* à relâchement progressif) coupant tout bourdonnement résiduel pendant les écrans de chargement silencieux *(déjà en `v1.1.0` : `Program.cs` `HapticsGateThreshold`)*.
 
 ### 7.2 Sous-lot 5B — Alignement Temporel, Transitions & Contrôle (`AUDIO` — Jalon `Beta` / `RC`)

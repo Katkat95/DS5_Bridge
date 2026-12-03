@@ -587,6 +587,7 @@ sealed class AudioHelper : IDisposable
     private readonly DS5Bridge.AudioHelper.AudioHealthTelemetry audioHealthTelemetry = new();
     private readonly DS5Bridge.AudioHelper.HapticsDspPipeline hapticsDspPipeline = new();
     private readonly DS5Bridge.AudioHelper.VcmThermalProtector vcmThermalProtector = new();
+    private readonly DS5Bridge.AudioHelper.DualSenseChassisEq dualSenseChassisEq = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -1961,6 +1962,7 @@ sealed class AudioHelper : IDisposable
     private void ResetDspStateOnSilence()
     {
         hapticsDspPipeline.Reset();
+        dualSenseChassisEq.Reset();
         hapticsFilterLeft = 0f;
         hapticsFilterRight = 0f;
         hapticsEnvelopeLeft = 0f;
@@ -2216,6 +2218,7 @@ sealed class AudioHelper : IDisposable
         var punch = HapticsResponsePunch(response);
         var outL = SoftClipUnit(hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, punch));
         var outR = SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, punch));
+        dualSenseChassisEq.ProcessSample(ref outL, ref outR);
         vcmThermalProtector.ProcessSample(ref outL, ref outR);
         return (outL, outR);
     }
