@@ -977,7 +977,28 @@ sealed class AudioHelper : IDisposable
 
     private void StartSystemAudioHapticsMirror(MMDeviceEnumerator enumerator)
     {
-        var sourceDevice = EndpointManager.SelectDefaultRenderEndpoint(enumerator);
+        var secondaryStore = new DS5Bridge.AudioHelper.SecondaryCaptureDeviceStore();
+        if (options.ClearSecondaryCaptureDevice)
+        {
+            secondaryStore.ClearSelection();
+        }
+        else if (!string.IsNullOrWhiteSpace(options.SecondaryCaptureDevice))
+        {
+            secondaryStore.SaveSelection(null, options.SecondaryCaptureDevice);
+        }
+
+        var effectiveSecondarySelector = DS5Bridge.AudioHelper.SecondaryCaptureDeviceStore.ResolveEffectiveSelector(
+            options.SecondaryCaptureDevice,
+            options.ClearSecondaryCaptureDevice ? null : secondaryStore.LoadSelection());
+
+        var sourceDevice = EndpointManager.SelectSecondaryLoopbackRenderEndpoint(
+            enumerator,
+            effectiveSecondarySelector,
+            out var matchedSecondary);
+        if (matchedSecondary && !string.IsNullOrWhiteSpace(options.SecondaryCaptureDevice))
+        {
+            secondaryStore.SaveSelection(sourceDevice.ID, sourceDevice.FriendlyName);
+        }
         var sourceName = sourceDevice.FriendlyName;
         var targetDevice = HapticsFrameOutput ? null : SelectHapticsMirrorTargetEndpoint(enumerator);
         var targetName = HapticsMirrorTargetName(targetDevice);
@@ -3158,6 +3179,8 @@ sealed record HelperOptions(
     public bool ListPhysicalEthernetAdapters { get; init; }
     public bool QueryWakeOnLanReadiness { get; init; }
     public bool KeyboardInputServer { get; init; }
+    public string? SecondaryCaptureDevice { get; init; }
+    public bool ClearSecondaryCaptureDevice { get; init; }
     public bool BridgeDeviceServer { get; init; }
 
     public string SourceArgument => Source switch
@@ -3219,6 +3242,8 @@ sealed record HelperOptions(
         int? mediaVolumePercent = null;
         long? mediaCommandStartedUnixMs = null;
         var mediaSkipThumbnail = false;
+        string? secondaryCaptureDevice = null;
+        var clearSecondaryCaptureDevice = false;
 
         for (var index = 0; index < args.Length; index++)
         {
@@ -3226,6 +3251,12 @@ sealed record HelperOptions(
             {
                 case "--device-name" when index + 1 < args.Length:
                     deviceName = args[++index];
+                    break;
+                case "--secondary-capture-device" when index + 1 < args.Length:
+                    secondaryCaptureDevice = args[++index];
+                    break;
+                case "--clear-secondary-capture-device":
+                    clearSecondaryCaptureDevice = true;
                     break;
                 case "--hid-path" when index + 1 < args.Length:
                     hidPath = args[++index];
@@ -3433,7 +3464,9 @@ sealed record HelperOptions(
             ListPhysicalEthernetAdapters = listPhysicalEthernetAdapters,
             QueryWakeOnLanReadiness = queryWakeOnLanReadiness,
             KeyboardInputServer = keyboardInputServer,
-            BridgeDeviceServer = bridgeDeviceServer
+            BridgeDeviceServer = bridgeDeviceServer,
+            SecondaryCaptureDevice = secondaryCaptureDevice,
+            ClearSecondaryCaptureDevice = clearSecondaryCaptureDevice
         };
     }
 
