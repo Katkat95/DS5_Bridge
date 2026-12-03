@@ -679,6 +679,9 @@ sealed class AudioHelper : IDisposable
     private float hapticsEnvelopeLeft;
     private float hapticsEnvelopeRight;
     private float hapticsGate;
+    private float smoothedHapticsGain = 1.0f;
+    private float smoothedFilterCoeff = 0.02074f;
+    private float smoothedResponsePunch;
     private volatile bool hapticsOutputPaused;
     private readonly DS5Bridge.AudioHelper.ClickFreeFadeRamp hapticsFadeRamp = new(AudioConstants.TargetSampleRate, DS5Bridge.AudioHelper.ClickFreeFadeRamp.DefaultDurationMs, startActive: false);
     private bool timerResolutionRaised;
@@ -2197,9 +2200,11 @@ sealed class AudioHelper : IDisposable
 
     private (float Left, float Right) ProcessReactiveHapticsSample(float left, float right)
     {
-        var coeff = HapticsFilterCoeff(Volatile.Read(ref hapticsBassFocus));
-        hapticsFilterLeft += (left - hapticsFilterLeft) * coeff;
-        hapticsFilterRight += (right - hapticsFilterRight) * coeff;
+        const float paramSmoothAlpha = 0.002081f; // ~10 ms one-pole smoothing @ 48 kHz
+        var targetCoeff = HapticsFilterCoeff(Volatile.Read(ref hapticsBassFocus));
+        smoothedFilterCoeff += (targetCoeff - smoothedFilterCoeff) * paramSmoothAlpha;
+        hapticsFilterLeft += (left - hapticsFilterLeft) * smoothedFilterCoeff;
+        hapticsFilterRight += (right - hapticsFilterRight) * smoothedFilterCoeff;
         var attack = Volatile.Read(ref hapticsAttack);
         var release = Volatile.Read(ref hapticsRelease);
         hapticsEnvelopeLeft = FollowHapticsEnvelope(hapticsEnvelopeLeft, hapticsFilterLeft, attack, release);
@@ -2217,15 +2222,17 @@ sealed class AudioHelper : IDisposable
         }
         var outputRamp = hapticsFadeRamp.NextGain();
 
-        var gain = (Volatile.Read(ref hapticsGainPercent) / 100.0f)
-            * HapticsFocusGain(Volatile.Read(ref hapticsBassFocus))
-            * hapticsGate
-            * outputRamp;
         var response = Volatile.Read(ref hapticsResponse);
-        gain *= HapticsResponseGain(response);
-        var punch = HapticsResponsePunch(response);
-        var outL = SoftClipUnit(hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, punch));
-        var outR = SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, punch));
+        var targetGain = (Volatile.Read(ref hapticsGainPercent) / 100.0f)
+            * HapticsFocusGain(Volatile.Read(ref hapticsBassFocus))
+            * HapticsResponseGain(response);
+        smoothedHapticsGain += (targetGain - smoothedHapticsGain) * paramSmoothAlpha;
+        var targetPunch = HapticsResponsePunch(response);
+        smoothedResponsePunch += (targetPunch - smoothedResponsePunch) * paramSmoothAlpha;
+
+        var gain = smoothedHapticsGain * hapticsGate * outputRamp;
+        var outL = SoftClipUnit(hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, smoothedResponsePunch));
+        var outR = SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, smoothedResponsePunch));
         dualSenseChassisEq.ProcessSample(ref outL, ref outR);
         vcmThermalProtector.ProcessSample(ref outL, ref outR);
         acousticDelayBuffer.ProcessSample(ref outL, ref outR);

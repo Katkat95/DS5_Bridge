@@ -42,8 +42,14 @@ public sealed class HapticsDspPipeline
     private float crossoverHz = DefaultCrossoverHz;
     private float subBassGain = 1.0f;
     private float midTextureGain = 1.0f;
+    private float targetSubBassGain = 1.0f;
+    private float targetMidTextureGain = 1.0f;
     private float lpB0, lpB1, lpB2, lpA1, lpA2;
+    private float targetLpB0, targetLpB1, targetLpB2, targetLpA1, targetLpA2;
     private float hpB0, hpB1, hpB2, hpA1, hpA2;
+    private float targetHpB0, targetHpB1, targetHpB2, targetHpA1, targetHpA2;
+    private float smoothingAlpha = 0.002081f; // ~10 ms @ 48 kHz
+    private bool isSmoothing;
     private float lpZ1L, lpZ2L, lpZ1R, lpZ2R;
     private float hpZ1L, hpZ2L, hpZ1R, hpZ2R;
 
@@ -55,6 +61,9 @@ public sealed class HapticsDspPipeline
     public float CrossoverHz => crossoverHz;
     public float SubBassGain => subBassGain;
     public float MidTextureGain => midTextureGain;
+    public float TargetSubBassGain => targetSubBassGain;
+    public float TargetMidTextureGain => targetMidTextureGain;
+    public bool IsSmoothing => isSmoothing;
 
     public static float SanitizeSample(float sample)
     {
@@ -102,7 +111,8 @@ public sealed class HapticsDspPipeline
         float crossoverHz = DefaultCrossoverHz,
         float subBassGain = 1.0f,
         float midTextureGain = 1.0f,
-        int sampleRate = TargetSampleRate)
+        int sampleRate = TargetSampleRate,
+        bool smoothTransition = false)
     {
         float safeHz = float.IsFinite(crossoverHz)
             ? Math.Clamp(crossoverHz, MinCrossoverHz, MaxCrossoverHz)
@@ -110,8 +120,8 @@ public sealed class HapticsDspPipeline
         int safeRate = Math.Max(8000, sampleRate);
 
         this.crossoverHz = safeHz;
-        this.subBassGain = float.IsFinite(subBassGain) ? Math.Clamp(subBassGain, 0.0f, MaxBandGain) : 1.0f;
-        this.midTextureGain = float.IsFinite(midTextureGain) ? Math.Clamp(midTextureGain, 0.0f, MaxBandGain) : 1.0f;
+        float safeSubGain = float.IsFinite(subBassGain) ? Math.Clamp(subBassGain, 0.0f, MaxBandGain) : 1.0f;
+        float safeMidGain = float.IsFinite(midTextureGain) ? Math.Clamp(midTextureGain, 0.0f, MaxBandGain) : 1.0f;
 
         float w0 = 2.0f * MathF.PI * safeHz / safeRate;
         float cosW0 = MathF.Cos(w0);
@@ -120,17 +130,97 @@ public sealed class HapticsDspPipeline
         float alpha = sinW0;
         float a0 = 1.0f + alpha;
 
-        lpB0 = ((1.0f - cosW0) * 0.5f) / a0;
-        lpB1 = (1.0f - cosW0) / a0;
-        lpB2 = lpB0;
-        lpA1 = (-2.0f * cosW0) / a0;
-        lpA2 = (1.0f - alpha) / a0;
+        float nextLpB0 = ((1.0f - cosW0) * 0.5f) / a0;
+        float nextLpB1 = (1.0f - cosW0) / a0;
+        float nextLpB2 = nextLpB0;
+        float nextLpA1 = (-2.0f * cosW0) / a0;
+        float nextLpA2 = (1.0f - alpha) / a0;
 
-        hpB0 = ((1.0f + cosW0) * 0.5f) / a0;
-        hpB1 = -(1.0f + cosW0) / a0;
-        hpB2 = hpB0;
-        hpA1 = lpA1;
-        hpA2 = lpA2;
+        float nextHpB0 = ((1.0f + cosW0) * 0.5f) / a0;
+        float nextHpB1 = -(1.0f + cosW0) / a0;
+        float nextHpB2 = nextHpB0;
+        float nextHpA1 = nextLpA1;
+        float nextHpA2 = nextLpA2;
+
+        targetSubBassGain = safeSubGain;
+        targetMidTextureGain = safeMidGain;
+        targetLpB0 = nextLpB0;
+        targetLpB1 = nextLpB1;
+        targetLpB2 = nextLpB2;
+        targetLpA1 = nextLpA1;
+        targetLpA2 = nextLpA2;
+        targetHpB0 = nextHpB0;
+        targetHpB1 = nextHpB1;
+        targetHpB2 = nextHpB2;
+        targetHpA1 = nextHpA1;
+        targetHpA2 = nextHpA2;
+
+        smoothingAlpha = 1.0f - MathF.Exp(-1.0f / (0.010f * safeRate));
+
+        if (!smoothTransition)
+        {
+            this.subBassGain = safeSubGain;
+            this.midTextureGain = safeMidGain;
+            lpB0 = nextLpB0;
+            lpB1 = nextLpB1;
+            lpB2 = nextLpB2;
+            lpA1 = nextLpA1;
+            lpA2 = nextLpA2;
+            hpB0 = nextHpB0;
+            hpB1 = nextHpB1;
+            hpB2 = nextHpB2;
+            hpA1 = nextHpA1;
+            hpA2 = nextHpA2;
+            isSmoothing = false;
+        }
+        else
+        {
+            isSmoothing = true;
+        }
+    }
+
+    private void StepCrossoverSmoothing()
+    {
+        if (!isSmoothing)
+        {
+            return;
+        }
+
+        float a = smoothingAlpha;
+        subBassGain += (targetSubBassGain - subBassGain) * a;
+        midTextureGain += (targetMidTextureGain - midTextureGain) * a;
+        lpB0 += (targetLpB0 - lpB0) * a;
+        lpB1 += (targetLpB1 - lpB1) * a;
+        lpB2 += (targetLpB2 - lpB2) * a;
+        lpA1 += (targetLpA1 - lpA1) * a;
+        lpA2 += (targetLpA2 - lpA2) * a;
+        hpB0 += (targetHpB0 - hpB0) * a;
+        hpB1 += (targetHpB1 - hpB1) * a;
+        hpB2 += (targetHpB2 - hpB2) * a;
+        hpA1 += (targetHpA1 - hpA1) * a;
+        hpA2 += (targetHpA2 - hpA2) * a;
+
+        const float epsilon = 1.0e-4f;
+        if (MathF.Abs(targetSubBassGain - subBassGain) < epsilon
+            && MathF.Abs(targetMidTextureGain - midTextureGain) < epsilon
+            && MathF.Abs(targetLpB0 - lpB0) < epsilon
+            && MathF.Abs(targetLpA1 - lpA1) < epsilon
+            && MathF.Abs(targetHpB0 - hpB0) < epsilon)
+        {
+            subBassGain = targetSubBassGain;
+            midTextureGain = targetMidTextureGain;
+            lpB0 = targetLpB0;
+            lpB1 = targetLpB1;
+            lpB2 = targetLpB2;
+            lpA1 = targetLpA1;
+            lpA2 = targetLpA2;
+            hpB0 = targetHpB0;
+            hpB1 = targetHpB1;
+            hpB2 = targetHpB2;
+            hpA1 = targetHpA1;
+            hpA2 = targetHpA2;
+            isSmoothing = false;
+        }
     }
 
     public bool ResetIfDiscontinuous(AudioClientBufferFlags flags)
@@ -378,6 +468,7 @@ public sealed class HapticsDspPipeline
         int frames = stereoFrames.Length / 2;
         for (int i = 0; i < frames; i++)
         {
+            StepCrossoverSmoothing();
             int idx = i * 2;
             float inL = SanitizeSample(stereoFrames[idx]);
             float subL = lpB0 * inL + lpZ1L;

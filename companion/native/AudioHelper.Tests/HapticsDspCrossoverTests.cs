@@ -101,4 +101,35 @@ public class HapticsDspCrossoverTests
 
         Assert.Equal(0, after - before);
     }
+
+    [Fact]
+    public void LiveCrossoverEdit_SmoothlyInterpolatesCoefficientsAndGainsWithoutAllocations()
+    {
+        var pipeline = new HapticsDspPipeline();
+        pipeline.ConfigureCrossover(crossoverHz: 80.0f, subBassGain: 0.5f, midTextureGain: 0.5f);
+
+        // Trigger a live slider edit with smoothTransition: true
+        pipeline.ConfigureCrossover(crossoverHz: 120.0f, subBassGain: 1.5f, midTextureGain: 1.2f, smoothTransition: true);
+        Assert.True(pipeline.IsSmoothing);
+        Assert.Equal(0.5f, pipeline.SubBassGain); // Has not jumped immediately
+        Assert.Equal(1.5f, pipeline.TargetSubBassGain);
+
+        // Process 10 ms (480 frames) -> gains should advance smoothly partway toward target
+        float[] step1 = GenerateStereoSine(60.0f, frames: 480, amp: 0.3f);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        pipeline.ProcessStereoCrossoverInPlace(step1);
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, after - before);
+        Assert.InRange(pipeline.SubBassGain, 0.9f, 1.4f);
+        Assert.InRange(pipeline.MidTextureGain, 0.75f, 1.15f);
+
+        // Process ~100 ms more -> should converge to exact targets and finish smoothing
+        float[] settle = GenerateStereoSine(60.0f, frames: 4800, amp: 0.3f);
+        pipeline.ProcessStereoCrossoverInPlace(settle);
+
+        Assert.False(pipeline.IsSmoothing);
+        Assert.Equal(1.5f, pipeline.SubBassGain, 4);
+        Assert.Equal(1.2f, pipeline.MidTextureGain, 4);
+    }
 }

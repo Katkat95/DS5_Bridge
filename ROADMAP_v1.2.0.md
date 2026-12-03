@@ -269,7 +269,7 @@
 - `[V]` **146** `[AUDIO][Beta]` Compensation de délai acoustique réglable (0 à 150 ms, `0 ms` par défaut, tampon statique ~58 Ko pré-alloué au démarrage) pour aligner la sensation haptique avec le retard audio TV/casque sans fil.
 - `[V]` **147** `[AUDIO][Beta]` Tampon à ligne à retard sans allocation (`BoundedLatencyRingBuffer` étendu) avec interpolation/crossfade court garantissant une modification fluide du délai sans clic audio.
 - `[V]` **148** `[AUDIO][Beta]` Rampes de fondu sans clic (`fade-in / fade-out` 5–10 ms) lors de chaque démarrage, pause, changement de profil ou coupure de lien manette.
-- `[ ]` **149** `[AUDIO][Beta]` Interpolation douce des coefficients de filtres et des gains lors de l'édition en direct des curseurs dans le Companion.
+- `[V]` **149** `[AUDIO][Beta]` Interpolation douce des coefficients de filtres et des gains lors de l'édition en direct des curseurs dans le Companion.
 - `[ ]` **150** `[AUDIO][Beta]` Réaction immédiate à l'état du lien propagé par `Radio-HID-Transport` / `Companion` (arrêt propre de l'émission haptique dès déconnexion ou mise en veille USB).
 - `[ ]` **151** `[AUDIO][Beta]` Adaptation automatique de la dynamique de sortie selon le mode de transport actif (`USB` pleine bande vs `Bluetooth` sous contrainte de débit).
 - `[E]` **152** `[AUDIO][Beta]` Mode de prévisualisation / test haptique calibré permettant de vérifier chaque bande VCM depuis l'interface sans jeu lancé *(déjà en `v1.1.0` : `Program.cs` `AudioHelperTestHaptics`, `audio.cpp`)*.
