@@ -679,7 +679,8 @@ sealed class AudioHelper : IDisposable
     private float hapticsEnvelopeLeft;
     private float hapticsEnvelopeRight;
     private float hapticsGate;
-    private float hapticsOutputRamp;
+    private volatile bool hapticsOutputPaused;
+    private readonly DS5Bridge.AudioHelper.ClickFreeFadeRamp hapticsFadeRamp = new(AudioConstants.TargetSampleRate, DS5Bridge.AudioHelper.ClickFreeFadeRamp.DefaultDurationMs, startActive: false);
     private bool timerResolutionRaised;
     private bool disposed;
 
@@ -1971,7 +1972,7 @@ sealed class AudioHelper : IDisposable
         hapticsEnvelopeLeft = 0f;
         hapticsEnvelopeRight = 0f;
         hapticsGate = 0f;
-        hapticsOutputRamp = 0f;
+        hapticsFadeRamp.ResetImmediate(active: false);
         stereoResampler.Reset();
         hapticChannelResampler.Reset();
         Array.Clear(speakerBlock, 0, speakerBlock.Length);
@@ -2210,12 +2211,16 @@ sealed class AudioHelper : IDisposable
             ? AudioConstants.HapticsGateOpenRate
             : AudioConstants.HapticsGateCloseRate;
         hapticsGate += (gateTarget - hapticsGate) * gateRate;
-        hapticsOutputRamp = Math.Min(1.0f, hapticsOutputRamp + AudioConstants.HapticsOutputRampStep);
+        if (!hapticsOutputPaused && hapticsFadeRamp.State == DS5Bridge.AudioHelper.FadeRampState.Muted)
+        {
+            hapticsFadeRamp.BeginFadeIn();
+        }
+        var outputRamp = hapticsFadeRamp.NextGain();
 
         var gain = (Volatile.Read(ref hapticsGainPercent) / 100.0f)
             * HapticsFocusGain(Volatile.Read(ref hapticsBassFocus))
             * hapticsGate
-            * hapticsOutputRamp;
+            * outputRamp;
         var response = Volatile.Read(ref hapticsResponse);
         gain *= HapticsResponseGain(response);
         var punch = HapticsResponsePunch(response);
@@ -2411,7 +2416,38 @@ sealed class AudioHelper : IDisposable
             hapticsEnvelopeLeft = 0;
             hapticsEnvelopeRight = 0;
             hapticsGate = 0;
-            hapticsOutputRamp = 0;
+            hapticsFadeRamp.BeginProfileTransition();
+            return;
+        }
+
+        if (parts.Length == 1 && string.Equals(parts[0], "haptics-pause", StringComparison.OrdinalIgnoreCase))
+        {
+            hapticsOutputPaused = true;
+            hapticsFadeRamp.BeginFadeOut();
+            return;
+        }
+
+        if (parts.Length == 1 && string.Equals(parts[0], "haptics-resume", StringComparison.OrdinalIgnoreCase))
+        {
+            hapticsOutputPaused = false;
+            hapticsFadeRamp.BeginFadeIn();
+            return;
+        }
+
+        if (parts.Length == 2 && string.Equals(parts[0], "link-state", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(parts[1], "disconnected", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(parts[1], "suspended", StringComparison.OrdinalIgnoreCase))
+            {
+                hapticsOutputPaused = true;
+                hapticsFadeRamp.BeginFadeOut();
+            }
+            else if (string.Equals(parts[1], "usb", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(parts[1], "bluetooth", StringComparison.OrdinalIgnoreCase))
+            {
+                hapticsOutputPaused = false;
+                hapticsFadeRamp.BeginFadeIn();
+            }
             return;
         }
     }
