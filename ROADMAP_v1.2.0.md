@@ -258,7 +258,7 @@
 - `[V]` **137** `[AUDIO][Beta]` *Crossover* dual-band IIR dans `HapticsDspPipeline.cs` séparant les impacts sub-bass (< 80–120 Hz) des micro-textures médiums avec contrôle de gain indépendant par bande.
 - `[E]` **138** `[AUDIO][Beta]` Utilisation de filtres IIR à phase minimale pour préserver la raideur des fronts d'attaque sans pré-écho temporel *(déjà en `v1.1.0` : `HapticsDspPipeline.cs`, `speaker_dsp.h`)*.
 - `[E]` **139** `[AUDIO][Beta]` Limiteur d'excursion et de crête calibré sur la réponse mécanique des actionneurs VCM de la DualSense pour éviter la saturation et le talonnage *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `SoftKneeLimit`, `Program.cs` `SoftClipUnit`)*.
-- `[ ]` **140** `[AUDIO][Beta]` Protection thermique logicielle des actionneurs VCM par intégration de puissance moyenne glissante (`RMS²`) sur fenêtre longue.
+- `[V]` **140** `[AUDIO][Beta]` Protection thermique logicielle des actionneurs VCM par intégration de puissance moyenne glissante (`RMS²`) sur fenêtre longue.
 - `[E]` **141** `[AUDIO][Beta]` Détecteur d'enveloppe transitoire rapide accentuant les impacts courts (tirs, chocs, pas) sans relever le bruit de fond continu *(déjà en `v1.1.0` : `Program.cs` `FollowHapticsEnvelope` + `HapticsEnvelopePunch`)*.
 - `[E]` **142** `[AUDIO][Beta]` Courbe de compression dynamique douce (*soft-knee*) maintenant la lisibilité des détails faibles tout en contenant les explosions *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `SoftKneeLimit` 0.70f / 0.95f)*.
 - `[E]` **143** `[AUDIO][Beta]` Séparation stéréo gauche/droite dédiée aux deux actionneurs VCM pour restituer la latéralisation des impacts *(déjà en `v1.1.0` : `HapticsDspPipeline.cs`, `Program.cs`)*.

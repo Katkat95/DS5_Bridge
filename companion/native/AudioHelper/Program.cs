@@ -586,6 +586,7 @@ sealed class AudioHelper : IDisposable
     private readonly DS5Bridge.AudioHelper.OutputPaddingWatchdog outputPaddingWatchdog = new();
     private readonly DS5Bridge.AudioHelper.AudioHealthTelemetry audioHealthTelemetry = new();
     private readonly DS5Bridge.AudioHelper.HapticsDspPipeline hapticsDspPipeline = new();
+    private readonly DS5Bridge.AudioHelper.VcmThermalProtector vcmThermalProtector = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -2213,10 +2214,10 @@ sealed class AudioHelper : IDisposable
         var response = Volatile.Read(ref hapticsResponse);
         gain *= HapticsResponseGain(response);
         var punch = HapticsResponsePunch(response);
-        return (
-            SoftClipUnit(hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, punch)),
-            SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, punch))
-        );
+        var outL = SoftClipUnit(hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, punch));
+        var outR = SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, punch));
+        vcmThermalProtector.ProcessSample(ref outL, ref outR);
+        return (outL, outR);
     }
 
     private void AppendHapticsMirrorFrame(float hapticLeft, float hapticRight)
