@@ -20,6 +20,10 @@ public sealed class HapticsDspPipeline
     public static readonly float MaxMasterVolumeCompensationGain = MathF.Pow(10.0f, MaxMasterVolumeCompensationDb / 20.0f);
     public const float MasterVolumeSilenceThreshold = 0.01f;
     public const float NoiseFloorSilenceThreshold = 1.0e-4f;
+    public const float MinCrossoverHz = 80.0f;
+    public const float MaxCrossoverHz = 120.0f;
+    public const float DefaultCrossoverHz = 100.0f;
+    public const float MaxBandGain = 2.0f;
     private const float DenormalThreshold = 1.0e-18f;
 
     // 2nd-order Butterworth HPF @ 27.5 Hz, fs = 48000 Hz, Q = 1/sqrt(2)
@@ -33,6 +37,24 @@ public sealed class HapticsDspPipeline
     private float z2L;
     private float z1R;
     private float z2R;
+
+    // Dual-band IIR crossover state & coefficients (2nd-order Butterworth LPF/HPF)
+    private float crossoverHz = DefaultCrossoverHz;
+    private float subBassGain = 1.0f;
+    private float midTextureGain = 1.0f;
+    private float lpB0, lpB1, lpB2, lpA1, lpA2;
+    private float hpB0, hpB1, hpB2, hpA1, hpA2;
+    private float lpZ1L, lpZ2L, lpZ1R, lpZ2R;
+    private float hpZ1L, hpZ2L, hpZ1R, hpZ2R;
+
+    public HapticsDspPipeline()
+    {
+        ConfigureCrossover(DefaultCrossoverHz, 1.0f, 1.0f);
+    }
+
+    public float CrossoverHz => crossoverHz;
+    public float SubBassGain => subBassGain;
+    public float MidTextureGain => midTextureGain;
 
     public static float SanitizeSample(float sample)
     {
@@ -72,6 +94,43 @@ public sealed class HapticsDspPipeline
     public void Reset()
     {
         z1L = z2L = z1R = z2R = 0f;
+        lpZ1L = lpZ2L = lpZ1R = lpZ2R = 0f;
+        hpZ1L = hpZ2L = hpZ1R = hpZ2R = 0f;
+    }
+
+    public void ConfigureCrossover(
+        float crossoverHz = DefaultCrossoverHz,
+        float subBassGain = 1.0f,
+        float midTextureGain = 1.0f,
+        int sampleRate = TargetSampleRate)
+    {
+        float safeHz = float.IsFinite(crossoverHz)
+            ? Math.Clamp(crossoverHz, MinCrossoverHz, MaxCrossoverHz)
+            : DefaultCrossoverHz;
+        int safeRate = Math.Max(8000, sampleRate);
+
+        this.crossoverHz = safeHz;
+        this.subBassGain = float.IsFinite(subBassGain) ? Math.Clamp(subBassGain, 0.0f, MaxBandGain) : 1.0f;
+        this.midTextureGain = float.IsFinite(midTextureGain) ? Math.Clamp(midTextureGain, 0.0f, MaxBandGain) : 1.0f;
+
+        float w0 = 2.0f * MathF.PI * safeHz / safeRate;
+        float cosW0 = MathF.Cos(w0);
+        float sinW0 = MathF.Sin(w0);
+        // Q = 0.5 (2nd-order Linkwitz-Riley): LPF - HPF has flat 0 dB all-pass magnitude across fc.
+        float alpha = sinW0;
+        float a0 = 1.0f + alpha;
+
+        lpB0 = ((1.0f - cosW0) * 0.5f) / a0;
+        lpB1 = (1.0f - cosW0) / a0;
+        lpB2 = lpB0;
+        lpA1 = (-2.0f * cosW0) / a0;
+        lpA2 = (1.0f - alpha) / a0;
+
+        hpB0 = ((1.0f + cosW0) * 0.5f) / a0;
+        hpB1 = -(1.0f + cosW0) / a0;
+        hpB2 = hpB0;
+        hpA1 = lpA1;
+        hpA2 = lpA2;
     }
 
     public bool ResetIfDiscontinuous(AudioClientBufferFlags flags)
@@ -312,6 +371,48 @@ public sealed class HapticsDspPipeline
         z2L = SanitizeSample(z2L);
         z1R = SanitizeSample(z1R);
         z2R = SanitizeSample(z2R);
+    }
+
+    public void ProcessStereoCrossoverInPlace(Span<float> stereoFrames)
+    {
+        int frames = stereoFrames.Length / 2;
+        for (int i = 0; i < frames; i++)
+        {
+            int idx = i * 2;
+            float inL = SanitizeSample(stereoFrames[idx]);
+            float subL = lpB0 * inL + lpZ1L;
+            lpZ1L = lpB1 * inL - lpA1 * subL + lpZ2L;
+            lpZ2L = lpB2 * inL - lpA2 * subL;
+
+            float midL = hpB0 * inL + hpZ1L;
+            hpZ1L = hpB1 * inL - hpA1 * midL + hpZ2L;
+            hpZ2L = hpB2 * inL - hpA2 * midL;
+
+            // Invert HPF sign so 2nd-order Butterworth LPF - HPF sums to unity magnitude.
+            float outL = subL * subBassGain - midL * midTextureGain;
+            stereoFrames[idx] = SoftKneeLimit(outL);
+
+            float inR = SanitizeSample(stereoFrames[idx + 1]);
+            float subR = lpB0 * inR + lpZ1R;
+            lpZ1R = lpB1 * inR - lpA1 * subR + lpZ2R;
+            lpZ2R = lpB2 * inR - lpA2 * subR;
+
+            float midR = hpB0 * inR + hpZ1R;
+            hpZ1R = hpB1 * inR - hpA1 * midR + hpZ2R;
+            hpZ2R = hpB2 * inR - hpA2 * midR;
+
+            float outR = subR * subBassGain - midR * midTextureGain;
+            stereoFrames[idx + 1] = SoftKneeLimit(outR);
+        }
+
+        lpZ1L = SanitizeSample(lpZ1L);
+        lpZ2L = SanitizeSample(lpZ2L);
+        lpZ1R = SanitizeSample(lpZ1R);
+        lpZ2R = SanitizeSample(lpZ2R);
+        hpZ1L = SanitizeSample(hpZ1L);
+        hpZ2L = SanitizeSample(hpZ2L);
+        hpZ1R = SanitizeSample(hpZ1R);
+        hpZ2R = SanitizeSample(hpZ2R);
     }
 }
 

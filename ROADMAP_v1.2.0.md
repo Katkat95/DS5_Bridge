@@ -255,7 +255,7 @@
 
 ### 7.1 Sous-lot 5A — Filtrage, Séparation Spectrale & Protection VCM (`AUDIO` — Jalon `Beta`)
 - `[E]` **136** `[AUDIO][Beta]` Filtre passe-haut `DC-Blocker` IIR à phase minimale pour supprimer toute composante continue et protéger les bobines VCM *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` Butterworth 2e ordre 27,5 Hz)*.
-- `[ ]` **137** `[AUDIO][Beta]` *Crossover* dual-band IIR dans `HapticsDspPipeline.cs` séparant les impacts sub-bass (< 80–120 Hz) des micro-textures médiums avec contrôle de gain indépendant par bande.
+- `[V]` **137** `[AUDIO][Beta]` *Crossover* dual-band IIR dans `HapticsDspPipeline.cs` séparant les impacts sub-bass (< 80–120 Hz) des micro-textures médiums avec contrôle de gain indépendant par bande.
 - `[E]` **138** `[AUDIO][Beta]` Utilisation de filtres IIR à phase minimale pour préserver la raideur des fronts d'attaque sans pré-écho temporel *(déjà en `v1.1.0` : `HapticsDspPipeline.cs`, `speaker_dsp.h`)*.
 - `[E]` **139** `[AUDIO][Beta]` Limiteur d'excursion et de crête calibré sur la réponse mécanique des actionneurs VCM de la DualSense pour éviter la saturation et le talonnage *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `SoftKneeLimit`, `Program.cs` `SoftClipUnit`)*.
 - `[ ]` **140** `[AUDIO][Beta]` Protection thermique logicielle des actionneurs VCM par intégration de puissance moyenne glissante (`RMS²`) sur fenêtre longue.
