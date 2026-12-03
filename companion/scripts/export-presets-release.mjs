@@ -55,6 +55,21 @@ function main() {
     catalogUrl: 'presets-catalog.json'
   };
 
+  const privateKeyPem = process.env.PRESETS_SIGNING_PRIVATE_KEY_PEM?.trim();
+  if (privateKeyPem) {
+    const payload = JSON.stringify({
+      schemaVersion: manifest.schemaVersion,
+      catalogVersion: manifest.catalogVersion,
+      generatedAt: manifest.generatedAt,
+      presetCount: manifest.presetCount,
+      sha256: manifest.sha256.toLowerCase(),
+      catalogUrl: manifest.catalogUrl
+    });
+    manifest.signatureEd25519 = crypto
+      .sign(null, Buffer.from(payload, 'utf8'), privateKeyPem)
+      .toString('base64');
+  }
+
   const manifestPath = path.join(outputDir, 'presets-manifest.json');
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 

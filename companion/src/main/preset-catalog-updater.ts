@@ -26,6 +26,12 @@ export const DEFAULT_PRESETS_MANIFEST_URL =
 export const PRESET_CATALOG_FETCH_TIMEOUT_MS = 8000;
 export const PRESET_CATALOG_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB
 
+export const EMBEDDED_CATALOG_PUBLIC_KEY_PEM = [
+  '-----BEGIN PUBLIC KEY-----',
+  'MCowBQYDK2VwAyEAO9b1tEvv1XDI8r41Qd7pmGnb7XnuYMlo1tFqmHOFnGY=',
+  '-----END PUBLIC KEY-----'
+].join('\n');
+
 export interface RemotePresetsManifest {
   schemaVersion: number;
   catalogVersion: string;
@@ -33,6 +39,7 @@ export interface RemotePresetsManifest {
   presetCount: number;
   sha256: string;
   catalogUrl: string;
+  signatureEd25519?: string;
 }
 
 interface PresetCacheMeta {
@@ -49,6 +56,8 @@ export interface PresetCatalogUpdaterOptions {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   maxBytes?: number;
+  publicKeyPem?: string;
+  requireManifestSignature?: boolean;
   getAutoCheckEnabled?: () => boolean;
   getUserProfiles?: () => readonly GameProfile[];
   onCatalogUpdated?: (status: PresetCatalogStatus) => void;
@@ -143,14 +152,52 @@ export function validateRemoteManifest(raw: unknown): RemotePresetsManifest | nu
   if (typeof m.sha256 !== 'string' || !/^[0-9a-fA-F]{64}$/.test(m.sha256.trim())) return null;
   if (typeof m.catalogUrl !== 'string' || m.catalogUrl.trim().length === 0) return null;
 
+  const signatureEd25519 = typeof m.signatureEd25519 === 'string' && m.signatureEd25519.trim().length > 0
+    ? m.signatureEd25519.trim()
+    : undefined;
+
   return {
     schemaVersion: 1,
     catalogVersion: m.catalogVersion.trim(),
     generatedAt: m.generatedAt.trim(),
     presetCount: m.presetCount,
     sha256: m.sha256.trim().toLowerCase(),
-    catalogUrl: m.catalogUrl.trim()
+    catalogUrl: m.catalogUrl.trim(),
+    ...(signatureEd25519 ? { signatureEd25519 } : {})
   };
+}
+
+export function buildManifestSignaturePayload(manifest: {
+  schemaVersion: number;
+  catalogVersion: string;
+  generatedAt: string;
+  presetCount: number;
+  sha256: string;
+  catalogUrl: string;
+}): string {
+  return JSON.stringify({
+    schemaVersion: manifest.schemaVersion,
+    catalogVersion: manifest.catalogVersion,
+    generatedAt: manifest.generatedAt,
+    presetCount: manifest.presetCount,
+    sha256: manifest.sha256.toLowerCase(),
+    catalogUrl: manifest.catalogUrl
+  });
+}
+
+export function verifyManifestSignature(
+  manifest: RemotePresetsManifest,
+  publicKeyPem: string = EMBEDDED_CATALOG_PUBLIC_KEY_PEM
+): boolean {
+  if (!manifest.signatureEd25519) return false;
+  try {
+    const payload = Buffer.from(buildManifestSignaturePayload(manifest), 'utf8');
+    const signature = Buffer.from(manifest.signatureEd25519, 'base64');
+    if (signature.length !== 64) return false;
+    return crypto.verify(null, payload, publicKeyPem, signature);
+  } catch {
+    return false;
+  }
 }
 
 export function compareCatalogVersions(a: string, b: string): number {
@@ -352,6 +399,8 @@ export class PresetCatalogUpdater {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
   private readonly maxBytes: number;
+  private readonly publicKeyPem: string;
+  private readonly requireManifestSignature: boolean;
   private readonly getAutoCheckEnabled: () => boolean;
   private readonly getUserProfiles: () => readonly GameProfile[];
   private readonly onCatalogUpdated?: (status: PresetCatalogStatus) => void;
@@ -375,6 +424,8 @@ export class PresetCatalogUpdater {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.timeoutMs = options.timeoutMs ?? PRESET_CATALOG_FETCH_TIMEOUT_MS;
     this.maxBytes = options.maxBytes ?? PRESET_CATALOG_MAX_BYTES;
+    this.publicKeyPem = options.publicKeyPem ?? EMBEDDED_CATALOG_PUBLIC_KEY_PEM;
+    this.requireManifestSignature = options.requireManifestSignature ?? true;
     this.getAutoCheckEnabled = options.getAutoCheckEnabled ?? (() => true);
     this.getUserProfiles = options.getUserProfiles ?? (() => []);
     this.onCatalogUpdated = options.onCatalogUpdated;
@@ -448,6 +499,59 @@ export class PresetCatalogUpdater {
     setActiveGamePresetCatalog(merged);
   }
 
+  private verifyAndApplyCatalog(
+    manifest: RemotePresetsManifest,
+    catalogText: string,
+    etag: string | null
+  ): void {
+    if (this.requireManifestSignature && !verifyManifestSignature(manifest, this.publicKeyPem)) {
+      throw new Error('Presets manifest Ed25519 signature verification failed.');
+    }
+
+    const actualHash = crypto.createHash('sha256').update(catalogText, 'utf8').digest('hex');
+    if (actualHash !== manifest.sha256) {
+      throw new Error('Remote presets catalog SHA-256 verification failed.');
+    }
+
+    const validatedPresets = this.parseAndValidateCatalog(catalogText);
+    if (!validatedPresets || validatedPresets.length === 0) {
+      throw new Error('Remote presets catalog contained no valid entries.');
+    }
+
+    const meta: PresetCacheMeta = {
+      catalogVersion: manifest.catalogVersion,
+      sha256: manifest.sha256,
+      etag,
+      updatedAt: new Date().toISOString(),
+      presetCount: validatedPresets.length
+    };
+
+    writeFileAtomic(this.cachePath, catalogText);
+    writeFileAtomic(this.metaPath, JSON.stringify(meta, null, 2) + '\n');
+
+    this.activeRemotePresets = validatedPresets;
+    this.activeVersion = manifest.catalogVersion;
+    this.activeSource = 'cache-up-to-date';
+    this.availableVersion = null;
+    this.cachedMeta = meta;
+    this.applyMergedCatalog();
+  }
+
+  applyLocalCatalogUpdate(manifestText: string, catalogText: string): PresetCatalogStatus {
+    this.lastError = null;
+    try {
+      const manifest = validateRemoteManifest(JSON.parse(manifestText));
+      if (!manifest) {
+        throw new Error('Invalid local presets manifest format.');
+      }
+      this.verifyAndApplyCatalog(manifest, catalogText, null);
+    } catch (error) {
+      this.lastError = error instanceof Error ? error.message : String(error);
+    }
+    this.emitStatus();
+    return this.getStatus();
+  }
+
   async checkForUpdates(): Promise<PresetCatalogStatus> {
     if (this.checking) {
       return this.getStatus();
@@ -476,6 +580,9 @@ export class PresetCatalogUpdater {
         if (!manifest) {
           throw new Error('Invalid remote presets manifest format.');
         }
+        if (this.requireManifestSignature && !verifyManifestSignature(manifest, this.publicKeyPem)) {
+          throw new Error('Presets manifest Ed25519 signature verification failed.');
+        }
 
         const isSameVersion = compareCatalogVersions(manifest.catalogVersion, this.activeVersion) <= 0;
         const isSameHash = this.cachedMeta?.sha256 === manifest.sha256;
@@ -487,34 +594,8 @@ export class PresetCatalogUpdater {
           const catalogResp = await this.fetchWithTimeout(catalogUrl);
           const catalogText = await this.readResponseTextWithLimit(catalogResp);
 
-          const actualHash = crypto.createHash('sha256').update(catalogText, 'utf8').digest('hex');
-          if (actualHash !== manifest.sha256) {
-            throw new Error('Remote presets catalog SHA-256 verification failed.');
-          }
-
-          const validatedPresets = this.parseAndValidateCatalog(catalogText);
-          if (!validatedPresets || validatedPresets.length === 0) {
-            throw new Error('Remote presets catalog contained no valid entries.');
-          }
-
           const etag = manifestResp.headers?.get('etag') ?? null;
-          const meta: PresetCacheMeta = {
-            catalogVersion: manifest.catalogVersion,
-            sha256: manifest.sha256,
-            etag,
-            updatedAt: new Date().toISOString(),
-            presetCount: validatedPresets.length
-          };
-
-          writeFileAtomic(this.cachePath, catalogText);
-          writeFileAtomic(this.metaPath, JSON.stringify(meta, null, 2) + '\n');
-
-          this.activeRemotePresets = validatedPresets;
-          this.activeVersion = manifest.catalogVersion;
-          this.activeSource = 'cache-up-to-date';
-          this.availableVersion = null;
-          this.cachedMeta = meta;
-          this.applyMergedCatalog();
+          this.verifyAndApplyCatalog(manifest, catalogText, etag);
         }
       }
     } catch (error) {

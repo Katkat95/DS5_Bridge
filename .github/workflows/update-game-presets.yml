@@ -33,6 +33,8 @@ jobs:
         run: npm run presets:sync
 
       - name: Export remote preset manifest & catalog
+        env:
+          PRESETS_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.PRESETS_SIGNING_PRIVATE_KEY_PEM }}
         run: npm run presets:export
 
       - name: Validate TypeScript, localization, and tests

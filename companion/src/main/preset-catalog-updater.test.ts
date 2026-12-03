@@ -13,10 +13,30 @@ import {
 } from '../shared/game-presets';
 import type { GameProfile } from '../shared/types';
 import {
+  buildManifestSignaturePayload,
   PresetCatalogUpdater,
   reconcileAutoDetectedProfiles,
-  validateRemotePresetEntry
+  validateRemotePresetEntry,
+  verifyManifestSignature
 } from './preset-catalog-updater';
+
+const TEST_KEYPAIR = crypto.generateKeyPairSync('ed25519');
+const TEST_PUBLIC_KEY_PEM = TEST_KEYPAIR.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+
+function signManifest<T extends {
+  schemaVersion: number;
+  catalogVersion: string;
+  generatedAt: string;
+  presetCount: number;
+  sha256: string;
+  catalogUrl: string;
+}>(manifest: T): T & { signatureEd25519: string } {
+  const payload = buildManifestSignaturePayload(manifest);
+  const signatureEd25519 = crypto
+    .sign(null, Buffer.from(payload, 'utf8'), TEST_KEYPAIR.privateKey)
+    .toString('base64');
+  return { ...manifest, signatureEd25519 };
+}
 
 const tempDirs: string[] = [];
 
@@ -65,14 +85,14 @@ afterEach(() => {
 describe('preset-catalog-updater', () => {
   it('skips download when remote catalogVersion matches or is older than active version', async () => {
     const cacheDir = createTempDir();
-    const manifest = {
+    const manifest = signManifest({
       schemaVersion: 1,
       catalogVersion: EMBEDDED_CATALOG_VERSION,
       generatedAt: new Date().toISOString(),
       presetCount: GAME_PRESET_CATALOG.length,
       sha256: 'a'.repeat(64),
       catalogUrl: 'presets-catalog.json'
-    };
+    });
 
     const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(JSON.stringify(manifest), { status: 200 });
@@ -81,6 +101,7 @@ describe('preset-catalog-updater', () => {
     const updater = new PresetCatalogUpdater({
       cacheDir,
       manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM,
       fetchImpl: fetchMock
     });
     updater.initialize();
@@ -96,14 +117,14 @@ describe('preset-catalog-updater', () => {
     const cacheDir = createTempDir();
     const remotePreset = makeValidRemotePreset();
     const catalogJson = JSON.stringify([remotePreset]);
-    const manifest = {
+    const manifest = signManifest({
       schemaVersion: 1,
       catalogVersion: '2099.01.01',
       generatedAt: '2099-01-01T00:00:00.000Z',
       presetCount: 1,
       sha256: sha256(catalogJson),
       catalogUrl: 'presets-catalog.json'
-    };
+    });
 
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
@@ -119,6 +140,7 @@ describe('preset-catalog-updater', () => {
     const updater = new PresetCatalogUpdater({
       cacheDir,
       manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM,
       fetchImpl: fetchMock
     });
     updater.initialize();
@@ -159,14 +181,14 @@ describe('preset-catalog-updater', () => {
     expect(validateRemotePresetEntry({ ...makeValidRemotePreset(), hostPersonaMode: 'switch' })).toBeNull();
 
     const badHashCatalog = JSON.stringify([makeValidRemotePreset()]);
-    const manifestBadHash = {
+    const manifestBadHash = signManifest({
       schemaVersion: 1,
       catalogVersion: '2099.02.01',
       generatedAt: '2099-02-01T00:00:00.000Z',
       presetCount: 1,
       sha256: '0'.repeat(64),
       catalogUrl: 'presets-catalog.json'
-    };
+    });
 
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       if (String(input).endsWith('presets-manifest.json')) {
@@ -178,6 +200,7 @@ describe('preset-catalog-updater', () => {
     const updater = new PresetCatalogUpdater({
       cacheDir,
       manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM,
       fetchImpl: fetchMock
     });
     updater.initialize();
@@ -200,14 +223,14 @@ describe('preset-catalog-updater', () => {
       hapticsGainPercent: 90
     });
     const catalogJson = JSON.stringify([remotePreset]);
-    const manifest = {
+    const manifest = signManifest({
       schemaVersion: 1,
       catalogVersion: '2099.03.01',
       generatedAt: '2099-03-01T00:00:00.000Z',
       presetCount: 1,
       sha256: sha256(catalogJson),
       catalogUrl: 'presets-catalog.json'
-    };
+    });
 
     const userCustomProfile: GameProfile = {
       id: 'game-elden-ring',
@@ -231,6 +254,7 @@ describe('preset-catalog-updater', () => {
     const updater = new PresetCatalogUpdater({
       cacheDir,
       manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM,
       getUserProfiles: () => [userCustomProfile],
       fetchImpl: async (input) => {
         if (String(input).endsWith('presets-manifest.json')) {
@@ -290,18 +314,19 @@ describe('preset-catalog-updater', () => {
       hostPersonaMode: 'dualsense'
     });
     const catalogJson = JSON.stringify([newlyAddedRemote]);
-    const manifest = {
+    const manifest = signManifest({
       schemaVersion: 1,
       catalogVersion: '2099.04.01',
       generatedAt: '2099-04-01T00:00:00.000Z',
       presetCount: 1,
       sha256: sha256(catalogJson),
       catalogUrl: 'presets-catalog.json'
-    };
+    });
 
     const updater = new PresetCatalogUpdater({
       cacheDir,
       manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM,
       fetchImpl: async (input) => {
         if (String(input).endsWith('presets-manifest.json')) {
           return new Response(JSON.stringify(manifest), { status: 200 });
@@ -368,5 +393,59 @@ describe('preset-catalog-updater', () => {
     expect(profiles[1]?.presetId).toBeNull();
     expect(profiles[1]?.leftStickRadialDeadzonePercent).toBe(2);
     expect(profiles[1]?.quietMode).toBe(true);
+  });
+
+  it('verifies Ed25519 manifest signature before applying remote or local catalog updates', async () => {
+    const cacheDir = createTempDir();
+    const remotePreset = makeValidRemotePreset({
+      presetId: 'signed-title',
+      name: 'Signed Title',
+      steamAppId: '555666777',
+      executables: ['SignedTitle.exe']
+    });
+    const catalogJson = JSON.stringify([remotePreset]);
+    const validManifest = signManifest({
+      schemaVersion: 1,
+      catalogVersion: '2099.05.01',
+      generatedAt: '2099-05-01T00:00:00.000Z',
+      presetCount: 1,
+      sha256: sha256(catalogJson),
+      catalogUrl: 'presets-catalog.json'
+    });
+
+    expect(verifyManifestSignature(validManifest, TEST_PUBLIC_KEY_PEM)).toBe(true);
+    expect(verifyManifestSignature({ ...validManifest, catalogVersion: '2099.05.02' }, TEST_PUBLIC_KEY_PEM)).toBe(false);
+
+    // 1. Remote manifest without signature must be rejected before fetching catalog
+    const unsignedFetch = vi.fn<typeof fetch>(async () => {
+      const { signatureEd25519: _omit, ...unsigned } = validManifest;
+      return new Response(JSON.stringify(unsigned), { status: 200 });
+    });
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM,
+      fetchImpl: unsignedFetch
+    });
+    updater.initialize();
+
+    const rejectedRemote = await updater.checkForUpdates();
+    expect(unsignedFetch).toHaveBeenCalledTimes(1);
+    expect(rejectedRemote.lastError).toContain('Ed25519');
+    expect(rejectedRemote.source).toBe('embedded');
+
+    // 2. Local update with tampered signature must be rejected
+    const tamperedLocal = updater.applyLocalCatalogUpdate(
+      JSON.stringify({ ...validManifest, signatureEd25519: Buffer.alloc(64, 1).toString('base64') }),
+      catalogJson
+    );
+    expect(tamperedLocal.lastError).toContain('Ed25519');
+    expect(matchGamePresetByAppId('555666777')).toBeUndefined();
+
+    // 3. Local update with valid Ed25519 + SHA-256 must succeed
+    const acceptedLocal = updater.applyLocalCatalogUpdate(JSON.stringify(validManifest), catalogJson);
+    expect(acceptedLocal.lastError).toBeNull();
+    expect(acceptedLocal.activeVersion).toBe('2099.05.01');
+    expect(matchGamePresetByAppId('555666777')?.presetId).toBe('signed-title');
   });
 });
