@@ -395,6 +395,8 @@ function writeFileAtomic(targetPath: string, content: string): void {
 export class PresetCatalogUpdater {
   private readonly cachePath: string;
   private readonly metaPath: string;
+  private readonly lastKnownGoodCachePath: string;
+  private readonly lastKnownGoodMetaPath: string;
   private readonly manifestUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
@@ -418,6 +420,8 @@ export class PresetCatalogUpdater {
   constructor(options: PresetCatalogUpdaterOptions) {
     this.cachePath = path.join(options.cacheDir, 'presets-cache.json');
     this.metaPath = path.join(options.cacheDir, 'presets-cache-meta.json');
+    this.lastKnownGoodCachePath = path.join(options.cacheDir, 'presets-cache.lkg.json');
+    this.lastKnownGoodMetaPath = path.join(options.cacheDir, 'presets-cache-meta.lkg.json');
     this.manifestUrl = options.manifestUrl
       || process.env.DS5_PRESETS_MANIFEST_URL
       || DEFAULT_PRESETS_MANIFEST_URL;
@@ -444,45 +448,87 @@ export class PresetCatalogUpdater {
     };
   }
 
-  initialize(): PresetCatalogStatus {
+  private loadValidatedCacheFrom(
+    cacheFilePath: string,
+    metaFilePath: string
+  ): { presets: GamePresetDefinition[]; meta: PresetCacheMeta; rawCatalog: string } | null {
     try {
-      if (fs.existsSync(this.metaPath) && fs.existsSync(this.cachePath)) {
-        const metaRaw = JSON.parse(fs.readFileSync(this.metaPath, 'utf8')) as Partial<PresetCacheMeta>;
-        const catalogRaw = fs.readFileSync(this.cachePath, 'utf8');
-        const actualHash = crypto.createHash('sha256').update(catalogRaw, 'utf8').digest('hex');
-
-        if (
-          typeof metaRaw.catalogVersion === 'string'
-          && typeof metaRaw.sha256 === 'string'
-          && actualHash === metaRaw.sha256.toLowerCase()
-          && compareCatalogVersions(metaRaw.catalogVersion, EMBEDDED_CATALOG_VERSION) > 0
-        ) {
-          const parsed = this.parseAndValidateCatalog(catalogRaw);
-          if (parsed && parsed.length > 0) {
-            this.activeRemotePresets = parsed;
-            this.activeVersion = metaRaw.catalogVersion;
-            this.activeSource = 'cache-up-to-date';
-            this.cachedMeta = {
-              catalogVersion: metaRaw.catalogVersion,
-              sha256: metaRaw.sha256.toLowerCase(),
-              etag: typeof metaRaw.etag === 'string' ? metaRaw.etag : null,
-              updatedAt: typeof metaRaw.updatedAt === 'string' ? metaRaw.updatedAt : new Date().toISOString(),
-              presetCount: parsed.length
-            };
-            this.applyMergedCatalog();
-            return this.getStatus();
-          }
-        }
+      if (!fs.existsSync(metaFilePath) || !fs.existsSync(cacheFilePath)) {
+        return null;
       }
+      const metaRaw = JSON.parse(fs.readFileSync(metaFilePath, 'utf8')) as Partial<PresetCacheMeta>;
+      const catalogRaw = fs.readFileSync(cacheFilePath, 'utf8');
+      const actualHash = crypto.createHash('sha256').update(catalogRaw, 'utf8').digest('hex');
+
+      if (
+        typeof metaRaw.catalogVersion !== 'string'
+        || typeof metaRaw.sha256 !== 'string'
+        || actualHash !== metaRaw.sha256.toLowerCase()
+        || compareCatalogVersions(metaRaw.catalogVersion, EMBEDDED_CATALOG_VERSION) <= 0
+      ) {
+        return null;
+      }
+
+      const parsed = this.parseAndValidateCatalog(catalogRaw);
+      if (!parsed || parsed.length === 0) {
+        return null;
+      }
+      if (typeof metaRaw.presetCount === 'number' && parsed.length !== metaRaw.presetCount) {
+        return null;
+      }
+
+      return {
+        presets: parsed,
+        rawCatalog: catalogRaw,
+        meta: {
+          catalogVersion: metaRaw.catalogVersion,
+          sha256: metaRaw.sha256.toLowerCase(),
+          etag: typeof metaRaw.etag === 'string' ? metaRaw.etag : null,
+          updatedAt: typeof metaRaw.updatedAt === 'string' ? metaRaw.updatedAt : new Date().toISOString(),
+          presetCount: parsed.length
+        }
+      };
     } catch {
-      // Corrupt or unreadable cache falls back cleanly to embedded catalog.
+      return null;
+    }
+  }
+
+  private activateValidatedCache(loaded: { presets: GamePresetDefinition[]; meta: PresetCacheMeta }): void {
+    this.activeRemotePresets = loaded.presets;
+    this.activeVersion = loaded.meta.catalogVersion;
+    this.activeSource = 'cache-up-to-date';
+    this.cachedMeta = loaded.meta;
+    this.applyMergedCatalog();
+  }
+
+  rollbackToLastKnownGood(): PresetCatalogStatus {
+    const lkg = this.loadValidatedCacheFrom(this.lastKnownGoodCachePath, this.lastKnownGoodMetaPath);
+    if (lkg) {
+      writeFileAtomic(this.cachePath, lkg.rawCatalog);
+      writeFileAtomic(this.metaPath, JSON.stringify(lkg.meta, null, 2) + '\n');
+      this.activateValidatedCache(lkg);
+      this.emitStatus();
+      return this.getStatus();
     }
 
     this.activeRemotePresets = null;
     this.activeVersion = EMBEDDED_CATALOG_VERSION;
     this.activeSource = 'embedded';
+    this.cachedMeta = null;
     this.applyMergedCatalog();
+    this.emitStatus();
     return this.getStatus();
+  }
+
+  initialize(): PresetCatalogStatus {
+    const primary = this.loadValidatedCacheFrom(this.cachePath, this.metaPath);
+    if (primary) {
+      this.activateValidatedCache(primary);
+      return this.getStatus();
+    }
+
+    // Primary cache missing/corrupt: atomically roll back to last-known-good or embedded.
+    return this.rollbackToLastKnownGood();
   }
 
   applyMergedCatalog(): void {
@@ -517,6 +563,11 @@ export class PresetCatalogUpdater {
     if (!validatedPresets || validatedPresets.length === 0) {
       throw new Error('Remote presets catalog contained no valid entries.');
     }
+    if (validatedPresets.length !== manifest.presetCount) {
+      throw new Error(
+        `Remote presets catalog archive is incomplete (expected ${manifest.presetCount}, got ${validatedPresets.length}).`
+      );
+    }
 
     const meta: PresetCacheMeta = {
       catalogVersion: manifest.catalogVersion,
@@ -525,9 +576,12 @@ export class PresetCatalogUpdater {
       updatedAt: new Date().toISOString(),
       presetCount: validatedPresets.length
     };
+    const metaJson = JSON.stringify(meta, null, 2) + '\n';
 
     writeFileAtomic(this.cachePath, catalogText);
-    writeFileAtomic(this.metaPath, JSON.stringify(meta, null, 2) + '\n');
+    writeFileAtomic(this.metaPath, metaJson);
+    writeFileAtomic(this.lastKnownGoodCachePath, catalogText);
+    writeFileAtomic(this.lastKnownGoodMetaPath, metaJson);
 
     this.activeRemotePresets = validatedPresets;
     this.activeVersion = manifest.catalogVersion;

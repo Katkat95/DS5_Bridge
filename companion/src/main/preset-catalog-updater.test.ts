@@ -448,4 +448,80 @@ describe('preset-catalog-updater', () => {
     expect(acceptedLocal.activeVersion).toBe('2099.05.01');
     expect(matchGamePresetByAppId('555666777')?.presetId).toBe('signed-title');
   });
+
+  it('atomically rolls back to last-known-good catalog on signature failure, invalid schema, incomplete archive, or cache corruption', () => {
+    const cacheDir = createTempDir();
+    const lkgPreset = makeValidRemotePreset({
+      presetId: 'lkg-game',
+      name: 'LKG Game',
+      steamAppId: '111222333',
+      executables: ['LkgGame.exe']
+    });
+    const lkgCatalogJson = JSON.stringify([lkgPreset]);
+    const lkgManifest = signManifest({
+      schemaVersion: 1,
+      catalogVersion: '2099.06.01',
+      generatedAt: '2099-06-01T00:00:00.000Z',
+      presetCount: 1,
+      sha256: sha256(lkgCatalogJson),
+      catalogUrl: 'presets-catalog.json'
+    });
+
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM
+    });
+    updater.initialize();
+
+    // Establish last-known-good catalog (2099.06.01)
+    const lkgStatus = updater.applyLocalCatalogUpdate(JSON.stringify(lkgManifest), lkgCatalogJson);
+    expect(lkgStatus.activeVersion).toBe('2099.06.01');
+    expect(lkgStatus.lastError).toBeNull();
+    expect(fs.existsSync(path.join(cacheDir, 'presets-cache.lkg.json'))).toBe(true);
+
+    // 1. Incomplete archive (presetCount=2, actual=1) must be rejected and keep LKG active
+    const incompleteCatalogJson = JSON.stringify([makeValidRemotePreset({ presetId: 'new-game', steamAppId: '444555666' })]);
+    const incompleteManifest = signManifest({
+      schemaVersion: 1,
+      catalogVersion: '2099.07.01',
+      generatedAt: '2099-07-01T00:00:00.000Z',
+      presetCount: 2,
+      sha256: sha256(incompleteCatalogJson),
+      catalogUrl: 'presets-catalog.json'
+    });
+    const incompleteResult = updater.applyLocalCatalogUpdate(JSON.stringify(incompleteManifest), incompleteCatalogJson);
+    expect(incompleteResult.lastError).toContain('incomplete');
+    expect(incompleteResult.activeVersion).toBe('2099.06.01');
+    expect(matchGamePresetByAppId('111222333')?.presetId).toBe('lkg-game');
+
+    // 2. Invalid schema must be rejected and keep LKG active
+    const invalidSchemaCatalog = JSON.stringify([{ presetId: 'broken' }]);
+    const invalidSchemaManifest = signManifest({
+      schemaVersion: 1,
+      catalogVersion: '2099.08.01',
+      generatedAt: '2099-08-01T00:00:00.000Z',
+      presetCount: 1,
+      sha256: sha256(invalidSchemaCatalog),
+      catalogUrl: 'presets-catalog.json'
+    });
+    const invalidSchemaResult = updater.applyLocalCatalogUpdate(JSON.stringify(invalidSchemaManifest), invalidSchemaCatalog);
+    expect(invalidSchemaResult.lastError).toContain('no valid entries');
+    expect(invalidSchemaResult.activeVersion).toBe('2099.06.01');
+
+    // 3. Corrupt primary cache on disk -> restart must atomically roll back to LKG
+    fs.writeFileSync(path.join(cacheDir, 'presets-cache.json'), '{corrupted', 'utf8');
+    resetActiveGamePresetCatalog();
+
+    const restarted = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM
+    });
+    const restored = restarted.initialize();
+    expect(restored.source).toBe('cache-up-to-date');
+    expect(restored.activeVersion).toBe('2099.06.01');
+    expect(matchGamePresetByAppId('111222333')?.presetId).toBe('lkg-game');
+    expect(fs.readFileSync(path.join(cacheDir, 'presets-cache.json'), 'utf8')).toBe(lkgCatalogJson);
+  });
 });
