@@ -588,6 +588,7 @@ sealed class AudioHelper : IDisposable
     private readonly DS5Bridge.AudioHelper.HapticsDspPipeline hapticsDspPipeline = new();
     private readonly DS5Bridge.AudioHelper.VcmThermalProtector vcmThermalProtector = new();
     private readonly DS5Bridge.AudioHelper.DualSenseChassisEq dualSenseChassisEq = new();
+    private readonly DS5Bridge.AudioHelper.AcousticDelayBuffer acousticDelayBuffer = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -699,6 +700,7 @@ sealed class AudioHelper : IDisposable
         hapticsResponse = options.HapticsResponse;
         hapticsAttack = options.HapticsAttack;
         hapticsRelease = options.HapticsRelease;
+        acousticDelayBuffer.SetDelayMs(options.HapticsDelayMs);
         RaiseSchedulingPriority();
         timerResolutionRaised = TryBeginTimerResolution(1);
         encoder = new OpusEncoder(AudioConstants.TargetSampleRate, 2, OpusApplication.OPUS_APPLICATION_AUDIO)
@@ -1963,6 +1965,7 @@ sealed class AudioHelper : IDisposable
     {
         hapticsDspPipeline.Reset();
         dualSenseChassisEq.Reset();
+        acousticDelayBuffer.Reset();
         hapticsFilterLeft = 0f;
         hapticsFilterRight = 0f;
         hapticsEnvelopeLeft = 0f;
@@ -2220,6 +2223,7 @@ sealed class AudioHelper : IDisposable
         var outR = SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, punch));
         dualSenseChassisEq.ProcessSample(ref outL, ref outR);
         vcmThermalProtector.ProcessSample(ref outL, ref outR);
+        acousticDelayBuffer.ProcessSample(ref outL, ref outR);
         return (outL, outR);
     }
 
@@ -2378,6 +2382,16 @@ sealed class AudioHelper : IDisposable
         )
         {
             Volatile.Write(ref targetSpeakerGainPermille, VolumePercentToPermille(speakerVolumePercent));
+            return;
+        }
+
+        if (
+            parts.Length == 2
+            && string.Equals(parts[0], "haptics-delay", StringComparison.OrdinalIgnoreCase)
+            && DS5Bridge.AudioHelper.AcousticDelayBuffer.TryParseDelayMs(parts[1], out var parsedDelayMs)
+        )
+        {
+            acousticDelayBuffer.SetDelayMs(parsedDelayMs);
             return;
         }
 
@@ -3231,6 +3245,7 @@ sealed record HelperOptions(
     public bool KeyboardInputServer { get; init; }
     public string? SecondaryCaptureDevice { get; init; }
     public bool ClearSecondaryCaptureDevice { get; init; }
+    public float HapticsDelayMs { get; init; }
     public bool BridgeDeviceServer { get; init; }
 
     public string SourceArgument => Source switch
@@ -3294,6 +3309,7 @@ sealed record HelperOptions(
         var mediaSkipThumbnail = false;
         string? secondaryCaptureDevice = null;
         var clearSecondaryCaptureDevice = false;
+        var hapticsDelayMs = 0.0f;
 
         for (var index = 0; index < args.Length; index++)
         {
@@ -3307,6 +3323,12 @@ sealed record HelperOptions(
                     break;
                 case "--clear-secondary-capture-device":
                     clearSecondaryCaptureDevice = true;
+                    break;
+                case "--haptics-delay-ms" when index + 1 < args.Length:
+                    if (DS5Bridge.AudioHelper.AcousticDelayBuffer.TryParseDelayMs(args[++index], out var parsedHapticsDelayMs))
+                    {
+                        hapticsDelayMs = parsedHapticsDelayMs;
+                    }
                     break;
                 case "--hid-path" when index + 1 < args.Length:
                     hidPath = args[++index];
@@ -3516,7 +3538,8 @@ sealed record HelperOptions(
             KeyboardInputServer = keyboardInputServer,
             BridgeDeviceServer = bridgeDeviceServer,
             SecondaryCaptureDevice = secondaryCaptureDevice,
-            ClearSecondaryCaptureDevice = clearSecondaryCaptureDevice
+            ClearSecondaryCaptureDevice = clearSecondaryCaptureDevice,
+            HapticsDelayMs = hapticsDelayMs
         };
     }
 

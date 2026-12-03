@@ -266,7 +266,7 @@
 - `[E]` **145** `[AUDIO][Beta]` Seuil de bruit intelligent (*noise gate* à relâchement progressif) coupant tout bourdonnement résiduel pendant les écrans de chargement silencieux *(déjà en `v1.1.0` : `Program.cs` `HapticsGateThreshold`)*.
 
 ### 7.2 Sous-lot 5B — Alignement Temporel, Transitions & Contrôle (`AUDIO` — Jalon `Beta` / `RC`)
-- `[ ]` **146** `[AUDIO][Beta]` Compensation de délai acoustique réglable (0 à 150 ms, `0 ms` par défaut, tampon statique ~58 Ko pré-alloué au démarrage) pour aligner la sensation haptique avec le retard audio TV/casque sans fil.
+- `[V]` **146** `[AUDIO][Beta]` Compensation de délai acoustique réglable (0 à 150 ms, `0 ms` par défaut, tampon statique ~58 Ko pré-alloué au démarrage) pour aligner la sensation haptique avec le retard audio TV/casque sans fil.
 - `[ ]` **147** `[AUDIO][Beta]` Tampon à ligne à retard sans allocation (`BoundedLatencyRingBuffer` étendu) avec interpolation/crossfade court garantissant une modification fluide du délai sans clic audio.
 - `[ ]` **148** `[AUDIO][Beta]` Rampes de fondu sans clic (`fade-in / fade-out` 5–10 ms) lors de chaque démarrage, pause, changement de profil ou coupure de lien manette.
 - `[ ]` **149** `[AUDIO][Beta]` Interpolation douce des coefficients de filtres et des gains lors de l'édition en direct des curseurs dans le Companion.
