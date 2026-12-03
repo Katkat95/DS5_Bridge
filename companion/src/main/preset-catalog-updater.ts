@@ -60,6 +60,8 @@ export interface PresetCatalogUpdaterOptions {
   requireManifestSignature?: boolean;
   getAutoCheckEnabled?: () => boolean;
   getUserProfiles?: () => readonly GameProfile[];
+  getPinnedActiveProfileId?: () => string | null;
+  onDeferredCatalogReload?: (pinnedProfileId: string) => void;
   onCatalogUpdated?: (status: PresetCatalogStatus) => void;
 }
 
@@ -283,7 +285,10 @@ export function mergePresetCatalogs(options: {
  * executable name/aliases, or normalized title), while keeping linked
  * executables and banners intact.
  */
-export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]): {
+export function reconcileAutoDetectedProfiles(
+  profiles: readonly GameProfile[],
+  options: { pinnedProfileId?: string | null } = {}
+): {
   profiles: GameProfile[];
   upgradedCount: number;
   matches: GamePresetMatchLogEntry[];
@@ -292,6 +297,9 @@ export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]):
   const matches: GamePresetMatchLogEntry[] = [];
   const next = profiles.map((profile) => {
     if (!profile.autoDetected || profile.userCustomized) {
+      return profile;
+    }
+    if (options.pinnedProfileId && profile.id === options.pinnedProfileId) {
       return profile;
     }
 
@@ -405,6 +413,8 @@ export class PresetCatalogUpdater {
   private readonly requireManifestSignature: boolean;
   private readonly getAutoCheckEnabled: () => boolean;
   private readonly getUserProfiles: () => readonly GameProfile[];
+  private readonly getPinnedActiveProfileId: () => string | null;
+  private readonly onDeferredCatalogReload?: (pinnedProfileId: string) => void;
   private readonly onCatalogUpdated?: (status: PresetCatalogStatus) => void;
 
   private activeRemotePresets: GamePresetDefinition[] | null = null;
@@ -432,6 +442,8 @@ export class PresetCatalogUpdater {
     this.requireManifestSignature = options.requireManifestSignature ?? true;
     this.getAutoCheckEnabled = options.getAutoCheckEnabled ?? (() => true);
     this.getUserProfiles = options.getUserProfiles ?? (() => []);
+    this.getPinnedActiveProfileId = options.getPinnedActiveProfileId ?? (() => null);
+    this.onDeferredCatalogReload = options.onDeferredCatalogReload;
     this.onCatalogUpdated = options.onCatalogUpdated;
   }
 
@@ -532,9 +544,14 @@ export class PresetCatalogUpdater {
   }
 
   applyMergedCatalog(): void {
+    const pinnedProfileId = this.getPinnedActiveProfileId();
     const userOverrides = this.getUserProfiles()
       .map(gameProfileToUserOverridePreset)
       .filter((p): p is GamePresetDefinition => p !== null);
+
+    if (pinnedProfileId !== null) {
+      this.onDeferredCatalogReload?.(pinnedProfileId);
+    }
 
     const merged = mergePresetCatalogs({
       embeddedPresets: GAME_PRESET_CATALOG,

@@ -19,6 +19,8 @@ export type AutoSwitchPauseReason =
 export interface ProfileSelectionState<TProfile = unknown> {
   activeAppliedProfileId: string | null;
   inspectedProfileId: string | null;
+  catalogUpdatePinnedProfileId: string | null;
+  pendingCatalogReload: boolean;
   hasUnsavedDraft: boolean;
   isPinned: boolean;
   isQuietMode: boolean;
@@ -37,6 +39,8 @@ export class ProfileSelectionCoordinator<TProfile = unknown> {
   private isPinned = false;
   private isQuietMode = false;
   private isProfileLocked = false;
+  private catalogUpdatePinnedProfileId: string | null = null;
+  private pendingCatalogReload = false;
   private undoStack: TProfile[] = [];
   private readonly maxUndoDepth = 20;
 
@@ -99,6 +103,31 @@ export class ProfileSelectionCoordinator<TProfile = unknown> {
   }
 
   /**
+   * Pins the active profile for the duration of an active game session so hot
+   * catalog updates cannot mutate or swap parameters mid-game.
+   */
+  pinActiveProfileForSession(profileId?: string | null): void {
+    const target = profileId ?? this.activeAppliedProfileId;
+    if (!target) return;
+    this.catalogUpdatePinnedProfileId = target;
+    this.isPinned = true;
+  }
+
+  markPendingCatalogReload(): void {
+    if (this.catalogUpdatePinnedProfileId !== null) {
+      this.pendingCatalogReload = true;
+    }
+  }
+
+  unpinActiveProfileForSession(): { hadPendingCatalogReload: boolean } {
+    const hadPendingCatalogReload = this.pendingCatalogReload;
+    this.catalogUpdatePinnedProfileId = null;
+    this.pendingCatalogReload = false;
+    this.isPinned = false;
+    return { hadPendingCatalogReload };
+  }
+
+  /**
    * Returns true if auto-switch is allowed to apply a newly detected game profile.
    */
   canAutoSwitchTo(targetProfileId: string | null): boolean {
@@ -113,6 +142,8 @@ export class ProfileSelectionCoordinator<TProfile = unknown> {
     return {
       activeAppliedProfileId: this.activeAppliedProfileId,
       inspectedProfileId: this.inspectedProfileId,
+      catalogUpdatePinnedProfileId: this.catalogUpdatePinnedProfileId,
+      pendingCatalogReload: this.pendingCatalogReload,
       hasUnsavedDraft: this.hasUnsavedDraft,
       isPinned: this.isPinned,
       isQuietMode: this.isQuietMode,

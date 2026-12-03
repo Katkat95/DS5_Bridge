@@ -12,6 +12,7 @@ import {
   resetActiveGamePresetCatalog
 } from '../shared/game-presets';
 import type { GameProfile } from '../shared/types';
+import { ProfileSelectionCoordinator } from '../shared/profile-selection-coordinator';
 import {
   buildManifestSignaturePayload,
   PresetCatalogUpdater,
@@ -523,5 +524,88 @@ describe('preset-catalog-updater', () => {
     expect(restored.activeVersion).toBe('2099.06.01');
     expect(matchGamePresetByAppId('111222333')?.presetId).toBe('lkg-game');
     expect(fs.readFileSync(path.join(cacheDir, 'presets-cache.json'), 'utf8')).toBe(lkgCatalogJson);
+  });
+
+  it('pins the active profile during an active game session across hot catalog updates and reconciles after unpinning', async () => {
+    const cacheDir = createTempDir();
+    const coordinator = new ProfileSelectionCoordinator<GameProfile>();
+    const activeSessionProfile: GameProfile = {
+      id: 'game-777888999',
+      name: 'Session Game',
+      presetId: null,
+      supportTier: 'calibrated',
+      steamAppId: '777888999',
+      executableName: 'SessionGame.exe',
+      autoDetected: true,
+      userCustomized: false,
+      lightbarColor: '#3b82f6',
+      lightbarBrightnessPercent: 80,
+      speakerVolumePercent: 0,
+      quietMode: true,
+      hapticsGainPercent: 100,
+      triggerEffectIntensityPercent: 0,
+      leftStickRadialDeadzonePercent: 5,
+      rightStickRadialDeadzonePercent: 5,
+      pollingRateMode: '1000',
+      hostPersonaMode: null
+    };
+
+    coordinator.setActiveAppliedProfile(activeSessionProfile.id);
+    coordinator.pinActiveProfileForSession(activeSessionProfile.id);
+    expect(coordinator.getState().catalogUpdatePinnedProfileId).toBe(activeSessionProfile.id);
+    expect(coordinator.canAutoSwitchTo('other-game')).toBe(false);
+
+    const updatedPreset = makeValidRemotePreset({
+      presetId: 'session-game-native',
+      name: 'Session Game',
+      steamAppId: '777888999',
+      executables: ['SessionGame.exe'],
+      speakerVolumePercent: 90,
+      quietMode: false,
+      triggerEffectIntensityPercent: 100
+    });
+    const catalogJson = JSON.stringify([updatedPreset]);
+    const manifest = signManifest({
+      schemaVersion: 1,
+      catalogVersion: '2099.09.01',
+      generatedAt: '2099-09-01T00:00:00.000Z',
+      presetCount: 1,
+      sha256: sha256(catalogJson),
+      catalogUrl: 'presets-catalog.json'
+    });
+
+    const updater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      publicKeyPem: TEST_PUBLIC_KEY_PEM,
+      getUserProfiles: () => [activeSessionProfile],
+      getPinnedActiveProfileId: () => coordinator.getState().catalogUpdatePinnedProfileId,
+      onDeferredCatalogReload: () => coordinator.markPendingCatalogReload()
+    });
+    updater.initialize();
+
+    // Hot update arrives while session profile is pinned
+    const updateStatus = updater.applyLocalCatalogUpdate(JSON.stringify(manifest), catalogJson);
+    expect(updateStatus.lastError).toBeNull();
+    expect(coordinator.getState().pendingCatalogReload).toBe(true);
+
+    // Pinned profile must NOT be upgraded mid-session
+    const duringSession = reconcileAutoDetectedProfiles([activeSessionProfile], {
+      pinnedProfileId: coordinator.getState().catalogUpdatePinnedProfileId
+    });
+    expect(duringSession.upgradedCount).toBe(0);
+    expect(duringSession.profiles[0]?.quietMode).toBe(true);
+
+    // Session ends -> unpin and reconcile deferred update
+    const { hadPendingCatalogReload } = coordinator.unpinActiveProfileForSession();
+    expect(hadPendingCatalogReload).toBe(true);
+    expect(coordinator.getState().catalogUpdatePinnedProfileId).toBeNull();
+
+    const afterSession = reconcileAutoDetectedProfiles([activeSessionProfile], {
+      pinnedProfileId: coordinator.getState().catalogUpdatePinnedProfileId
+    });
+    expect(afterSession.upgradedCount).toBe(1);
+    expect(afterSession.profiles[0]?.presetId).toBe('session-game-native');
+    expect(afterSession.profiles[0]?.quietMode).toBe(false);
   });
 });

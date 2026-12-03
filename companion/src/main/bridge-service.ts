@@ -100,6 +100,7 @@ import type {
   PresetCatalogStatus
 } from '../shared/types';
 import { formatGamePresetMatchLogLine } from '../shared/game-detection-rules';
+import { ProfileSelectionCoordinator } from '../shared/profile-selection-coordinator';
 import type { RotatingLocalLogger } from './rotating-logger';
 import { createGameProfileFromPreset } from '../shared/game-presets';
 import { PresetCatalogUpdater, reconcileAutoDetectedProfiles } from './preset-catalog-updater';
@@ -1393,6 +1394,7 @@ export class BridgeService extends EventEmitter {
   private gameProcessPollInFlight = false;
   private lastAppliedGameProfileId: string | null = null;
   private baseHostPersonaModeBeforeGame: HostPersonaMode | null = null;
+  private readonly profileCoordinator = new ProfileSelectionCoordinator<GameProfile>();
   private readonly presetCatalogUpdater: PresetCatalogUpdater;
   private baselineUserProcesses: Set<string> | null = null;
   private learnedGameExecutable: string | null = null;
@@ -1442,6 +1444,10 @@ export class BridgeService extends EventEmitter {
       cacheDir: this.settingsStore.userDataPath,
       getAutoCheckEnabled: () => this.settingsStore.get().presetCatalogAutoCheckEnabled,
       getUserProfiles: () => this.settingsStore.get().gameProfiles,
+      getPinnedActiveProfileId: () => this.profileCoordinator.getState().catalogUpdatePinnedProfileId,
+      onDeferredCatalogReload: () => {
+        this.profileCoordinator.markPendingCatalogReload();
+      },
       onCatalogUpdated: (status) => {
         if (!status.checking) {
           this.reconcileAutoDetectedGameProfiles();
@@ -3524,7 +3530,10 @@ export class BridgeService extends EventEmitter {
   private reconcileAutoDetectedGameProfiles(): void {
     const current = this.settingsStore.get();
     if (current.gameProfiles.length === 0) return;
-    const { profiles, upgradedCount, matches } = reconcileAutoDetectedProfiles(current.gameProfiles);
+    const pinnedProfileId = this.profileCoordinator.getState().catalogUpdatePinnedProfileId;
+    const { profiles, upgradedCount, matches } = reconcileAutoDetectedProfiles(current.gameProfiles, {
+      pinnedProfileId
+    });
     for (const match of matches) {
       this.recordGamePresetMatch({
         rule: match.rule,
@@ -3901,11 +3910,17 @@ export class BridgeService extends EventEmitter {
   async applyGameProfile(profileId: string | null, source: 'manual' | 'auto' = 'manual'): Promise<BridgeSnapshot> {
     const current = this.settingsStore.get();
     if (profileId === null) {
+      const { hadPendingCatalogReload } = this.profileCoordinator.unpinActiveProfileForSession();
+      this.profileCoordinator.setActiveAppliedProfile(null);
       this.snapshot.settings = this.settingsStore.update({ activeGameProfileId: null });
       const hadApplied = this.lastAppliedGameProfileId !== null;
       this.lastAppliedGameProfileId = null;
       this.learnedGameExecutable = null;
       this.baselineUserProcesses = null;
+      if (hadPendingCatalogReload) {
+        this.presetCatalogUpdater.applyMergedCatalog();
+        this.reconcileAutoDetectedGameProfiles();
+      }
       if (this.snapshot.state === 'connected' && hadApplied) {
         await this.restoreBaseSettingsAfterGameProfile();
       }
@@ -3930,6 +3945,8 @@ export class BridgeService extends EventEmitter {
 
     this.snapshot.settings = this.settingsStore.update({ activeGameProfileId: profile.id });
     this.lastAppliedGameProfileId = profile.id;
+    this.profileCoordinator.setActiveAppliedProfile(profile.id);
+    this.profileCoordinator.pinActiveProfileForSession(profile.id);
     this.learnedGameExecutable = null;
     if (source === 'manual') {
       this.recordGamePresetMatch({
