@@ -682,7 +682,7 @@ sealed class AudioHelper : IDisposable
     private float smoothedHapticsGain = 1.0f;
     private float smoothedFilterCoeff = 0.02074f;
     private float smoothedResponsePunch;
-    private volatile bool hapticsOutputPaused;
+    private readonly DS5Bridge.AudioHelper.HapticsLinkStateGuard hapticsLinkGuard = new();
     private readonly DS5Bridge.AudioHelper.ClickFreeFadeRamp hapticsFadeRamp = new(AudioConstants.TargetSampleRate, DS5Bridge.AudioHelper.ClickFreeFadeRamp.DefaultDurationMs, startActive: false);
     private bool timerResolutionRaised;
     private bool disposed;
@@ -2200,6 +2200,11 @@ sealed class AudioHelper : IDisposable
 
     private (float Left, float Right) ProcessReactiveHapticsSample(float left, float right)
     {
+        if (!hapticsLinkGuard.IsLinkAvailable)
+        {
+            return (0.0f, 0.0f);
+        }
+
         const float paramSmoothAlpha = 0.002081f; // ~10 ms one-pole smoothing @ 48 kHz
         var targetCoeff = HapticsFilterCoeff(Volatile.Read(ref hapticsBassFocus));
         smoothedFilterCoeff += (targetCoeff - smoothedFilterCoeff) * paramSmoothAlpha;
@@ -2216,7 +2221,7 @@ sealed class AudioHelper : IDisposable
             ? AudioConstants.HapticsGateOpenRate
             : AudioConstants.HapticsGateCloseRate;
         hapticsGate += (gateTarget - hapticsGate) * gateRate;
-        if (!hapticsOutputPaused && hapticsFadeRamp.State == DS5Bridge.AudioHelper.FadeRampState.Muted)
+        if (hapticsLinkGuard.ShouldEmitHaptics && hapticsFadeRamp.State == DS5Bridge.AudioHelper.FadeRampState.Muted)
         {
             hapticsFadeRamp.BeginFadeIn();
         }
@@ -2319,7 +2324,7 @@ sealed class AudioHelper : IDisposable
         {
             encodedReports++;
         }
-        BuildReport(report, opusScratch, encodedBytes, hasHaptics, hapticLeftBlock, hapticRightBlock);
+        BuildReport(report, opusScratch, encodedBytes, hasHaptics && hapticsLinkGuard.IsLinkAvailable, hapticLeftBlock, hapticRightBlock);
         var frame = reportFramePool.Rent();
         Buffer.BlockCopy(report, 0, frame, 0, frame.Length);
         frameDump?.WriteFrame(frame);
@@ -2429,30 +2434,38 @@ sealed class AudioHelper : IDisposable
 
         if (parts.Length == 1 && string.Equals(parts[0], "haptics-pause", StringComparison.OrdinalIgnoreCase))
         {
-            hapticsOutputPaused = true;
-            hapticsFadeRamp.BeginFadeOut();
+            if (hapticsLinkGuard.SetUserPaused(true))
+            {
+                hapticsFadeRamp.BeginFadeOut();
+            }
             return;
         }
 
         if (parts.Length == 1 && string.Equals(parts[0], "haptics-resume", StringComparison.OrdinalIgnoreCase))
         {
-            hapticsOutputPaused = false;
-            hapticsFadeRamp.BeginFadeIn();
+            if (hapticsLinkGuard.SetUserPaused(false))
+            {
+                hapticsFadeRamp.BeginFadeIn();
+            }
             return;
         }
 
-        if (parts.Length == 2 && string.Equals(parts[0], "link-state", StringComparison.OrdinalIgnoreCase))
+        if (parts.Length == 2
+            && string.Equals(parts[0], "link-state", StringComparison.OrdinalIgnoreCase)
+            && DS5Bridge.AudioHelper.HapticsLinkStateGuard.TryParse(parts[1], out var parsedLinkState))
         {
-            if (string.Equals(parts[1], "disconnected", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(parts[1], "suspended", StringComparison.OrdinalIgnoreCase))
+            var action = hapticsLinkGuard.UpdateLinkState(parsedLinkState);
+            if (action == DS5Bridge.AudioHelper.LinkTransitionAction.StopImmediate)
             {
-                hapticsOutputPaused = true;
-                hapticsFadeRamp.BeginFadeOut();
+                hapticsFadeRamp.ResetImmediate(active: false);
+                hapticsFilterLeft = 0;
+                hapticsFilterRight = 0;
+                hapticsEnvelopeLeft = 0;
+                hapticsEnvelopeRight = 0;
+                hapticsGate = 0;
             }
-            else if (string.Equals(parts[1], "usb", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(parts[1], "bluetooth", StringComparison.OrdinalIgnoreCase))
+            else if (action == DS5Bridge.AudioHelper.LinkTransitionAction.ResumeFadeIn)
             {
-                hapticsOutputPaused = false;
                 hapticsFadeRamp.BeginFadeIn();
             }
             return;
