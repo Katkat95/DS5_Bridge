@@ -2052,7 +2052,7 @@ sealed class AudioHelper : IDisposable
 
         if (format.Encoding == WaveFormatEncoding.IeeeFloat && format.BitsPerSample == 32)
         {
-            return Math.Clamp(BitConverter.ToSingle(buffer, offset), -1, 1);
+            return Math.Clamp(DS5Bridge.AudioHelper.HapticsDspPipeline.SanitizeSample(BitConverter.ToSingle(buffer, offset)), -1, 1);
         }
 
         return format.BitsPerSample switch
@@ -2061,7 +2061,7 @@ sealed class AudioHelper : IDisposable
             24 when offset + 2 < byteCount => ReadInt24(buffer, offset) / 8388608f,
             32 when offset + 3 < byteCount && format.Encoding == WaveFormatEncoding.Pcm =>
                 BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(offset, 4)) / 2147483648f,
-            32 when offset + 3 < byteCount => Math.Clamp(BitConverter.ToSingle(buffer, offset), -1, 1),
+            32 when offset + 3 < byteCount => Math.Clamp(DS5Bridge.AudioHelper.HapticsDspPipeline.SanitizeSample(BitConverter.ToSingle(buffer, offset)), -1, 1),
             _ => 0
         };
     }

@@ -237,7 +237,7 @@
 - `[E]` **122** `[AUDIO][Beta]` Garde anti-bouclage (`loopback feedback-loop guard`) empêchant toute capture récursive d'une sortie virtuelle liée au pont *(déjà en `v1.1.0` : `Program.cs`, `EndpointManager.IsKnownBridgeEndpoint`)*.
 - `[V]` **123** `[AUDIO][Beta]` Normalisation bornée du volume maître Windows (gain max ≤ +24 dB et seuil de silence) pour conserver une intensité haptique cohérente sans amplifier le bruit de fond.
 - `[E]` **124** `[AUDIO][Beta]` Conversion propre des flux multicanaux (`5.1` / `7.1`) vers les canaux haptiques gauche/droite avec pondération des graves (`LFE`) *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `DownmixToStereoWithLfe`)*.
-- `[ ]` **125** `[AUDIO][Beta]` Détection et assainissement immédiat des valeurs numériques anormales (`NaN`, `Infinity` via `float.IsFinite`, en plus des dénormaux) en entrée de flux audio.
+- `[V]` **125** `[AUDIO][Beta]` Détection et assainissement immédiat des valeurs numériques anormales (`NaN`, `Infinity` via `float.IsFinite`, en plus des dénormaux) en entrée de flux audio.
 - `[ ]` **126** `[AUDIO][Beta]` Rééchantillonnage léger sans allocation (interpolation linéaire/cubique) lorsque la cadence de capture diffère de la cadence cible du moteur haptique.
 - `[ ]` **127** `[AUDIO][Beta]` Gestion propre de la mise en veille et sortie de veille Windows (`SystemEvents.PowerModeChanged`) sur les sessions WASAPI ouvertes.
 - `[ ]` **128** `[AUDIO][Beta]` Sélection explicite et mémorisée d'un périphérique de capture secondaire lorsque l'utilisateur sépare l'audio du jeu et le chat vocal.

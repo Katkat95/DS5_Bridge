@@ -33,6 +33,36 @@ public sealed class HapticsDspPipeline
     private float z1R;
     private float z2R;
 
+    public static float SanitizeSample(float sample)
+    {
+        if (!float.IsFinite(sample) || MathF.Abs(sample) < DenormalThreshold)
+        {
+            return 0.0f;
+        }
+
+        return sample;
+    }
+
+    public static int SanitizeInPlace(Span<float> samples)
+    {
+        int sanitizedCount = 0;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float sample = samples[i];
+            if (!float.IsFinite(sample) || MathF.Abs(sample) < DenormalThreshold)
+            {
+                if (sample != 0.0f)
+                {
+                    sanitizedCount++;
+                }
+
+                samples[i] = 0.0f;
+            }
+        }
+
+        return sanitizedCount;
+    }
+
     public static bool IsSupportedInputSampleRate(int sampleRate) =>
         sampleRate is 44100 or 48000 or 96000 or 192000 or 384000;
 
@@ -70,52 +100,52 @@ public sealed class HapticsDspPipeline
             switch (inputChannels)
             {
                 case 1:
-                    l = r = input[src];
+                    l = r = SanitizeSample(input[src]);
                     break;
                 case 2:
-                    l = input[src];
-                    r = input[src + 1];
+                    l = SanitizeSample(input[src]);
+                    r = SanitizeSample(input[src + 1]);
                     break;
                 case 4: // Quad: FL, FR, BL, BR
-                    l = input[src] + input[src + 2] * 0.5f;
-                    r = input[src + 1] + input[src + 3] * 0.5f;
+                    l = SanitizeSample(input[src]) + SanitizeSample(input[src + 2]) * 0.5f;
+                    r = SanitizeSample(input[src + 1]) + SanitizeSample(input[src + 3]) * 0.5f;
                     break;
                 case 6: // 5.1: FL, FR, FC, LFE, BL, BR
                 {
-                    float fc = input[src + 2] * 0.7071f;
-                    float lfe = input[src + 3] * 0.7071f;
-                    float bl = input[src + 4] * 0.5f;
-                    float br = input[src + 5] * 0.5f;
-                    l = input[src] + fc + lfe + bl;
-                    r = input[src + 1] + fc + lfe + br;
+                    float fc = SanitizeSample(input[src + 2]) * 0.7071f;
+                    float lfe = SanitizeSample(input[src + 3]) * 0.7071f;
+                    float bl = SanitizeSample(input[src + 4]) * 0.5f;
+                    float br = SanitizeSample(input[src + 5]) * 0.5f;
+                    l = SanitizeSample(input[src]) + fc + lfe + bl;
+                    r = SanitizeSample(input[src + 1]) + fc + lfe + br;
                     break;
                 }
                 case 8: // 7.1: FL, FR, FC, LFE, BL, BR, SL, SR
                 {
-                    float fc = input[src + 2] * 0.7071f;
-                    float lfe = input[src + 3] * 0.7071f;
-                    float bl = input[src + 4] * 0.45f;
-                    float br = input[src + 5] * 0.45f;
-                    float sl = input[src + 6] * 0.45f;
-                    float sr = input[src + 7] * 0.45f;
-                    l = input[src] + fc + lfe + bl + sl;
-                    r = input[src + 1] + fc + lfe + br + sr;
+                    float fc = SanitizeSample(input[src + 2]) * 0.7071f;
+                    float lfe = SanitizeSample(input[src + 3]) * 0.7071f;
+                    float bl = SanitizeSample(input[src + 4]) * 0.45f;
+                    float br = SanitizeSample(input[src + 5]) * 0.45f;
+                    float sl = SanitizeSample(input[src + 6]) * 0.45f;
+                    float sr = SanitizeSample(input[src + 7]) * 0.45f;
+                    l = SanitizeSample(input[src]) + fc + lfe + bl + sl;
+                    r = SanitizeSample(input[src + 1]) + fc + lfe + br + sr;
                     break;
                 }
                 default:
                     if (inputChannels > 8)
                     {
-                        float fc = input[src + 2] * 0.7071f;
-                        float lfe = input[src + 3] * 0.7071f;
-                        float bl = input[src + 4] * 0.45f;
-                        float br = input[src + 5] * 0.45f;
-                        float sl = input[src + 6] * 0.45f;
-                        float sr = input[src + 7] * 0.45f;
-                        l = input[src] + fc + lfe + bl + sl;
-                        r = input[src + 1] + fc + lfe + br + sr;
+                        float fc = SanitizeSample(input[src + 2]) * 0.7071f;
+                        float lfe = SanitizeSample(input[src + 3]) * 0.7071f;
+                        float bl = SanitizeSample(input[src + 4]) * 0.45f;
+                        float br = SanitizeSample(input[src + 5]) * 0.45f;
+                        float sl = SanitizeSample(input[src + 6]) * 0.45f;
+                        float sr = SanitizeSample(input[src + 7]) * 0.45f;
+                        l = SanitizeSample(input[src]) + fc + lfe + bl + sl;
+                        r = SanitizeSample(input[src + 1]) + fc + lfe + br + sr;
                         for (int ch = 8; ch < inputChannels; ch++)
                         {
-                            float s = input[src + ch] * extraWeight;
+                            float s = SanitizeSample(input[src + ch]) * extraWeight;
                             if ((ch & 1) == 0)
                             {
                                 l += s;
@@ -131,11 +161,11 @@ public sealed class HapticsDspPipeline
                     else
                     {
                         // Odd channel counts (3, 5, 7): fold remaining channels evenly without loss.
-                        l = input[src];
-                        r = inputChannels > 1 ? input[src + 1] : l;
+                        l = SanitizeSample(input[src]);
+                        r = inputChannels > 1 ? SanitizeSample(input[src + 1]) : l;
                         for (int ch = 2; ch < inputChannels; ch++)
                         {
-                            float s = input[src + ch] * 0.5f;
+                            float s = SanitizeSample(input[src + ch]) * 0.5f;
                             if (ch == 2)
                             {
                                 l += s * 0.7071f;
@@ -165,6 +195,7 @@ public sealed class HapticsDspPipeline
 
     public static float SoftKneeLimit(float x)
     {
+        x = SanitizeSample(x);
         float absX = MathF.Abs(x);
         if (absX <= SoftKneeThreshold)
         {
@@ -249,23 +280,23 @@ public sealed class HapticsDspPipeline
         for (int i = 0; i < frames; i++)
         {
             int idx = i * 2;
-            float inL = stereoFrames[idx];
+            float inL = SanitizeSample(stereoFrames[idx]);
             float hpL = B0 * inL + z1L;
             z1L = B1 * inL - A1 * hpL + z2L;
             z2L = B2 * inL - A2 * hpL;
             stereoFrames[idx] = SoftKneeLimit(hpL);
 
-            float inR = stereoFrames[idx + 1];
+            float inR = SanitizeSample(stereoFrames[idx + 1]);
             float hpR = B0 * inR + z1R;
             z1R = B1 * inR - A1 * hpR + z2R;
             z2R = B2 * inR - A2 * hpR;
             stereoFrames[idx + 1] = SoftKneeLimit(hpR);
         }
 
-        if (MathF.Abs(z1L) < DenormalThreshold) z1L = 0f;
-        if (MathF.Abs(z2L) < DenormalThreshold) z2L = 0f;
-        if (MathF.Abs(z1R) < DenormalThreshold) z1R = 0f;
-        if (MathF.Abs(z2R) < DenormalThreshold) z2R = 0f;
+        z1L = SanitizeSample(z1L);
+        z2L = SanitizeSample(z2L);
+        z1R = SanitizeSample(z1R);
+        z2R = SanitizeSample(z2R);
     }
 }
 
