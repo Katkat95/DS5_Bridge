@@ -293,7 +293,7 @@
 - `[V]` **164** `[COMP][Beta]` Arbitrage déterministe multi-instances basé sur la fenêtre au premier plan (`foreground window`) avec hystérésis temporelle (1,5–2 s) lors des Alt-Tab rapides.
 - `[V]` **165** `[COMP][Beta]` Retour automatique vers le profil par défaut (et émission du reset gâchettes `093`) à la fermeture propre ou brutale du processus de jeu suivi (`IsProcessAlive`).
 - `[E]` **166** `[COMP][Beta]` Liste d'exclusion explicite des processus système et utilitaires afin d'alléger le cycle de scrutation passive *(déjà en `v1.1.0` : `game-library-scanner.ts` `IGNORED_SYSTEM_EXECUTABLES`)*.
-- `[ ]` **167** `[COMP][Beta]` Cadencement adaptatif de la détection passive (intervalle allongé lorsque le PC est inactif ou en veille via `powerMonitor`).
+- `[V]` **167** `[COMP][Beta]` Cadencement adaptatif de la détection passive (intervalle allongé lorsque le PC est inactif ou en veille via `powerMonitor`).
 - `[E]` **168** `[COMP][Beta]` Mode de verrouillage manuel d'un profil permettant de forcer un preset indépendamment de la détection automatique *(déjà en `v1.1.0` : `profile-selection-coordinator.ts`)*.
 - `[ ]` **169** `[COMP][Beta]` Audit de conformité anti-cheat sur banc réel confirmant l'absence totale d'alerte ou d'appel API suspect vis-à-vis de `Vanguard`, `Easy Anti-Cheat`, `BattlEye` et `Ricochet`.
 - `[ ]` **170** `[COMP][Beta]` Journalisation claire dans le Companion de la règle exacte ayant déclenché l'association d'un jeu à un preset.
