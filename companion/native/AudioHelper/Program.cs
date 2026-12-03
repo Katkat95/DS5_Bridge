@@ -683,6 +683,7 @@ sealed class AudioHelper : IDisposable
     private float smoothedFilterCoeff = 0.02074f;
     private float smoothedResponsePunch;
     private readonly DS5Bridge.AudioHelper.HapticsLinkStateGuard hapticsLinkGuard = new();
+    private readonly DS5Bridge.AudioHelper.TransportDynamicsAdapter transportDynamics = new();
     private readonly DS5Bridge.AudioHelper.ClickFreeFadeRamp hapticsFadeRamp = new(AudioConstants.TargetSampleRate, DS5Bridge.AudioHelper.ClickFreeFadeRamp.DefaultDurationMs, startActive: false);
     private bool timerResolutionRaised;
     private bool disposed;
@@ -2240,6 +2241,7 @@ sealed class AudioHelper : IDisposable
         var outR = SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, smoothedResponsePunch));
         dualSenseChassisEq.ProcessSample(ref outL, ref outR);
         vcmThermalProtector.ProcessSample(ref outL, ref outR);
+        transportDynamics.ProcessSample(ref outL, ref outR);
         acousticDelayBuffer.ProcessSample(ref outL, ref outR);
         return (outL, outR);
     }
@@ -2454,10 +2456,12 @@ sealed class AudioHelper : IDisposable
             && string.Equals(parts[0], "link-state", StringComparison.OrdinalIgnoreCase)
             && DS5Bridge.AudioHelper.HapticsLinkStateGuard.TryParse(parts[1], out var parsedLinkState))
         {
+            transportDynamics.SetTransportMode(parsedLinkState);
             var action = hapticsLinkGuard.UpdateLinkState(parsedLinkState);
             if (action == DS5Bridge.AudioHelper.LinkTransitionAction.StopImmediate)
             {
                 hapticsFadeRamp.ResetImmediate(active: false);
+                transportDynamics.Reset();
                 hapticsFilterLeft = 0;
                 hapticsFilterRight = 0;
                 hapticsEnvelopeLeft = 0;
