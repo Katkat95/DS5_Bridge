@@ -280,7 +280,17 @@ export interface BridgeDiagnostics {
   learnedGameExecutable?: string | null;
   lastGamePresetMatch?: GamePresetMatchLogEntry | null;
   gamePresetMatchLogs?: GamePresetMatchLogEntry[];
+  protocolCompatibility?: ProtocolCompatibilityState | null;
   ipcHealth?: IpcHealthCounters;
+}
+
+export interface ProtocolCompatibilityState {
+  negotiatedProtocolVersion: string;
+  companionProtocolVersion: string;
+  rollbackDetected: boolean;
+  degradedCompatibilityMode: boolean;
+  unsupportedFeatures: string[];
+  reason: string | null;
 }
 
 export type GamePresetMatchRuleKind =

@@ -43,6 +43,7 @@ import {
   SHORTCUT_EVENT,
   buildButtonRemapPayload,
   hostPersonaModeValue,
+  negotiateRollbackCompatibility,
   normalizeChordControllerSettingStepPercent,
   normalizeBridgePresetId,
   pollingRateModeValue
@@ -97,7 +98,8 @@ import type {
   GameProfile,
   GameLibraryScanResult,
   GamePresetMatchLogEntry,
-  PresetCatalogStatus
+  PresetCatalogStatus,
+  ProtocolCompatibilityState
 } from '../shared/types';
 import { formatGamePresetMatchLogLine } from '../shared/game-detection-rules';
 import { ProfileSelectionCoordinator } from '../shared/profile-selection-coordinator';
@@ -1363,6 +1365,8 @@ export class BridgeService extends EventEmitter {
   private feedbackTraceSupported: boolean | null = null;
   private audioStatus: AudioStatusPayload | null = null;
   private incompatibleCompanionProtocolVersion: ReportProtocolVersion | null = null;
+  private negotiatedProtocolMinor: number | null = null;
+  private protocolCompatibility: ProtocolCompatibilityState | null = null;
   private lastAudioStatsSignature: string | null = null;
   private systemAudioHapticsRetryAt = 0;
   private systemAudioHapticsFailures = 0;
@@ -5073,7 +5077,8 @@ export class BridgeService extends EventEmitter {
         lastPollAt: Date.now(),
         rawDevices,
         deviceIdentity,
-        resetEvidence: this.resetEvidence
+        resetEvidence: this.resetEvidence,
+        protocolCompatibility: this.protocolCompatibility
       }),
       personaTransition: transition
     };
@@ -5109,6 +5114,9 @@ export class BridgeService extends EventEmitter {
   }
 
   private commandProtocolMinorFor(options: CommandOptions): number | undefined {
+    if (this.negotiatedProtocolMinor !== null) {
+      return this.negotiatedProtocolMinor;
+    }
     if (!options.allowProtocolMismatch) {
       return undefined;
     }
@@ -5181,9 +5189,34 @@ export class BridgeService extends EventEmitter {
       try {
         status = parseStatusReport(rawStatusReport);
         this.incompatibleCompanionProtocolVersion = null;
+        this.negotiatedProtocolMinor = null;
+        this.protocolCompatibility = null;
       } catch (error) {
         if (isProtocolMismatch(error)) {
           this.rememberIncompatibleProtocolVersion(rawStatusReport);
+          const fwVersion = this.incompatibleCompanionProtocolVersion;
+          if (fwVersion && fwVersion.major === PROTOCOL_MAJOR && fwVersion.minor < PROTOCOL_MINOR) {
+            const evidence = await this.readResetEvidence();
+            const negotiated = negotiateRollbackCompatibility({
+              firmwareProtocolVersion: fwVersion,
+              resetEvidence: evidence
+            });
+            if (negotiated.compatible) {
+              this.resetEvidence = evidence;
+              this.negotiatedProtocolMinor = negotiated.negotiatedMinor;
+              this.incompatibleCompanionProtocolVersion = null;
+              this.protocolCompatibility = {
+                negotiatedProtocolVersion: `${fwVersion.major}.${negotiated.negotiatedMinor}`,
+                companionProtocolVersion: `${PROTOCOL_MAJOR}.${PROTOCOL_MINOR}`,
+                rollbackDetected: negotiated.rollbackDetected,
+                degradedCompatibilityMode: negotiated.degradedCompatibilityMode,
+                unsupportedFeatures: negotiated.unsupportedFeatures,
+                reason: negotiated.reason
+              };
+              this.logger?.append('WARN', `[Compatibility] ${negotiated.reason}`);
+              return parseStatusReport(rawStatusReport, { allowOlderMinor: true });
+            }
+          }
         }
         throw error;
       }
@@ -6063,6 +6096,8 @@ export class BridgeService extends EventEmitter {
     this.devicePath = null;
     this.audioStatus = null;
     this.incompatibleCompanionProtocolVersion = null;
+    this.negotiatedProtocolMinor = null;
+    this.protocolCompatibility = null;
     this.triggerTraceSupported = null;
     this.feedbackTraceSupported = null;
     this.firmwareLogEnabled = null;

@@ -815,6 +815,58 @@ export function parseBootloaderAuthorizationReport(
   };
 }
 
+export function negotiateRollbackCompatibility(input: {
+  firmwareProtocolVersion: ReportProtocolVersion;
+  resetEvidence: ResetEvidencePayload | null;
+}): {
+  compatible: boolean;
+  negotiatedMinor: number;
+  degradedCompatibilityMode: boolean;
+  rollbackDetected: boolean;
+  unsupportedFeatures: string[];
+  reason: string | null;
+} {
+  const { firmwareProtocolVersion, resetEvidence } = input;
+  const rollbackDetected = Boolean(resetEvidence?.watchdogReset);
+  if (firmwareProtocolVersion.major !== PROTOCOL_MAJOR || firmwareProtocolVersion.minor > PROTOCOL_MINOR) {
+    return {
+      compatible: false,
+      negotiatedMinor: PROTOCOL_MINOR,
+      degradedCompatibilityMode: false,
+      rollbackDetected,
+      unsupportedFeatures: [],
+      reason: `Unsupported protocol ${firmwareProtocolVersion.major}.${firmwareProtocolVersion.minor}`
+    };
+  }
+
+  const isOlderMinor = firmwareProtocolVersion.minor < PROTOCOL_MINOR;
+  if (isOlderMinor && !rollbackDetected) {
+    return {
+      compatible: false,
+      negotiatedMinor: PROTOCOL_MINOR,
+      degradedCompatibilityMode: false,
+      rollbackDetected: false,
+      unsupportedFeatures: [],
+      reason: `Firmware update required (${firmwareProtocolVersion.major}.${firmwareProtocolVersion.minor} < ${PROTOCOL_MAJOR}.${PROTOCOL_MINOR})`
+    };
+  }
+
+  const unsupportedFeatures: string[] = [];
+  if (isOlderMinor) {
+    unsupportedFeatures.push(`protocol-minor-${PROTOCOL_MINOR}-extensions`);
+  }
+
+  return {
+    compatible: true,
+    negotiatedMinor: firmwareProtocolVersion.minor,
+    degradedCompatibilityMode: isOlderMinor,
+    rollbackDetected,
+    unsupportedFeatures,
+    reason: rollbackDetected
+      ? `Watchdog rollback detected (${resetEvidence?.reason ?? 'unknown'}); negotiated protocol ${firmwareProtocolVersion.major}.${firmwareProtocolVersion.minor}`
+      : null
+  };
+}
 // Names match watchdog_telemetry_phase_name/_reason_name in
 // src/watchdog_telemetry.cpp, indexed by the firmware enums.
 export const RESET_EVIDENCE_PHASES = [
@@ -1047,9 +1099,16 @@ function supportedHostPersonaModes(mask: number): HostPersonaMode[] {
   return modes.length === 0 ? ['dualsense'] : modes;
 }
 
-export function parseStatusReport(report: ArrayLike<number>): BridgeStatusPayload {
+export function parseStatusReport(
+  report: ArrayLike<number>,
+  options: { allowOlderMinor?: boolean } = {}
+): BridgeStatusPayload {
   assertReport(report, REPORT_ID.STATUS);
-  assertVersion(report);
+  if (options.allowOlderMinor) {
+    assertCurrentOrOlderVersion(report);
+  } else {
+    assertVersion(report);
+  }
 
   const statusFlags = report[20];
   const firmwareFlags = report[28];
