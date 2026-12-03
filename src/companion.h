@@ -19,6 +19,7 @@
 #define COMPANION_REPORT_FIRMWARE_LOG 0x0E
 #define COMPANION_REPORT_BOOTLOADER_AUTHORIZATION 0x12
 #define COMPANION_REPORT_RESET_EVIDENCE 0x13
+#define COMPANION_REPORT_RADIO_TELEMETRY 0x14
 #define COMPANION_REPORT_WAKE_ON_LAN 0x1D
 #define COMPANION_PAYLOAD_SIZE 63
 
@@ -48,6 +49,9 @@ void companion_wake_command_poll();
 void companion_process_controller_report(uint8_t *report, uint16_t len);
 void companion_update_controller_report(uint8_t const *report, uint16_t len);
 bool companion_profile_switch_flash_active();
+bool companion_is_competitive_fast_path_enabled();
+void companion_set_competitive_fast_path_enabled(bool enabled);
+void companion_record_hid_frame_duration(uint32_t start_us, uint32_t end_us);
 void companion_note_host_output_report(uint8_t const *report, uint16_t len);
 #if DS5_TRIGGER_TRACE_ENABLED
 void companion_note_trigger_trace_report(
@@ -112,5 +116,6 @@ bool companion_apply_trigger_effect_intensity(uint8_t *payload, uint16_t len);
 bool companion_lightbar_override_enabled();
 uint16_t companion_get_report(uint8_t report_id, hid_report_type_t report_type, uint8_t *buffer, uint16_t reqlen);
 void companion_set_report(uint8_t report_id, hid_report_type_t report_type, uint8_t const *buffer, uint16_t bufsize);
+void companion_purge_volatile_secrets(bool full_reset);
 
 #endif // DS5_BRIDGE_COMPANION_H

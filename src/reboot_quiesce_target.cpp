@@ -11,6 +11,7 @@
 #include "pico/platform.h"
 #include "reboot_quiesce.h"
 #include "tusb.h"
+#include "volatile_purge_target.h"
 
 namespace ds5::quiesce {
 namespace {
@@ -58,6 +59,7 @@ void run_target_quiesce() {
         .pause_core1 = target_pause_core1,
     };
     (void)execute_quiesce_sequence(ports);
+    (void)ds5::volatile_purge::run_target_volatile_purge(ds5::volatile_purge::PurgeReason::SoftwareReset);
 }
 
 [[noreturn]] void quiesce_and_reboot_to_slot(uint32_t slot_xip_address) {

@@ -38,6 +38,7 @@ bool controller_output_policy_sanitize_host_speaker_amp_payload(uint8_t *payload
 bool controller_output_policy_sanitize_host_speaker_amp_report(uint8_t *report, uint16_t len);
 bool controller_output_policy_sanitize_host_mic_payload(uint8_t *payload, uint16_t len);
 bool controller_output_policy_sanitize_host_mic_report(uint8_t *report, uint16_t len);
+void controller_output_policy_apply_led_current_limit_payload(uint8_t *payload, uint16_t len);
 bool controller_output_policy_sanitize_host_lightbar_payload(
     uint8_t *payload,
     uint16_t len,

@@ -22,6 +22,7 @@
 #include "usb_endpoint_recovery.h"
 #include "usb_sof_discipline.h"
 #include "utils.h"
+#include "volatile_purge_target.h"
 #include "wake_on_lan.h"
 
 uint8_t mute[2]; // 0: speaker/LED fallback, 1: mic/idle-disconnect fallback
@@ -55,6 +56,7 @@ static volatile uint32_t usb_suspend_at_us = 0;
 static volatile uint32_t usb_reconnect_grace_until_us = 0;
 static volatile bool usb_remote_wakeup_armed = false;
 static volatile bool usb_remote_wakeup_pending = false;
+static volatile bool usb_resume_sync_pending = false;
 static volatile bool usb_wake_on_connect = true;
 static bool usb_attached_bridge_only = false;
 static bool usb_reconnect_target_bridge_only = false;
@@ -584,10 +586,12 @@ extern "C" void tud_suspend_cb(bool remote_wakeup_en) {
     }
     usb_host_suspended = true;
     usb_remote_wakeup_armed = remote_wakeup_en;
+    usb_resume_sync_pending = false;
     arm_suspend_disconnect(now);
     usb_speaker_streaming = false;
     usb_mic_streaming = false;
     usb_line_streaming = false;
+    (void)ds5::volatile_purge::run_target_volatile_purge(ds5::volatile_purge::PurgeReason::UsbSuspend);
 }
 
 extern "C" void tud_resume_cb(void) {
@@ -596,6 +600,7 @@ extern "C" void tud_resume_cb(void) {
     usb_remote_wakeup_armed = false;
     usb_remote_wakeup_pending = false;
     usb_suspend_at_us = 0;
+    usb_resume_sync_pending = true;
 }
 
 // TinyUSB reports every device-controller event here, usually from the USB
@@ -619,6 +624,7 @@ extern "C" void __not_in_flash_func(tud_event_hook_cb)(uint8_t rhport, uint32_t 
             arm_suspend_disconnect(time_us_32());
         }
         usb_bus_reset_purge_pending = true;
+        usb_resume_sync_pending = false;
     }
 }
 
@@ -641,6 +647,7 @@ static void usb_execute_disconnect_purge(ds5::usb_purge::PurgeReason reason, boo
         usb_reset_audio_class_state,
         close_endpoints ? usb_purge_close_endpoints : nullptr,
         usb_purge_reset_recovery,
+        reason == ds5::usb_purge::PurgeReason::UsbResume ? host_input_note_usb_mounted : nullptr,
     };
     usb_disconnect_purge.execute(reason, callbacks);
 }
@@ -692,6 +699,10 @@ void usb_pm_poll() {
     if (usb_bus_reset_purge_pending) {
         usb_bus_reset_purge_pending = false;
         usb_execute_disconnect_purge(ds5::usb_purge::PurgeReason::HostReenumeration, false);
+    }
+    if (usb_resume_sync_pending) {
+        usb_resume_sync_pending = false;
+        usb_execute_disconnect_purge(ds5::usb_purge::PurgeReason::UsbResume, false);
     }
     if (usb_mounted && tud_inited()) {
         constexpr uint32_t kUsbBabbleErrorMask =

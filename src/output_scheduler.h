@@ -41,4 +41,27 @@ bool output_scheduler_fifo_prefers_urgent(
 // True when timestamp was captured at or before reference.
 bool output_scheduler_timestamp_at_or_before(uint32_t timestamp, uint32_t reference);
 
+// Returns true when DualSense valid_flag0 updates left or right adaptive trigger effects.
+bool output_scheduler_payload_has_trigger_change(uint8_t flag0);
+
+// Returns true when a DualSense payload updates only cosmetic LEDs (lightbar/player LEDs)
+// without trigger, classic rumble, or audio control changes.
+bool output_scheduler_payload_is_cosmetic_led_only(uint8_t flag0, uint8_t flag1);
+
+// Under radio congestion, cosmetic LED animations yield to pending trigger state changes.
+bool output_scheduler_defer_cosmetic_led_on_congestion(
+    bool radio_congested,
+    bool trigger_change_pending,
+    uint8_t flag0,
+    uint8_t flag1
+);
+
+// In competitive mode, strips cosmetic LED updates from flag1 and returns true
+// if the packet carried only cosmetic LEDs (so the caller can drop it).
+bool output_scheduler_strip_cosmetic_led_in_competitive_mode(
+    bool competitive_mode,
+    uint8_t flag0,
+    uint8_t &flag1
+);
+
 #endif // DS5_BRIDGE_OUTPUT_SCHEDULER_H

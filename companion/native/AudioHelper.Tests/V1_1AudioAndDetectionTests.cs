@@ -34,6 +34,21 @@ public class V1_1AudioAndDetectionTests
         frames = HapticsDspPipeline.DownmixToStereoWithLfe(input71, 8, stereo);
         Assert.Equal(1, frames);
         Assert.True(stereo[0] > 0.85f);
+
+        // 7.1.4 (12ch) spatial audio: height channels (8..11) are preserved without saturation.
+        float[] input714 = [0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f];
+        frames = HapticsDspPipeline.DownmixToStereoWithLfe(input714, 12, stereo);
+        Assert.Equal(1, frames);
+        Assert.True(stereo[0] > 0.3f);
+        Assert.True(stereo[1] > 0.3f);
+
+        // Full-scale 16ch spatial audio burst does not saturate above LimiterCeiling.
+        float[] input16 = new float[16];
+        Array.Fill(input16, 1.0f);
+        frames = HapticsDspPipeline.DownmixToStereoWithLfe(input16, 16, stereo);
+        Assert.Equal(1, frames);
+        Assert.InRange(stereo[0], -HapticsDspPipeline.LimiterCeiling, HapticsDspPipeline.LimiterCeiling);
+        Assert.InRange(stereo[1], -HapticsDspPipeline.LimiterCeiling, HapticsDspPipeline.LimiterCeiling);
     }
 
     [Fact]
@@ -75,5 +90,23 @@ public class V1_1AudioAndDetectionTests
 
         Assert.True(WasapiResilienceGuard.IsProtectedDisplayAudioEndpoint("LG ULTRAGEAR (NVIDIA High Definition Audio)"));
         Assert.False(WasapiResilienceGuard.IsProtectedDisplayAudioEndpoint("DS5 Bridge Wireless Controller"));
+    }
+
+    [Fact]
+    public void MasterVolumeNormalization_CapsAt24dBAndGatesSilenceAndNoiseFloor()
+    {
+        // Muted or below silence threshold -> 0 gain (silence).
+        Assert.Equal(0.0f, HapticsDspPipeline.ComputeMasterVolumeCompensationGain(0.5f, isMuted: true));
+        Assert.Equal(0.0f, HapticsDspPipeline.ComputeMasterVolumeCompensationGain(0.005f, isMuted: false));
+
+        // Very low active volume (2%) would be +34 dB uncapped, must be capped at <= +24 dB (~15.849x).
+        float cappedGain = HapticsDspPipeline.ComputeMasterVolumeCompensationGain(0.02f, isMuted: false);
+        Assert.InRange(cappedGain, 15.8f, HapticsDspPipeline.MaxMasterVolumeCompensationGain + 0.001f);
+
+        // Noise floor below threshold is gated to 0 instead of amplified.
+        float[] frame = [0.00005f, 0.05f];
+        HapticsDspPipeline.NormalizeStereoWithMasterVolume(frame, 0.10f, isMuted: false);
+        Assert.Equal(0.0f, frame[0]);
+        Assert.InRange(frame[1], 0.4f, HapticsDspPipeline.LimiterCeiling);
     }
 }

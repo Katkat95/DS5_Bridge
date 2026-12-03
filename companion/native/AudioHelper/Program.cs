@@ -231,6 +231,9 @@ static class AudioHelperTestTone
         fileReader.Volume = Math.Clamp(options.SpeakerVolumePercent, 0, 100) / 100.0f;
         output.PlaybackStopped += (_, _) => playbackStopped.Set();
         output.Init(fileReader);
+        DS5Bridge.AudioHelper.WasapiDuckingGuard.TryDisableCommunicationDucking(
+            device,
+            DS5Bridge.AudioHelper.SessionDirection.Render);
         output.Play();
         if (!playbackStopped.Wait(TimeSpan.FromSeconds(8)))
         {
@@ -397,6 +400,9 @@ static class AudioHelperTestHaptics
         using var output = new WasapiOut(device, AudioClientShareMode.Shared, false, 80);
         waveProvider.AddSamples(pcm, 0, pcm.Length);
         output.Init(waveProvider);
+        DS5Bridge.AudioHelper.WasapiDuckingGuard.TryDisableCommunicationDucking(
+            device,
+            DS5Bridge.AudioHelper.SessionDirection.Render);
         output.Play();
         var frameCount = pcm.Length / Math.Max(1, format.BlockAlign);
         Thread.Sleep(TimeSpan.FromSeconds(frameCount / (double)format.SampleRate) + TimeSpan.FromMilliseconds(120));
@@ -574,9 +580,15 @@ sealed class AudioHelper : IDisposable
     private GcSessionMonitor gcSessionMonitor;
     private WasapiSilenceShortCircuit silenceShortCircuit;
     private readonly DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine autoRebindStateMachine = new();
+    private readonly DS5Bridge.AudioHelper.WasapiPowerModeCoordinator powerModeCoordinator;
     private readonly DS5Bridge.AudioHelper.AudiosrvMonitor audiosrvMonitor = new();
     private readonly DS5Bridge.AudioHelper.MixFormatTransitionTracker mixFormatTracker = new();
     private readonly DS5Bridge.AudioHelper.OutputPaddingWatchdog outputPaddingWatchdog = new();
+    private readonly DS5Bridge.AudioHelper.AudioHealthTelemetry audioHealthTelemetry = new();
+    private readonly DS5Bridge.AudioHelper.HapticsDspPipeline hapticsDspPipeline = new();
+    private readonly DS5Bridge.AudioHelper.VcmThermalProtector vcmThermalProtector = new();
+    private readonly DS5Bridge.AudioHelper.DualSenseChassisEq dualSenseChassisEq = new();
+    private readonly DS5Bridge.AudioHelper.AcousticDelayBuffer acousticDelayBuffer = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -589,6 +601,7 @@ sealed class AudioHelper : IDisposable
     private IMMNotificationClient? endpointNotificationClient;
     private WasapiCapture? capture;
     private WasapiOut? hapticsMirrorOutput;
+    private float masterVolumeCompensationGain = 1.0f;
     private BufferedWaveProvider? hapticsMirrorBuffer;
     private WaveFormat? hapticsMirrorFormat;
     private byte[] hapticsMirrorScratch = Array.Empty<byte>();
@@ -606,7 +619,8 @@ sealed class AudioHelper : IDisposable
     private HidStream? hidStream;
     private int picoBlockFrameIndex;
     private bool picoBlockHasHaptics;
-    private double resampleCredit;
+    private DS5Bridge.AudioHelper.ZeroAllocStereoResampler stereoResampler = new(DS5Bridge.AudioHelper.ResampleInterpolationMode.Linear);
+    private DS5Bridge.AudioHelper.ZeroAllocStereoResampler hapticChannelResampler = new(DS5Bridge.AudioHelper.ResampleInterpolationMode.Linear);
     private long capturedFrames;
     private long encodedReports;
     private long writtenReports;
@@ -665,7 +679,14 @@ sealed class AudioHelper : IDisposable
     private float hapticsEnvelopeLeft;
     private float hapticsEnvelopeRight;
     private float hapticsGate;
-    private float hapticsOutputRamp;
+    private float smoothedHapticsGain = 1.0f;
+    private float smoothedFilterCoeff = 0.02074f;
+    private float smoothedResponsePunch;
+    private readonly DS5Bridge.AudioHelper.HapticsLinkStateGuard hapticsLinkGuard = new();
+    private readonly DS5Bridge.AudioHelper.TransportDynamicsAdapter transportDynamics = new();
+    private readonly DS5Bridge.AudioHelper.HapticsVuMeterTelemetry vuMeterTelemetry = new();
+    private readonly char[] vuMeterLineBuffer = new char[160];
+    private readonly DS5Bridge.AudioHelper.ClickFreeFadeRamp hapticsFadeRamp = new(AudioConstants.TargetSampleRate, DS5Bridge.AudioHelper.ClickFreeFadeRamp.DefaultDurationMs, startActive: false);
     private bool timerResolutionRaised;
     private bool disposed;
 
@@ -675,6 +696,10 @@ sealed class AudioHelper : IDisposable
     public AudioHelper(HelperOptions options)
     {
         this.options = options;
+        powerModeCoordinator = new DS5Bridge.AudioHelper.WasapiPowerModeCoordinator(
+            SuspendWasapiSessions,
+            ResumeWasapiSessions,
+            evt => LogHelperEvent(evt, "wasapi-power-mode"));
         targetSpeakerGainPermille = VolumePercentToPermille(options.SpeakerVolumePercent);
         currentSpeakerGainPermille = 0f;
         hapticsGainPercent = Math.Clamp(options.HapticsGainPercent, 0, 200);
@@ -682,6 +707,7 @@ sealed class AudioHelper : IDisposable
         hapticsResponse = options.HapticsResponse;
         hapticsAttack = options.HapticsAttack;
         hapticsRelease = options.HapticsRelease;
+        acousticDelayBuffer.SetDelayMs(options.HapticsDelayMs);
         RaiseSchedulingPriority();
         timerResolutionRaised = TryBeginTimerResolution(1);
         encoder = new OpusEncoder(AudioConstants.TargetSampleRate, 2, OpusApplication.OPUS_APPLICATION_AUDIO)
@@ -720,6 +746,7 @@ sealed class AudioHelper : IDisposable
         });
 
         gcSessionMonitor.BeginSession();
+        powerModeCoordinator.Attach();
         Start();
         await Task.Run(() => stopped.Wait());
     }
@@ -731,6 +758,7 @@ sealed class AudioHelper : IDisposable
             return;
         }
         disposed = true;
+        powerModeCoordinator.Dispose();
         Stop();
         if (timerResolutionRaised)
         {
@@ -772,6 +800,7 @@ sealed class AudioHelper : IDisposable
 
     private void Start()
     {
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Starting);
         enumerator = new MMDeviceEnumerator();
         if (options.MicKeepaliveOnly)
         {
@@ -824,6 +853,10 @@ sealed class AudioHelper : IDisposable
             capture.DataAvailable += OnDataAvailable;
             capture.RecordingStopped += (_, eventArgs) =>
             {
+                if (powerModeCoordinator.IsSuspended)
+                {
+                    return;
+                }
                 WriteWasapiStopFailure(eventArgs.Exception);
                 stopped.Set();
             };
@@ -852,11 +885,13 @@ sealed class AudioHelper : IDisposable
             stopped.Set();
             return;
         }
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Active);
         Console.Error.WriteLine("status: recording-started");
     }
 
     private void Stop()
     {
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Stopped);
         UnregisterEndpointNotifications();
         stopped.Set();
         try
@@ -958,7 +993,28 @@ sealed class AudioHelper : IDisposable
 
     private void StartSystemAudioHapticsMirror(MMDeviceEnumerator enumerator)
     {
-        var sourceDevice = EndpointManager.SelectDefaultRenderEndpoint(enumerator);
+        var secondaryStore = new DS5Bridge.AudioHelper.SecondaryCaptureDeviceStore();
+        if (options.ClearSecondaryCaptureDevice)
+        {
+            secondaryStore.ClearSelection();
+        }
+        else if (!string.IsNullOrWhiteSpace(options.SecondaryCaptureDevice))
+        {
+            secondaryStore.SaveSelection(null, options.SecondaryCaptureDevice);
+        }
+
+        var effectiveSecondarySelector = DS5Bridge.AudioHelper.SecondaryCaptureDeviceStore.ResolveEffectiveSelector(
+            options.SecondaryCaptureDevice,
+            options.ClearSecondaryCaptureDevice ? null : secondaryStore.LoadSelection());
+
+        var sourceDevice = EndpointManager.SelectSecondaryLoopbackRenderEndpoint(
+            enumerator,
+            effectiveSecondarySelector,
+            out var matchedSecondary);
+        if (matchedSecondary && !string.IsNullOrWhiteSpace(options.SecondaryCaptureDevice))
+        {
+            secondaryStore.SaveSelection(sourceDevice.ID, sourceDevice.FriendlyName);
+        }
         var sourceName = sourceDevice.FriendlyName;
         var targetDevice = HapticsFrameOutput ? null : SelectHapticsMirrorTargetEndpoint(enumerator);
         var targetName = HapticsMirrorTargetName(targetDevice);
@@ -985,6 +1041,7 @@ sealed class AudioHelper : IDisposable
         }
 
         RegisterDefaultRenderNotification(enumerator);
+        UpdateMasterVolumeCompensation(sourceDevice);
 
         directCaptureAudioClient = sourceDevice.AudioClient;
         var captureFormat = directCaptureAudioClient.MixFormat;
@@ -1145,6 +1202,9 @@ sealed class AudioHelper : IDisposable
         };
         hapticsMirrorOutput = new WasapiOut(targetDevice, AudioClientShareMode.Shared, false, 20);
         hapticsMirrorOutput.Init(hapticsMirrorBuffer);
+        DS5Bridge.AudioHelper.WasapiDuckingGuard.TryDisableCommunicationDucking(
+            targetDevice,
+            DS5Bridge.AudioHelper.SessionDirection.Render);
         hapticsMirrorOutput.Play();
         return targetFormat;
     }
@@ -1433,6 +1493,37 @@ sealed class AudioHelper : IDisposable
         DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref micCapture);
     }
 
+    private void SuspendWasapiSessions()
+    {
+        if (disposed || stopped.IsSet)
+        {
+            return;
+        }
+
+        try { capture?.StopRecording(); } catch { }
+        try { directCaptureAudioClient?.Stop(); } catch { }
+        try { hapticsMirrorOutput?.Stop(); } catch { }
+        try { micCapture?.StopRecording(); } catch { }
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Suspended);
+        ResetDspStateOnSilence();
+        ReleaseWasapiComInterfaces();
+        DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref enumerator);
+    }
+
+    private void ResumeWasapiSessions()
+    {
+        if (disposed || stopped.IsSet)
+        {
+            return;
+        }
+
+        autoRebindStateMachine.Reset();
+        silenceShortCircuit.Reset();
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Rebinding);
+        ResetDspStateOnSilence();
+        Start();
+    }
+
     private void DrainDirectRawPcmPackets(AudioCaptureClient captureClient, WaveFormat format)
     {
         var packets = 0;
@@ -1472,6 +1563,7 @@ sealed class AudioHelper : IDisposable
                 if ((flags & AudioClientBufferFlags.DataDiscontinuity) == AudioClientBufferFlags.DataDiscontinuity)
                 {
                     Interlocked.Increment(ref captureDiscontinuityPackets);
+                    audioHealthTelemetry.RecordDiscontinuity();
                 }
                 if (isSilent)
                 {
@@ -1730,19 +1822,28 @@ sealed class AudioHelper : IDisposable
     {
         _ = mixFormatTracker.ObserveFormat(format, (previous, next) =>
         {
-            resampleCredit = 0;
+            stereoResampler.Reset();
+            hapticChannelResampler.Reset();
             picoBlockFrameIndex = 0;
             picoBlockHasHaptics = false;
             LogHelperEvent("mix-format-changed", $"from={previous.SampleRate}Hz/{previous.Channels}ch to={next.SampleRate}Hz/{next.Channels}ch");
         });
+        audioHealthTelemetry.SetFormat(format.SampleRate, format.Channels, format.BitsPerSample, format.Encoding.ToString());
 
         var channels = Math.Max(1, format.Channels);
         var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
         var frameBytes = channels * bytesPerSample;
         var frameCount = byteCount / frameBytes;
 
+        if (hapticsDspPipeline.ResetIfDiscontinuous(flags))
+        {
+            ResetDspStateOnSilence();
+        }
+
         if (silenceShortCircuit.TryShortCircuit(flags, frameCount, ResetDspStateOnSilence))
         {
+            audioHealthTelemetry.SetSilent(true);
+            audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Silent);
             if (AudioConstants.DiagnosticsEnabled)
             {
                 capturedCallbacks++;
@@ -1750,13 +1851,14 @@ sealed class AudioHelper : IDisposable
             }
             return;
         }
+        audioHealthTelemetry.SetSilent(false);
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Active);
 
         if (options.HapticsOnly)
         {
             ProcessHapticsOnlyPcm(buffer, byteCount, format);
             return;
         }
-        var outputPerInput = AudioConstants.TargetSampleRate / (double)format.SampleRate;
         if (AudioConstants.DiagnosticsEnabled)
         {
             capturedCallbacks++;
@@ -1779,11 +1881,12 @@ sealed class AudioHelper : IDisposable
                 }
             }
 
-            resampleCredit += outputPerInput;
-            while (resampleCredit >= 1)
+            stereoResampler.PushInputFrame(left, right);
+            hapticChannelResampler.PushInputFrame(hapticLeft, hapticRight);
+            while (stereoResampler.TryPopOutputFrame(format.SampleRate, AudioConstants.TargetSampleRate, out var resampledLeft, out var resampledRight) &&
+                   hapticChannelResampler.TryPopOutputFrame(format.SampleRate, AudioConstants.TargetSampleRate, out var resampledHapticLeft, out var resampledHapticRight))
             {
-                PushPicoInputSample(left, right, hapticLeft, hapticRight, channels >= 4);
-                resampleCredit -= 1;
+                PushPicoInputSample(resampledLeft, resampledRight, resampledHapticLeft, resampledHapticRight, channels >= 4);
             }
         }
     }
@@ -1867,7 +1970,17 @@ sealed class AudioHelper : IDisposable
 
     private void ResetDspStateOnSilence()
     {
-        resampleCredit = 0;
+        hapticsDspPipeline.Reset();
+        dualSenseChassisEq.Reset();
+        acousticDelayBuffer.Reset();
+        hapticsFilterLeft = 0f;
+        hapticsFilterRight = 0f;
+        hapticsEnvelopeLeft = 0f;
+        hapticsEnvelopeRight = 0f;
+        hapticsGate = 0f;
+        hapticsFadeRamp.ResetImmediate(active: false);
+        stereoResampler.Reset();
+        hapticChannelResampler.Reset();
         Array.Clear(speakerBlock, 0, speakerBlock.Length);
         Array.Clear(hapticLeftBlock, 0, hapticLeftBlock.Length);
         Array.Clear(hapticRightBlock, 0, hapticRightBlock.Length);
@@ -1894,7 +2007,6 @@ sealed class AudioHelper : IDisposable
         var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
         var frameBytes = channels * bytesPerSample;
         var frameCount = byteCount / frameBytes;
-        var outputPerInput = targetFormat.SampleRate / (double)format.SampleRate;
         if (AudioConstants.DiagnosticsEnabled)
         {
             capturedCallbacks++;
@@ -1914,14 +2026,16 @@ sealed class AudioHelper : IDisposable
                 }
             }
 
-            resampleCredit += outputPerInput;
-            while (resampleCredit >= 1)
+            stereoResampler.PushInputFrame(left, right);
+            var masterCompGain = Volatile.Read(ref masterVolumeCompensationGain);
+            while (stereoResampler.TryPopOutputFrame(format.SampleRate, targetFormat.SampleRate, out var resampledLeft, out var resampledRight))
             {
-                var processed = ProcessReactiveHapticsSample(left, right);
+                var normLeft = DS5Bridge.AudioHelper.HapticsDspPipeline.NormalizeMasterVolumeSample(resampledLeft, masterCompGain);
+                var normRight = DS5Bridge.AudioHelper.HapticsDspPipeline.NormalizeMasterVolumeSample(resampledRight, masterCompGain);
+                var processed = ProcessReactiveHapticsSample(normLeft, normRight);
                 AppendHapticsMirrorFrame(
                     DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Left),
                     DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Right));
-                resampleCredit -= 1;
             }
         }
         FlushHapticsMirrorScratch();
@@ -1933,7 +2047,6 @@ sealed class AudioHelper : IDisposable
         var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
         var frameBytes = channels * bytesPerSample;
         var frameCount = byteCount / frameBytes;
-        var outputPerInput = AudioConstants.TargetSampleRate / (double)format.SampleRate;
         if (AudioConstants.DiagnosticsEnabled)
         {
             capturedCallbacks++;
@@ -1953,17 +2066,19 @@ sealed class AudioHelper : IDisposable
                 }
             }
 
-            resampleCredit += outputPerInput;
-            while (resampleCredit >= 1)
+            stereoResampler.PushInputFrame(left, right);
+            var masterCompGain = Volatile.Read(ref masterVolumeCompensationGain);
+            while (stereoResampler.TryPopOutputFrame(format.SampleRate, AudioConstants.TargetSampleRate, out var resampledLeft, out var resampledRight))
             {
-                var processed = ProcessReactiveHapticsSample(left, right);
+                var normLeft = DS5Bridge.AudioHelper.HapticsDspPipeline.NormalizeMasterVolumeSample(resampledLeft, masterCompGain);
+                var normRight = DS5Bridge.AudioHelper.HapticsDspPipeline.NormalizeMasterVolumeSample(resampledRight, masterCompGain);
+                var processed = ProcessReactiveHapticsSample(normLeft, normRight);
                 PushPicoInputSample(
                     0,
                     0,
                     DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Left),
                     DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(processed.Right),
                     true);
-                resampleCredit -= 1;
             }
         }
     }
@@ -1980,7 +2095,12 @@ sealed class AudioHelper : IDisposable
     {
         left = ReadSample(buffer, byteCount, offset, format);
         right = channels > 1 ? ReadSample(buffer, byteCount, offset + bytesPerSample, format) : left;
-        if (channels == 6)
+        if (channels == 4)
+        {
+            left += ReadSample(buffer, byteCount, offset + bytesPerSample * 2, format) * 0.5f;
+            right += ReadSample(buffer, byteCount, offset + bytesPerSample * 3, format) * 0.5f;
+        }
+        else if (channels == 6)
         {
             var fc = ReadSample(buffer, byteCount, offset + bytesPerSample * 2, format) * 0.7071f;
             var lfe = ReadSample(buffer, byteCount, offset + bytesPerSample * 3, format) * 0.7071f;
@@ -1989,7 +2109,7 @@ sealed class AudioHelper : IDisposable
             left += fc + lfe + bl;
             right += fc + lfe + br;
         }
-        else if (channels == 8)
+        else if (channels >= 8)
         {
             var fc = ReadSample(buffer, byteCount, offset + bytesPerSample * 2, format) * 0.7071f;
             var lfe = ReadSample(buffer, byteCount, offset + bytesPerSample * 3, format) * 0.7071f;
@@ -1999,6 +2119,25 @@ sealed class AudioHelper : IDisposable
             var sr = ReadSample(buffer, byteCount, offset + bytesPerSample * 7, format) * 0.45f;
             left += fc + lfe + bl + sl;
             right += fc + lfe + br + sr;
+            if (channels > 8)
+            {
+                int extraPairs = Math.Max(1, (channels - 8 + 1) / 2);
+                float extraWeight = 0.35f / MathF.Sqrt(extraPairs);
+                for (int ch = 8; ch < channels; ch++)
+                {
+                    var s = ReadSample(buffer, byteCount, offset + bytesPerSample * ch, format) * extraWeight;
+                    if ((ch & 1) == 0)
+                    {
+                        left += s;
+                    }
+                    else
+                    {
+                        right += s;
+                    }
+                }
+                left = DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(left);
+                right = DS5Bridge.AudioHelper.HapticsDspPipeline.SoftKneeLimit(right);
+            }
         }
     }
 
@@ -2011,7 +2150,7 @@ sealed class AudioHelper : IDisposable
 
         if (format.Encoding == WaveFormatEncoding.IeeeFloat && format.BitsPerSample == 32)
         {
-            return Math.Clamp(BitConverter.ToSingle(buffer, offset), -1, 1);
+            return Math.Clamp(DS5Bridge.AudioHelper.HapticsDspPipeline.SanitizeSample(BitConverter.ToSingle(buffer, offset)), -1, 1);
         }
 
         return format.BitsPerSample switch
@@ -2020,7 +2159,7 @@ sealed class AudioHelper : IDisposable
             24 when offset + 2 < byteCount => ReadInt24(buffer, offset) / 8388608f,
             32 when offset + 3 < byteCount && format.Encoding == WaveFormatEncoding.Pcm =>
                 BinaryPrimitives.ReadInt32LittleEndian(buffer.AsSpan(offset, 4)) / 2147483648f,
-            32 when offset + 3 < byteCount => Math.Clamp(BitConverter.ToSingle(buffer, offset), -1, 1),
+            32 when offset + 3 < byteCount => Math.Clamp(DS5Bridge.AudioHelper.HapticsDspPipeline.SanitizeSample(BitConverter.ToSingle(buffer, offset)), -1, 1),
             _ => 0
         };
     }
@@ -2064,9 +2203,16 @@ sealed class AudioHelper : IDisposable
 
     private (float Left, float Right) ProcessReactiveHapticsSample(float left, float right)
     {
-        var coeff = HapticsFilterCoeff(Volatile.Read(ref hapticsBassFocus));
-        hapticsFilterLeft += (left - hapticsFilterLeft) * coeff;
-        hapticsFilterRight += (right - hapticsFilterRight) * coeff;
+        if (!hapticsLinkGuard.IsLinkAvailable)
+        {
+            return (0.0f, 0.0f);
+        }
+
+        const float paramSmoothAlpha = 0.002081f; // ~10 ms one-pole smoothing @ 48 kHz
+        var targetCoeff = HapticsFilterCoeff(Volatile.Read(ref hapticsBassFocus));
+        smoothedFilterCoeff += (targetCoeff - smoothedFilterCoeff) * paramSmoothAlpha;
+        hapticsFilterLeft += (left - hapticsFilterLeft) * smoothedFilterCoeff;
+        hapticsFilterRight += (right - hapticsFilterRight) * smoothedFilterCoeff;
         var attack = Volatile.Read(ref hapticsAttack);
         var release = Volatile.Read(ref hapticsRelease);
         hapticsEnvelopeLeft = FollowHapticsEnvelope(hapticsEnvelopeLeft, hapticsFilterLeft, attack, release);
@@ -2078,19 +2224,31 @@ sealed class AudioHelper : IDisposable
             ? AudioConstants.HapticsGateOpenRate
             : AudioConstants.HapticsGateCloseRate;
         hapticsGate += (gateTarget - hapticsGate) * gateRate;
-        hapticsOutputRamp = Math.Min(1.0f, hapticsOutputRamp + AudioConstants.HapticsOutputRampStep);
+        if (hapticsLinkGuard.ShouldEmitHaptics && hapticsFadeRamp.State == DS5Bridge.AudioHelper.FadeRampState.Muted)
+        {
+            hapticsFadeRamp.BeginFadeIn();
+        }
+        var outputRamp = hapticsFadeRamp.NextGain();
 
-        var gain = (Volatile.Read(ref hapticsGainPercent) / 100.0f)
-            * HapticsFocusGain(Volatile.Read(ref hapticsBassFocus))
-            * hapticsGate
-            * hapticsOutputRamp;
         var response = Volatile.Read(ref hapticsResponse);
-        gain *= HapticsResponseGain(response);
-        var punch = HapticsResponsePunch(response);
-        return (
-            SoftClipUnit(hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, punch)),
-            SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, punch))
-        );
+        var targetGain = (Volatile.Read(ref hapticsGainPercent) / 100.0f)
+            * HapticsFocusGain(Volatile.Read(ref hapticsBassFocus))
+            * HapticsResponseGain(response);
+        smoothedHapticsGain += (targetGain - smoothedHapticsGain) * paramSmoothAlpha;
+        var targetPunch = HapticsResponsePunch(response);
+        smoothedResponsePunch += (targetPunch - smoothedResponsePunch) * paramSmoothAlpha;
+
+        var gain = smoothedHapticsGain * hapticsGate * outputRamp;
+        var preLimitL = hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, smoothedResponsePunch);
+        var preLimitR = hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, smoothedResponsePunch);
+        var outL = SoftClipUnit(preLimitL);
+        var outR = SoftClipUnit(preLimitR);
+        dualSenseChassisEq.ProcessSample(ref outL, ref outR);
+        vcmThermalProtector.ProcessSample(ref outL, ref outR);
+        transportDynamics.ProcessSample(ref outL, ref outR);
+        vuMeterTelemetry.RecordSample(preLimitL, preLimitR, outL, outR);
+        acousticDelayBuffer.ProcessSample(ref outL, ref outR);
+        return (outL, outR);
     }
 
     private void AppendHapticsMirrorFrame(float hapticLeft, float hapticRight)
@@ -2173,7 +2331,7 @@ sealed class AudioHelper : IDisposable
         {
             encodedReports++;
         }
-        BuildReport(report, opusScratch, encodedBytes, hasHaptics, hapticLeftBlock, hapticRightBlock);
+        BuildReport(report, opusScratch, encodedBytes, hasHaptics && hapticsLinkGuard.IsLinkAvailable, hapticLeftBlock, hapticRightBlock);
         var frame = reportFramePool.Rent();
         Buffer.BlockCopy(report, 0, frame, 0, frame.Length);
         frameDump?.WriteFrame(frame);
@@ -2252,6 +2410,16 @@ sealed class AudioHelper : IDisposable
         }
 
         if (
+            parts.Length == 2
+            && string.Equals(parts[0], "haptics-delay", StringComparison.OrdinalIgnoreCase)
+            && DS5Bridge.AudioHelper.AcousticDelayBuffer.TryParseDelayMs(parts[1], out var parsedDelayMs)
+        )
+        {
+            acousticDelayBuffer.SetDelayMs(parsedDelayMs);
+            return;
+        }
+
+        if (
             parts.Length >= 4
             && string.Equals(parts[0], "haptics-config", StringComparison.OrdinalIgnoreCase)
             && int.TryParse(parts[1], out var hapticsGain)
@@ -2267,7 +2435,70 @@ sealed class AudioHelper : IDisposable
             hapticsEnvelopeLeft = 0;
             hapticsEnvelopeRight = 0;
             hapticsGate = 0;
-            hapticsOutputRamp = 0;
+            hapticsFadeRamp.BeginProfileTransition();
+            return;
+        }
+
+        if (trimmed.StartsWith("haptics-preset ", StringComparison.OrdinalIgnoreCase))
+        {
+            var jsonPayload = trimmed.Substring("haptics-preset ".Length).Trim();
+            if (DS5Bridge.AudioHelper.DspPresetValidator.TryLoadFromJson(jsonPayload, out var validation))
+            {
+                var p = validation.Parameters;
+                Volatile.Write(ref hapticsGainPercent, p.GainPercent);
+                Volatile.Write(ref hapticsBassFocus, p.BassFocus);
+                Volatile.Write(ref hapticsResponse, p.Response);
+                Volatile.Write(ref hapticsAttack, p.Attack);
+                Volatile.Write(ref hapticsRelease, p.Release);
+                acousticDelayBuffer.SetDelayMs(p.AcousticDelayMs);
+                hapticsFilterLeft = 0;
+                hapticsFilterRight = 0;
+                hapticsEnvelopeLeft = 0;
+                hapticsEnvelopeRight = 0;
+                hapticsGate = 0;
+                hapticsFadeRamp.BeginProfileTransition();
+            }
+            return;
+        }
+
+        if (parts.Length == 1 && string.Equals(parts[0], "haptics-pause", StringComparison.OrdinalIgnoreCase))
+        {
+            if (hapticsLinkGuard.SetUserPaused(true))
+            {
+                hapticsFadeRamp.BeginFadeOut();
+            }
+            return;
+        }
+
+        if (parts.Length == 1 && string.Equals(parts[0], "haptics-resume", StringComparison.OrdinalIgnoreCase))
+        {
+            if (hapticsLinkGuard.SetUserPaused(false))
+            {
+                hapticsFadeRamp.BeginFadeIn();
+            }
+            return;
+        }
+
+        if (parts.Length == 2
+            && string.Equals(parts[0], "link-state", StringComparison.OrdinalIgnoreCase)
+            && DS5Bridge.AudioHelper.HapticsLinkStateGuard.TryParse(parts[1], out var parsedLinkState))
+        {
+            transportDynamics.SetTransportMode(parsedLinkState);
+            var action = hapticsLinkGuard.UpdateLinkState(parsedLinkState);
+            if (action == DS5Bridge.AudioHelper.LinkTransitionAction.StopImmediate)
+            {
+                hapticsFadeRamp.ResetImmediate(active: false);
+                transportDynamics.Reset();
+                hapticsFilterLeft = 0;
+                hapticsFilterRight = 0;
+                hapticsEnvelopeLeft = 0;
+                hapticsEnvelopeRight = 0;
+                hapticsGate = 0;
+            }
+            else if (action == DS5Bridge.AudioHelper.LinkTransitionAction.ResumeFadeIn)
+            {
+                hapticsFadeRamp.BeginFadeIn();
+            }
             return;
         }
     }
@@ -2738,6 +2969,32 @@ sealed class AudioHelper : IDisposable
             var outputTransport = bridgeTransport is not null ? "winusb" : hidStream is not null ? "hid" : "stdout";
             var gcDelta = gcSessionMonitor.SampleDelta();
             var paddingMs = outputPaddingWatchdog.LastPaddingMs;
+            if (directCaptureAudioClient is not null)
+            {
+                try
+                {
+                    var padFrames = directCaptureAudioClient.CurrentPadding;
+                    var bufFrames = directCaptureAudioClient.BufferSize;
+                    var snap = audioHealthTelemetry.Snapshot();
+                    var rate = snap.SampleRate > 0 ? snap.SampleRate : AudioConstants.TargetSampleRate;
+                    outputPaddingWatchdog.Observe(padFrames, bufFrames, rate);
+                    audioHealthTelemetry.SetPadding(
+                        padFrames,
+                        bufFrames,
+                        outputPaddingWatchdog.UnderrunRiskCount,
+                        outputPaddingWatchdog.HighLatencyCount);
+                    paddingMs = outputPaddingWatchdog.LastPaddingMs;
+                }
+                catch
+                {
+                }
+            }
+            Console.Error.WriteLine(audioHealthTelemetry.FormatCompanionStatusLine());
+            if (vuMeterTelemetry.TryConsumeUpdated(out var vuSnapshot)
+                && DS5Bridge.AudioHelper.HapticsVuMeterTelemetry.TryFormatCompanionLine(vuSnapshot, vuMeterLineBuffer, out var vuLen))
+            {
+                Console.Error.WriteLine(vuMeterLineBuffer, 0, vuLen);
+            }
             Console.Error.WriteLine(
                 $"stage=helper transport={outputTransport} writer={writerState} encoder={encoderState} callbacks={Interlocked.Read(ref capturedCallbacks)} capturedFrames={Interlocked.Read(ref capturedFrames)} encodedReports={Interlocked.Read(ref encodedReports)} queuedReports={reportQueue.Count} droppedReports={Interlocked.Read(ref droppedReports)} writtenReports={Interlocked.Read(ref writtenReports)} writtenFragments={Interlocked.Read(ref writtenFragments)} writeLateEvents={Interlocked.Read(ref writeLateEvents)} maxWriteLateUs={Interlocked.Read(ref maxWriteLateUs)} captureGapMaxUs={Interlocked.Read(ref captureCallbackGapMaxUs)} captureGapOver12ms={Interlocked.Read(ref captureCallbackGapOver12msEvents)} captureGapOver16ms={Interlocked.Read(ref captureCallbackGapOver16msEvents)} captureGapOver20ms={Interlocked.Read(ref captureCallbackGapEvents)} captureWakeCount={Interlocked.Read(ref captureWakeCount)} capturePacketsDrained={Interlocked.Read(ref capturePacketsDrained)} captureMaxPacketsPerWake={Interlocked.Read(ref captureMaxPacketsPerWake)} captureFramesDrained={Interlocked.Read(ref captureFramesDrained)} captureDiscontinuityPackets={Interlocked.Read(ref captureDiscontinuityPackets)} captureSilentPackets={Interlocked.Read(ref captureSilentPackets)} bulkReadCalls={Interlocked.Read(ref bulkPcmReadCalls)} bulkReadBytes={Interlocked.Read(ref bulkPcmReadBytes)} bulkParsedPackets={Interlocked.Read(ref bulkPcmParsedPackets)} bulkSequenceGaps={Interlocked.Read(ref bulkPcmSequenceGaps)} bulkGapFillPackets={Interlocked.Read(ref bulkPcmGapFillPackets)} pcmQueuedChunks={Interlocked.Read(ref pcmQueuedChunks)} pcmDroppedChunks={Interlocked.Read(ref pcmDroppedChunks)} pcmQueueMaxChunks={Interlocked.Read(ref pcmQueueMaxChunks)} pcmQueueCurrentChunks={pcmQueue.Count} writerScheduleLateOver2ms={Interlocked.Read(ref writerScheduleLateOver2msEvents)} writerScheduleLateOver4ms={Interlocked.Read(ref writerScheduleLateOver4msEvents)} writerScheduleLateOver8ms={Interlocked.Read(ref writerScheduleLateEvents)} writerScheduleLateMaxUs={Interlocked.Read(ref writerScheduleLateMaxUs)} hidWriteOver2ms={Interlocked.Read(ref hidWriteOver2msEvents)} hidWriteOver4ms={Interlocked.Read(ref hidWriteOver4msEvents)} hidWriteOver8ms={Interlocked.Read(ref hidWriteLateEvents)} hidWriteTimeouts={Interlocked.Read(ref hidWriteTimeouts)} hidWriteMaxUs={Interlocked.Read(ref hidWriteLateMaxUs)} peakPermille={peak} micCallbacks={Interlocked.Read(ref micCallbacks)} micCapturedFrames={Interlocked.Read(ref micCapturedFrames)} micPeakPermille={micPeak} gcGen0={gcDelta.Gen0Delta} gcGen1={gcDelta.Gen1Delta} gcGen2={gcDelta.Gen2Delta} paddingMs={paddingMs:F1} paddingUnderruns={outputPaddingWatchdog.UnderrunRiskCount} paddingHigh={outputPaddingWatchdog.HighLatencyCount}");
         }
@@ -2765,6 +3022,37 @@ sealed class AudioHelper : IDisposable
     private static int VolumePercentToPermille(int percent)
     {
         return Math.Clamp(percent, 0, 100) * 10;
+    }
+
+    private void UpdateMasterVolumeCompensation(MMDevice device)
+    {
+        try
+        {
+            var endpointVolume = device.AudioEndpointVolume;
+            if (endpointVolume is null)
+            {
+                Volatile.Write(ref masterVolumeCompensationGain, 1.0f);
+                return;
+            }
+
+            Volatile.Write(
+                ref masterVolumeCompensationGain,
+                DS5Bridge.AudioHelper.HapticsDspPipeline.ComputeMasterVolumeCompensationGain(
+                    endpointVolume.MasterVolumeLevelScalar,
+                    endpointVolume.Mute));
+            endpointVolume.OnVolumeNotification += data =>
+            {
+                Volatile.Write(
+                    ref masterVolumeCompensationGain,
+                    DS5Bridge.AudioHelper.HapticsDspPipeline.ComputeMasterVolumeCompensationGain(
+                        data.MasterVolume,
+                        data.Muted));
+            };
+        }
+        catch
+        {
+            Volatile.Write(ref masterVolumeCompensationGain, 1.0f);
+        }
     }
 
     private static byte FloatToInt8(float sample)
@@ -3047,6 +3335,9 @@ sealed record HelperOptions(
     public bool ListPhysicalEthernetAdapters { get; init; }
     public bool QueryWakeOnLanReadiness { get; init; }
     public bool KeyboardInputServer { get; init; }
+    public string? SecondaryCaptureDevice { get; init; }
+    public bool ClearSecondaryCaptureDevice { get; init; }
+    public float HapticsDelayMs { get; init; }
     public bool BridgeDeviceServer { get; init; }
 
     public string SourceArgument => Source switch
@@ -3108,6 +3399,9 @@ sealed record HelperOptions(
         int? mediaVolumePercent = null;
         long? mediaCommandStartedUnixMs = null;
         var mediaSkipThumbnail = false;
+        string? secondaryCaptureDevice = null;
+        var clearSecondaryCaptureDevice = false;
+        var hapticsDelayMs = 0.0f;
 
         for (var index = 0; index < args.Length; index++)
         {
@@ -3115,6 +3409,18 @@ sealed record HelperOptions(
             {
                 case "--device-name" when index + 1 < args.Length:
                     deviceName = args[++index];
+                    break;
+                case "--secondary-capture-device" when index + 1 < args.Length:
+                    secondaryCaptureDevice = args[++index];
+                    break;
+                case "--clear-secondary-capture-device":
+                    clearSecondaryCaptureDevice = true;
+                    break;
+                case "--haptics-delay-ms" when index + 1 < args.Length:
+                    if (DS5Bridge.AudioHelper.AcousticDelayBuffer.TryParseDelayMs(args[++index], out var parsedHapticsDelayMs))
+                    {
+                        hapticsDelayMs = parsedHapticsDelayMs;
+                    }
                     break;
                 case "--hid-path" when index + 1 < args.Length:
                     hidPath = args[++index];
@@ -3322,7 +3628,10 @@ sealed record HelperOptions(
             ListPhysicalEthernetAdapters = listPhysicalEthernetAdapters,
             QueryWakeOnLanReadiness = queryWakeOnLanReadiness,
             KeyboardInputServer = keyboardInputServer,
-            BridgeDeviceServer = bridgeDeviceServer
+            BridgeDeviceServer = bridgeDeviceServer,
+            SecondaryCaptureDevice = secondaryCaptureDevice,
+            ClearSecondaryCaptureDevice = clearSecondaryCaptureDevice,
+            HapticsDelayMs = hapticsDelayMs
         };
     }
 

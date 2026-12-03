@@ -69,6 +69,83 @@ sealed class EndpointManager
         return enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
     }
 
+    public static MMDevice SelectSecondaryLoopbackRenderEndpoint(
+        MMDeviceEnumerator enumerator,
+        string? secondarySelector,
+        out bool matchedSecondary)
+    {
+        matchedSecondary = false;
+        if (!string.IsNullOrWhiteSpace(secondarySelector))
+        {
+            var devices = enumerator
+                .EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
+                .ToArray();
+
+            var match = FindRenderEndpointBySelector(devices, secondarySelector);
+            if (match is not null)
+            {
+                matchedSecondary = true;
+                return match;
+            }
+        }
+
+        return SelectDefaultRenderEndpoint(enumerator);
+    }
+
+    public static MMDevice? FindRenderEndpointBySelector(MMDevice[] devices, string selector)
+    {
+        if (string.IsNullOrWhiteSpace(selector))
+        {
+            return null;
+        }
+
+        var trimmed = selector.Trim();
+        var exactId = devices.FirstOrDefault(device =>
+            string.Equals(device.ID, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (exactId is not null)
+        {
+            return exactId;
+        }
+
+        var exactName = devices.FirstOrDefault(device =>
+            string.Equals(device.FriendlyName, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (exactName is not null)
+        {
+            return exactName;
+        }
+
+        return devices.FirstOrDefault(device =>
+            !IsKnownBridgeEndpoint(device)
+            && device.FriendlyName.Contains(trimmed, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static string? MatchEndpointNameBySelector(IEnumerable<(string Id, string FriendlyName)> candidates, string? selector)
+    {
+        if (string.IsNullOrWhiteSpace(selector))
+        {
+            return null;
+        }
+
+        var trimmed = selector.Trim();
+        var list = candidates.ToList();
+        var exactId = list.FirstOrDefault(c => string.Equals(c.Id, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(exactId.FriendlyName))
+        {
+            return exactId.FriendlyName;
+        }
+
+        var exactName = list.FirstOrDefault(c => string.Equals(c.FriendlyName, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(exactName.FriendlyName))
+        {
+            return exactName.FriendlyName;
+        }
+
+        var partial = list.FirstOrDefault(c =>
+            !IsKnownBridgeEndpointName(c.FriendlyName)
+            && c.FriendlyName.Contains(trimmed, StringComparison.OrdinalIgnoreCase));
+        return string.IsNullOrEmpty(partial.FriendlyName) ? null : partial.FriendlyName;
+    }
+
     public static DefaultRenderEndpointStatus GetDefaultRenderEndpointStatus()
     {
         using var enumerator = new MMDeviceEnumerator();

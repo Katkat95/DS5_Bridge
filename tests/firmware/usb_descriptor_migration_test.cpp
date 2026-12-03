@@ -2403,6 +2403,9 @@ void assert_companion_trigger_tests_survive_continuous_audio(
         || companion_cpp.find(
             "clear_persistent_trigger_effect();\n    restore_cached_game_trigger_effect_or_reset();"
         ) == std::string::npos
+        || companion_cpp.find("if (value == 1) {") == std::string::npos
+        || companion_cpp.find("clear_cached_game_trigger_effects();\n                bt_reset_adaptive_triggers();")
+            == std::string::npos
     ) {
         throw std::runtime_error(
             "Companion trigger tests must use bounded output and restore cached game effects when Lab overrides stop"
@@ -2577,6 +2580,94 @@ void assert_runtime_objects_run_from_sram(std::filesystem::path const &root) {
 
 } // namespace
 
+void assert_competitive_fast_path_short_circuits_secondary_processing(
+    std::filesystem::path const &root
+) {
+    const auto companion_h = read_text(root / "src" / "companion.h");
+    const auto companion_cpp = read_text(root / "src" / "companion.cpp");
+    const std::string report_fn = extract_between(
+        companion_cpp,
+        "void companion_process_controller_report(",
+        "\nvoid companion_update_controller_report("
+    );
+    const std::size_t fast_path_return = report_fn.find("if (competitive_fast_path_enabled) {\n        return;\n    }");
+    const std::size_t chords_pos = report_fn.find("process_dynamic_chord_bindings(");
+    const std::size_t deadzone_pos = report_fn.find("ds5::radial_deadzone::apply_calibrated(");
+    const std::size_t gesture_pos = report_fn.find("profile_switch_gesture.update(");
+    if (
+        companion_h.find("bool companion_is_competitive_fast_path_enabled();") == std::string::npos
+        || companion_h.find("void companion_set_competitive_fast_path_enabled(bool enabled);") == std::string::npos
+        || companion_cpp.find("CommandSetCompetitiveFastPath = 0x5A,") == std::string::npos
+        || fast_path_return == std::string::npos
+        || chords_pos == std::string::npos
+        || deadzone_pos == std::string::npos
+        || gesture_pos == std::string::npos
+        || fast_path_return > chords_pos
+        || fast_path_return > deadzone_pos
+        || fast_path_return > gesture_pos
+    ) {
+        throw std::runtime_error(
+            "Competitive Fast-Path must short-circuit chords, deadzones, and gestures"
+        );
+    }
+}
+
+void assert_fast_path_is_float_free_and_no_double_promotion(
+    std::filesystem::path const &root
+) {
+    const auto cmake_txt = read_text(root / "CMakeLists.txt");
+    const auto companion_cpp = read_text(root / "src" / "companion.cpp");
+    const std::string report_fn = extract_between(
+        companion_cpp,
+        "void companion_process_controller_report(",
+        "\nvoid companion_update_controller_report("
+    );
+    const std::string fast_path_segment = extract_between(
+        report_fn,
+        "void companion_process_controller_report(",
+        "if (competitive_fast_path_enabled) {\n        return;\n    }"
+    );
+    if (
+        cmake_txt.find("-Werror=double-promotion") == std::string::npos
+        || fast_path_segment.find("float") != std::string::npos
+        || fast_path_segment.find("double") != std::string::npos
+        || fast_path_segment.find("radial_deadzone") != std::string::npos
+        || fast_path_segment.find("imu_") != std::string::npos
+    ) {
+        throw std::runtime_error(
+            "Fast-Path must be float/double-free and CMake must enforce -Werror=double-promotion"
+        );
+    }
+}
+
+void assert_competitive_mode_toggles_seamlessly_without_disconnect(
+    std::filesystem::path const &root
+) {
+    const auto companion_cpp = read_text(root / "src" / "companion.cpp");
+    const std::string setter_fn = extract_between(
+        companion_cpp,
+        "void companion_set_competitive_fast_path_enabled(bool enabled)",
+        "\nvoid companion_record_hid_frame_duration("
+    );
+    const std::string report_fn = extract_between(
+        companion_cpp,
+        "void companion_process_controller_report(",
+        "\nvoid companion_update_controller_report("
+    );
+    if (
+        setter_fn.find("if (competitive_fast_path_enabled == enabled)") == std::string::npos
+        || setter_fn.find("home_chord_gate = {};") == std::string::npos
+        || setter_fn.find("bt_restore_saved_lightbar_color();") == std::string::npos
+        || setter_fn.find("bt_disconnect") != std::string::npos
+        || report_fn.find("competitive_combo_pressed") == std::string::npos
+        || report_fn.find("companion_set_competitive_fast_path_enabled(!competitive_fast_path_enabled);") == std::string::npos
+    ) {
+        throw std::runtime_error(
+            "Competitive mode toggle must be seamless, state-preserving, and shortcut-accessible"
+        );
+    }
+}
+
 int main() {
     try {
         const auto source_root = std::filesystem::path(DS5_SOURCE_ROOT);
@@ -2616,6 +2707,9 @@ int main() {
         assert_dualsense_battery_buckets_preserve_power_state(source_root);
         assert_bluetooth_input_is_handed_off_after_the_poll(source_root);
         assert_runtime_objects_run_from_sram(source_root);
+        assert_competitive_fast_path_short_circuits_secondary_processing(source_root);
+        assert_fast_path_is_float_free_and_no_double_promotion(source_root);
+        assert_competitive_mode_toggles_seamlessly_without_disconnect(source_root);
 
         if (bcd_device != kExpectedUsbDeviceRevision) {
             std::cerr << "USB bcdDevice changed unexpectedly. Expected 0x" << std::hex

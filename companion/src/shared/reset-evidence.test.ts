@@ -5,9 +5,12 @@ import {
   PROTOCOL_MAJOR,
   PROTOCOL_MINOR,
   REPORT_ID,
+  REPORT_LENGTH,
   RESET_EVIDENCE_PHASES,
   RESET_EVIDENCE_REASONS,
-  parseResetEvidenceReport
+  negotiateRollbackCompatibility,
+  parseResetEvidenceReport,
+  parseStatusReport
 } from './protocol';
 
 function resetEvidenceReport(fields: {
@@ -95,5 +98,45 @@ describe('reset evidence report', () => {
     report[7] = 1;
     report[0] = REPORT_ID.STATUS;
     expect(() => parseResetEvidenceReport(report)).toThrow();
+  });
+
+  it('negotiates compatibility automatically when RP2350 boots on an earlier minor slot after watchdog_rollback', () => {
+    const olderMinor = Math.max(0, PROTOCOL_MINOR - 1);
+    const evidence = parseResetEvidenceReport(resetEvidenceReport({
+      flags: 0x03,
+      phase: RESET_EVIDENCE_PHASES.indexOf('audio'),
+      reason: RESET_EVIDENCE_REASONS.indexOf('watchdog-timeout'),
+      count: 1
+    }));
+
+    const negotiated = negotiateRollbackCompatibility({
+      firmwareProtocolVersion: { major: PROTOCOL_MAJOR, minor: olderMinor },
+      resetEvidence: evidence
+    });
+    expect(negotiated.compatible).toBe(true);
+    expect(negotiated.rollbackDetected).toBe(true);
+    expect(negotiated.negotiatedMinor).toBe(olderMinor);
+    if (olderMinor < PROTOCOL_MINOR) {
+      expect(negotiated.degradedCompatibilityMode).toBe(true);
+    }
+
+    // Without watchdogReset, an older minor slot must still require firmware update
+    if (olderMinor < PROTOCOL_MINOR) {
+      const noRollback = negotiateRollbackCompatibility({
+        firmwareProtocolVersion: { major: PROTOCOL_MAJOR, minor: olderMinor },
+        resetEvidence: parseResetEvidenceReport(resetEvidenceReport({ flags: 0 }))
+      });
+      expect(noRollback.compatible).toBe(false);
+
+      const statusReport = new Array<number>(REPORT_LENGTH).fill(0);
+      statusReport[0] = REPORT_ID.STATUS;
+      for (let i = 0; i < MAGIC.length; i += 1) {
+        statusReport[1 + i] = MAGIC.charCodeAt(i);
+      }
+      statusReport[5] = PROTOCOL_MAJOR;
+      statusReport[6] = olderMinor;
+      expect(() => parseStatusReport(statusReport)).toThrow(/Firmware update required/);
+      expect(parseStatusReport(statusReport, { allowOlderMinor: true }).protocolVersion).toBe(`${PROTOCOL_MAJOR}.${olderMinor}`);
+    }
   });
 });

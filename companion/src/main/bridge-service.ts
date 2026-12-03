@@ -4,6 +4,10 @@ import { existsSync, promises as fsPromises, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  WiredHandoffArbiter,
+  countDirectWiredDualSenseDevices
+} from './wired-handoff-arbiter';
+import {
   ACK_RESULT,
   AUDIO_DEBUG_EVENT,
   COMMAND_ID,
@@ -39,6 +43,7 @@ import {
   SHORTCUT_EVENT,
   buildButtonRemapPayload,
   hostPersonaModeValue,
+  negotiateRollbackCompatibility,
   normalizeChordControllerSettingStepPercent,
   normalizeBridgePresetId,
   pollingRateModeValue
@@ -92,8 +97,13 @@ import type {
   BridgeDeviceCensus,
   GameProfile,
   GameLibraryScanResult,
-  PresetCatalogStatus
+  GamePresetMatchLogEntry,
+  PresetCatalogStatus,
+  ProtocolCompatibilityState
 } from '../shared/types';
+import { formatGamePresetMatchLogLine } from '../shared/game-detection-rules';
+import { ProfileSelectionCoordinator } from '../shared/profile-selection-coordinator';
+import type { RotatingLocalLogger } from './rotating-logger';
 import { createGameProfileFromPreset } from '../shared/game-presets';
 import { PresetCatalogUpdater, reconcileAutoDetectedProfiles } from './preset-catalog-updater';
 import {
@@ -1319,6 +1329,7 @@ export class BridgeService extends EventEmitter {
   private readonly audioHapticsSessionMonitor = new AudioHapticsSessionMonitor();
   private readonly micKeepaliveEngine = new MicKeepaliveEngine();
   private readonly hidDiscovery = new HidDiscoveryClient();
+  private readonly wiredHandoffArbiter = new WiredHandoffArbiter();
   private unavailableDiscoveryRequested = false;
   private unavailableDevices: HidDeviceSummary[] = [];
   private audioHapticsSessionCache: { key: string; expiresAt: number; sessions: AudioHapticsSession[] } | null = null;
@@ -1354,6 +1365,8 @@ export class BridgeService extends EventEmitter {
   private feedbackTraceSupported: boolean | null = null;
   private audioStatus: AudioStatusPayload | null = null;
   private incompatibleCompanionProtocolVersion: ReportProtocolVersion | null = null;
+  private negotiatedProtocolMinor: number | null = null;
+  private protocolCompatibility: ProtocolCompatibilityState | null = null;
   private lastAudioStatsSignature: string | null = null;
   private systemAudioHapticsRetryAt = 0;
   private systemAudioHapticsFailures = 0;
@@ -1385,6 +1398,7 @@ export class BridgeService extends EventEmitter {
   private gameProcessPollInFlight = false;
   private lastAppliedGameProfileId: string | null = null;
   private baseHostPersonaModeBeforeGame: HostPersonaMode | null = null;
+  private readonly profileCoordinator = new ProfileSelectionCoordinator<GameProfile>();
   private readonly presetCatalogUpdater: PresetCatalogUpdater;
   private baselineUserProcesses: Set<string> | null = null;
   private learnedGameExecutable: string | null = null;
@@ -1406,7 +1420,8 @@ export class BridgeService extends EventEmitter {
   constructor(
     private readonly settingsStore: SettingsStore,
     private readonly bootloaderAuthorizationStore?: BootloaderAuthorizationStorePort,
-    wakeOnLanTargets: WakeOnLanTargetsPort = new WindowsWakeOnLanTargets()
+    wakeOnLanTargets: WakeOnLanTargetsPort = new WindowsWakeOnLanTargets(),
+    private readonly logger?: Pick<RotatingLocalLogger, 'append'>
   ) {
     super();
     this.wakeOnLan = new WakeOnLanService({
@@ -1433,6 +1448,10 @@ export class BridgeService extends EventEmitter {
       cacheDir: this.settingsStore.userDataPath,
       getAutoCheckEnabled: () => this.settingsStore.get().presetCatalogAutoCheckEnabled,
       getUserProfiles: () => this.settingsStore.get().gameProfiles,
+      getPinnedActiveProfileId: () => this.profileCoordinator.getState().catalogUpdatePinnedProfileId,
+      onDeferredCatalogReload: () => {
+        this.profileCoordinator.markPendingCatalogReload();
+      },
       onCatalogUpdated: (status) => {
         if (!status.checking) {
           this.reconcileAutoDetectedGameProfiles();
@@ -3498,10 +3517,37 @@ export class BridgeService extends EventEmitter {
     }
   }
 
+  private recordGamePresetMatch(entry: Omit<GamePresetMatchLogEntry, 'timestamp'>): void {
+    const fullEntry: GamePresetMatchLogEntry = {
+      ...entry,
+      timestamp: new Date().toISOString()
+    };
+    const existing = this.snapshot.diagnostics.gamePresetMatchLogs ?? [];
+    const nextLogs = [...existing, fullEntry];
+    this.snapshot.diagnostics.lastGamePresetMatch = fullEntry;
+    this.snapshot.diagnostics.gamePresetMatchLogs = nextLogs.length > 50
+      ? nextLogs.slice(nextLogs.length - 50)
+      : nextLogs;
+    this.logger?.append('INFO', formatGamePresetMatchLogLine(fullEntry));
+  }
+
   private reconcileAutoDetectedGameProfiles(): void {
     const current = this.settingsStore.get();
     if (current.gameProfiles.length === 0) return;
-    const { profiles, upgradedCount } = reconcileAutoDetectedProfiles(current.gameProfiles);
+    const pinnedProfileId = this.profileCoordinator.getState().catalogUpdatePinnedProfileId;
+    const { profiles, upgradedCount, matches } = reconcileAutoDetectedProfiles(current.gameProfiles, {
+      pinnedProfileId
+    });
+    for (const match of matches) {
+      this.recordGamePresetMatch({
+        rule: match.rule,
+        matchedValue: match.matchedValue,
+        profileId: match.profileId,
+        profileName: match.profileName,
+        presetId: match.presetId,
+        source: match.source
+      });
+    }
     if (upgradedCount > 0) {
       this.snapshot.settings = this.settingsStore.update({ gameProfiles: profiles });
     }
@@ -3605,10 +3651,19 @@ export class BridgeService extends EventEmitter {
         const bannerPath = item.preset.steamAppId
           ? await ensureGameBanner(item.preset.steamAppId, bannerDir, { steamRoots: [item.steamRoot] })
           : null;
-        existing.push(createGameProfileFromPreset(item.preset, {
+        const profile = createGameProfileFromPreset(item.preset, {
           autoDetected: true,
           bannerPath
-        }));
+        });
+        existing.push(profile);
+        this.recordGamePresetMatch({
+          rule: 'steam-app-id',
+          matchedValue: item.manifest.appId,
+          profileId: profile.id,
+          profileName: profile.name,
+          presetId: profile.presetId ?? null,
+          source: 'steam-scan'
+        });
         addedCount += 1;
       } else {
         detectedNames.push(item.manifest.name);
@@ -3723,12 +3778,21 @@ export class BridgeService extends EventEmitter {
           const bannerPath = match.preset.steamAppId
             ? await ensureGameBanner(match.preset.steamAppId, bannerDir)
             : null;
-          existing.push({
+          const profile: GameProfile = {
             ...createGameProfileFromPreset(match.preset, {
               autoDetected: true,
               bannerPath
             }),
             executableName: match.executableName
+          };
+          existing.push(profile);
+          this.recordGamePresetMatch({
+            rule: 'executable-name',
+            matchedValue: match.executableName,
+            profileId: profile.id,
+            profileName: profile.name,
+            presetId: profile.presetId ?? null,
+            source: 'drive-scan'
           });
           addedCount += 1;
         } else {
@@ -3850,11 +3914,17 @@ export class BridgeService extends EventEmitter {
   async applyGameProfile(profileId: string | null, source: 'manual' | 'auto' = 'manual'): Promise<BridgeSnapshot> {
     const current = this.settingsStore.get();
     if (profileId === null) {
+      const { hadPendingCatalogReload } = this.profileCoordinator.unpinActiveProfileForSession();
+      this.profileCoordinator.setActiveAppliedProfile(null);
       this.snapshot.settings = this.settingsStore.update({ activeGameProfileId: null });
       const hadApplied = this.lastAppliedGameProfileId !== null;
       this.lastAppliedGameProfileId = null;
       this.learnedGameExecutable = null;
       this.baselineUserProcesses = null;
+      if (hadPendingCatalogReload) {
+        this.presetCatalogUpdater.applyMergedCatalog();
+        this.reconcileAutoDetectedGameProfiles();
+      }
       if (this.snapshot.state === 'connected' && hadApplied) {
         await this.restoreBaseSettingsAfterGameProfile();
       }
@@ -3879,7 +3949,19 @@ export class BridgeService extends EventEmitter {
 
     this.snapshot.settings = this.settingsStore.update({ activeGameProfileId: profile.id });
     this.lastAppliedGameProfileId = profile.id;
+    this.profileCoordinator.setActiveAppliedProfile(profile.id);
+    this.profileCoordinator.pinActiveProfileForSession(profile.id);
     this.learnedGameExecutable = null;
+    if (source === 'manual') {
+      this.recordGamePresetMatch({
+        rule: 'manual-selection',
+        matchedValue: profile.id,
+        profileId: profile.id,
+        profileName: profile.name,
+        presetId: profile.presetId ?? null,
+        source: 'manual'
+      });
+    }
 
     if (this.snapshot.state === 'connected') {
       await this.applyGameProfileToBridge(profile);
@@ -3927,6 +4009,10 @@ export class BridgeService extends EventEmitter {
       await this.sendCommand(COMMAND_ID.SET_POLLING_RATE_MODE, pollingRateModeValue(profile.pollingRateMode), {
         expectSettingsRevisionChange: false
       });
+      await this.sendCommand(COMMAND_ID.SET_COMPETITIVE_FAST_PATH, profile.competitiveFastPath ? 1 : 0, {
+        expectSettingsRevisionChange: false,
+        throwOnCommandError: false
+      });
       const currentPersonaMode = this.currentHostPersonaMode();
       if (profile.hostPersonaMode && profile.hostPersonaMode !== currentPersonaMode) {
         if (this.baseHostPersonaModeBeforeGame === null) {
@@ -3959,6 +4045,10 @@ export class BridgeService extends EventEmitter {
       await this.sendCommand(COMMAND_ID.SET_TRIGGER_EFFECT_INTENSITY, this.effectiveTriggerEffectIntensity(base), {
         expectSettingsRevisionChange: false
       });
+      await this.sendCommand(COMMAND_ID.RESET_ADAPTIVE_TRIGGERS, 1, {
+        expectSettingsRevisionChange: false,
+        throwOnCommandError: false
+      });
       await this.sendCommand(COMMAND_ID.SET_RADIAL_DEADZONES, 0, {
         expectSettingsRevisionChange: false,
         extraPayload: buildRadialDeadzonePayload(
@@ -3968,6 +4058,10 @@ export class BridgeService extends EventEmitter {
       });
       await this.sendCommand(COMMAND_ID.SET_POLLING_RATE_MODE, pollingRateModeValue(base.pollingRateMode), {
         expectSettingsRevisionChange: false
+      });
+      await this.sendCommand(COMMAND_ID.SET_COMPETITIVE_FAST_PATH, 0, {
+        expectSettingsRevisionChange: false,
+        throwOnCommandError: false
       });
       if (
         this.baseHostPersonaModeBeforeGame !== null
@@ -4029,16 +4123,34 @@ export class BridgeService extends EventEmitter {
 
       if (!hasExecutableProfiles) return;
 
+      let matchedRule: 'executable-name' | 'executable-alias' | null = null;
+      let matchedExe = '';
       const matched = settings.gameProfiles.find((profile) => {
-        const candidates = [
-          ...(profile.executableName ? [profile.executableName] : []),
-          ...(profile.executableAliases ?? [])
-        ];
-        return candidates.some((exe) => running.has(exe.toLowerCase()));
+        if (profile.executableName && running.has(profile.executableName.toLowerCase())) {
+          matchedRule = 'executable-name';
+          matchedExe = profile.executableName;
+          return true;
+        }
+        for (const alias of profile.executableAliases ?? []) {
+          if (running.has(alias.toLowerCase())) {
+            matchedRule = 'executable-alias';
+            matchedExe = alias;
+            return true;
+          }
+        }
+        return false;
       });
 
-      if (matched) {
+      if (matched && matchedRule) {
         if (this.lastAppliedGameProfileId !== matched.id) {
+          this.recordGamePresetMatch({
+            rule: matchedRule,
+            matchedValue: matchedExe,
+            profileId: matched.id,
+            profileName: matched.name,
+            presetId: matched.presetId ?? null,
+            source: 'process-poll'
+          });
           await this.applyGameProfile(matched.id, 'auto');
         }
       } else if (this.lastAppliedGameProfileId !== null) {
@@ -4965,7 +5077,8 @@ export class BridgeService extends EventEmitter {
         lastPollAt: Date.now(),
         rawDevices,
         deviceIdentity,
-        resetEvidence: this.resetEvidence
+        resetEvidence: this.resetEvidence,
+        protocolCompatibility: this.protocolCompatibility
       }),
       personaTransition: transition
     };
@@ -5001,6 +5114,9 @@ export class BridgeService extends EventEmitter {
   }
 
   private commandProtocolMinorFor(options: CommandOptions): number | undefined {
+    if (this.negotiatedProtocolMinor !== null) {
+      return this.negotiatedProtocolMinor;
+    }
     if (!options.allowProtocolMismatch) {
       return undefined;
     }
@@ -5073,9 +5189,34 @@ export class BridgeService extends EventEmitter {
       try {
         status = parseStatusReport(rawStatusReport);
         this.incompatibleCompanionProtocolVersion = null;
+        this.negotiatedProtocolMinor = null;
+        this.protocolCompatibility = null;
       } catch (error) {
         if (isProtocolMismatch(error)) {
           this.rememberIncompatibleProtocolVersion(rawStatusReport);
+          const fwVersion = this.incompatibleCompanionProtocolVersion;
+          if (fwVersion && fwVersion.major === PROTOCOL_MAJOR && fwVersion.minor < PROTOCOL_MINOR) {
+            const evidence = await this.readResetEvidence();
+            const negotiated = negotiateRollbackCompatibility({
+              firmwareProtocolVersion: fwVersion,
+              resetEvidence: evidence
+            });
+            if (negotiated.compatible) {
+              this.resetEvidence = evidence;
+              this.negotiatedProtocolMinor = negotiated.negotiatedMinor;
+              this.incompatibleCompanionProtocolVersion = null;
+              this.protocolCompatibility = {
+                negotiatedProtocolVersion: `${fwVersion.major}.${negotiated.negotiatedMinor}`,
+                companionProtocolVersion: `${PROTOCOL_MAJOR}.${PROTOCOL_MINOR}`,
+                rollbackDetected: negotiated.rollbackDetected,
+                degradedCompatibilityMode: negotiated.degradedCompatibilityMode,
+                unsupportedFeatures: negotiated.unsupportedFeatures,
+                reason: negotiated.reason
+              };
+              this.logger?.append('WARN', `[Compatibility] ${negotiated.reason}`);
+              return parseStatusReport(rawStatusReport, { allowOlderMinor: true });
+            }
+          }
         }
         throw error;
       }
@@ -5889,9 +6030,34 @@ export class BridgeService extends EventEmitter {
     ]);
     if (!this.device) {
       this.markBridgeUnavailableAfterDisconnect(rawDevices, this.normalFirmwarePresent(rawDevices));
+    } else if (this.controllerConnected) {
+      const hidDevices = await this.hidDiscovery.listDevices();
+      await this.evaluateWiredHandoff(hidDevices);
     }
     this.emitSnapshot();
     return this.getSnapshot();
+  }
+
+  async evaluateWiredHandoff(rawDevices: readonly HidDeviceSummary[]): Promise<boolean> {
+    const persona = this.snapshot.status?.hostPersonaMode;
+    const expectedBridgeDualSenseCount =
+      this.device && this.controllerConnected && (persona === 'dualsense' || persona === 'dualsense-edge')
+        ? 1
+        : 0;
+    const directCount = countDirectWiredDualSenseDevices(rawDevices, expectedBridgeDualSenseCount);
+    const decision = this.wiredHandoffArbiter.evaluate({
+      bridgeConnected: Boolean(this.device),
+      btControllerConnected: this.controllerConnected,
+      directWiredDualSenseCount: directCount,
+      nowMs: Date.now()
+    });
+    if (decision !== 'release-bt') {
+      return false;
+    }
+    await this.sendCommand(COMMAND_ID.RELEASE_BT_FOR_WIRED_HANDOFF, 0, {
+      throwOnCommandError: false
+    });
+    return true;
   }
 
   private async refreshUnavailableDevices(force = false): Promise<HidDeviceSummary[]> {
@@ -5913,6 +6079,7 @@ export class BridgeService extends EventEmitter {
   private closeDevice(): void {
     const device = this.device;
     this.device = null;
+    this.wiredHandoffArbiter.reset();
     this.resetEvidence = null;
     this.connectedBridgeUniqueId = null;
     this.connectedControllerMac = null;
@@ -5929,6 +6096,8 @@ export class BridgeService extends EventEmitter {
     this.devicePath = null;
     this.audioStatus = null;
     this.incompatibleCompanionProtocolVersion = null;
+    this.negotiatedProtocolMinor = null;
+    this.protocolCompatibility = null;
     this.triggerTraceSupported = null;
     this.feedbackTraceSupported = null;
     this.firmwareLogEnabled = null;

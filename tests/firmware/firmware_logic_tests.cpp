@@ -22,6 +22,12 @@
 #include "kitsune_button_gesture.h"
 #include "output_scheduler.h"
 #include "radial_deadzone.h"
+#include "micro_drift_guard.h"
+#include "button_debounce.h"
+#include "imu_filter.h"
+#include "imu_bias_calibrator.h"
+#include "trigger_input_conditioning.h"
+#include "adaptive_trigger_validator.h"
 #include "usb_audio_render_gain.h"
 #include "persona/ds4_persona.h"
 #include "persona/dualsense_persona.h"
@@ -288,6 +294,34 @@ void scheduler_fifo_orders_host_output_and_audio_by_arrival() {
 void scheduler_fifo_timestamp_order_is_wrap_safe() {
     EXPECT_TRUE(output_scheduler_timestamp_at_or_before(0xfffffff0u, 0x20u));
     EXPECT_FALSE(output_scheduler_timestamp_at_or_before(0x20u, 0xfffffff0u));
+}
+
+void scheduler_prioritizes_trigger_changes_over_cosmetic_leds_on_congestion() {
+    // Trigger change is never deferred even under congestion.
+    EXPECT_TRUE(output_scheduler_payload_has_trigger_change(0x04u));
+    EXPECT_TRUE(output_scheduler_payload_has_trigger_change(0x08u));
+    EXPECT_FALSE(output_scheduler_payload_has_trigger_change(0x03u));
+    EXPECT_FALSE(output_scheduler_defer_cosmetic_led_on_congestion(true, true, 0x04u, 0x04u));
+
+    // Cosmetic LED-only update is deferred when radio is congested and trigger change is pending.
+    EXPECT_TRUE(output_scheduler_payload_is_cosmetic_led_only(0x00u, 0x04u));
+    EXPECT_FALSE(output_scheduler_payload_is_cosmetic_led_only(0x01u, 0x04u));
+    EXPECT_TRUE(output_scheduler_defer_cosmetic_led_on_congestion(true, true, 0x00u, 0x04u));
+    EXPECT_FALSE(output_scheduler_defer_cosmetic_led_on_congestion(false, true, 0x00u, 0x04u));
+    EXPECT_FALSE(output_scheduler_defer_cosmetic_led_on_congestion(true, false, 0x00u, 0x04u));
+
+    // Task 097: competitive mode strips cosmetic LED bits and drops cosmetic-only packets.
+    uint8_t flag1_cosmetic_only = 0x1Cu;
+    EXPECT_TRUE(output_scheduler_strip_cosmetic_led_in_competitive_mode(true, 0x00u, flag1_cosmetic_only));
+    EXPECT_EQ(flag1_cosmetic_only, 0x00u);
+
+    uint8_t flag1_mixed = 0x06u; // 0x02 (mic/power) | 0x04 (lightbar)
+    EXPECT_FALSE(output_scheduler_strip_cosmetic_led_in_competitive_mode(true, 0x01u, flag1_mixed));
+    EXPECT_EQ(flag1_mixed, 0x02u);
+
+    uint8_t flag1_normal = 0x04u;
+    EXPECT_FALSE(output_scheduler_strip_cosmetic_led_in_competitive_mode(false, 0x00u, flag1_normal));
+    EXPECT_EQ(flag1_normal, 0x04u);
 }
 
 void dualsense_audio_section_mask_matches_0x39_layout() {
@@ -1798,6 +1832,331 @@ void radial_deadzone_preserves_direction_and_rescales_remaining_travel() {
     EXPECT_TRUE(diagonal.x < 192);
 }
 
+void stick_calibration_applies_quadrant_compensation_and_inner_outer_deadzones() {
+    using ds5::radial_deadzone::StickCalibrationConfig;
+    using ds5::radial_deadzone::apply_calibrated;
+
+    StickCalibrationConfig cfg{};
+    // Default config is bit-exact passthrough.
+    const auto passthrough = apply_calibrated(145, 111, cfg);
+    EXPECT_EQ(passthrough.x, 145);
+    EXPECT_EQ(passthrough.y, 111);
+
+    // Inner (10%) + outer (20% -> outer limit 0.80) deadzones rescale [0.10, 0.80] -> [0, 1].
+    cfg.inner_deadzone_percent = 10;
+    cfg.outer_deadzone_percent = 20;
+    // 140 -> ~0.094 <= 0.10 -> neutral
+    const auto inside_inner = apply_calibrated(140, 128, cfg);
+    EXPECT_EQ(inside_inner.x, 128);
+    EXPECT_EQ(inside_inner.y, 128);
+
+    // 230 -> (230 - 128) / 127 = 0.803 >= 0.80 -> full scale 255 without clipping resolution inside [inner, outer].
+    const auto at_outer = apply_calibrated(230, 128, cfg);
+    EXPECT_EQ(at_outer.x, 255);
+    EXPECT_EQ(at_outer.y, 128);
+
+    // Midpoint (0.45 -> (0.45 - 0.10) / (0.80 - 0.10) = 0.50) -> ~192.
+    const auto midpoint = apply_calibrated(185, 128, cfg);
+    EXPECT_TRUE(midpoint.x >= 190 && midpoint.x <= 194);
+    EXPECT_EQ(midpoint.y, 128);
+
+    // Per-quadrant fine compensation: boost Q0 (+X,+Y) by +15% (1150) while leaving Q2 (-X,-Y) at 1000.
+    StickCalibrationConfig quad_cfg{};
+    quad_cfg.quadrant_gain_milli[0] = 1150;
+    const auto q0 = apply_calibrated(192, 192, quad_cfg);
+    const auto q2 = apply_calibrated(64, 64, quad_cfg);
+    EXPECT_TRUE((q0.x - 128) > (128 - q2.x));
+    EXPECT_EQ(q0.x, q0.y);
+    EXPECT_EQ(q2.x, q2.y);
+
+    // Center offset removes small resting bias.
+    StickCalibrationConfig offset_cfg{};
+    offset_cfg.center_offset_x = 4;
+    offset_cfg.center_offset_y = -4;
+    const auto recentered = apply_calibrated(132, 124, offset_cfg);
+    EXPECT_EQ(recentered.x, 128);
+    EXPECT_EQ(recentered.y, 128);
+}
+
+void micro_drift_guard_cancels_resting_drift_and_bypasses_instantly_when_disabled() {
+    using ds5::micro_drift_guard::MicroDriftGuard;
+    using ds5::micro_drift_guard::MicroDriftGuardConfig;
+
+    MicroDriftGuard guard;
+    EXPECT_TRUE(!guard.enabled());
+
+    // Disabled -> exact raw passthrough.
+    const auto raw = guard.process(132, 125);
+    EXPECT_EQ(raw.x, 132);
+    EXPECT_EQ(raw.y, 125);
+
+    // Enable with fast settle (8 samples) and feed steady micro-drift (132, 125) => (+4, -3).
+    guard.configure(MicroDriftGuardConfig{true, 6, 8});
+    EXPECT_TRUE(guard.enabled());
+    for (int i = 0; i < 40; ++i) {
+        (void)guard.process(132, 125);
+    }
+    const auto settled = guard.process(132, 125);
+    EXPECT_EQ(settled.x, 128);
+    EXPECT_EQ(settled.y, 128);
+    EXPECT_EQ(guard.learned_bias_x(), 4);
+    EXPECT_EQ(guard.learned_bias_y(), -3);
+
+    // Active deflection outside window does not corrupt learned bias.
+    const auto active = guard.process(220, 128);
+    EXPECT_EQ(active.x, 216);
+    EXPECT_EQ(guard.learned_bias_x(), 4);
+
+    // Instant disable returns raw signal immediately.
+    guard.set_enabled(false);
+    EXPECT_TRUE(!guard.enabled());
+    const auto raw_again = guard.process(132, 125);
+    EXPECT_EQ(raw_again.x, 132);
+    EXPECT_EQ(raw_again.y, 125);
+}
+
+void asymmetric_button_debouncer_acts_immediately_on_press_and_filters_release() {
+    using ds5::button_debounce::AsymmetricButtonDebouncer;
+
+    AsymmetricButtonDebouncer debouncer;
+    debouncer.set_release_debounce_us(500u);
+
+    constexpr uint32_t kCrossBit = 1u << 5;
+    // Press edge is immediate at t = 1000 us.
+    EXPECT_EQ(debouncer.filter_mask(kCrossBit, 1000u), kCrossBit);
+
+    // Release bounce at t = 1100 us and t = 1450 us stays pressed.
+    EXPECT_EQ(debouncer.filter_mask(0u, 1100u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 1450u), kCrossBit);
+
+    // Re-pressing before 500 us cancels pending release.
+    EXPECT_EQ(debouncer.filter_mask(kCrossBit, 1480u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 1500u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 1999u), kCrossBit);
+
+    // Sustained release >= 500 us from new release start (1500 + 500 = 2000 us).
+    EXPECT_EQ(debouncer.filter_mask(0u, 2000u), 0u);
+
+    // 32-bit microsecond wrap-around.
+    EXPECT_EQ(debouncer.filter_mask(kCrossBit, 0xFFFFFF00u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 0xFFFFFF80u), kCrossBit);
+    EXPECT_EQ(debouncer.filter_mask(0u, 0x00000100u), kCrossBit); // 384 us < 500 us
+    EXPECT_EQ(debouncer.filter_mask(0u, 0x00000200u), 0u);        // 640 us >= 500 us
+
+    // DualSense report helper preserves sticks and debounces Cross (report[7] & 0x20).
+    uint8_t report[10]{};
+    report[0] = 0x42;
+    report[7] = 0x28; // Cross + neutral hat
+    debouncer.reset();
+    debouncer.filter_dualsense_report(report, sizeof(report), 1000u);
+    EXPECT_EQ(report[0], 0x42);
+    EXPECT_EQ(report[7], 0x28);
+
+    report[7] = 0x08; // Release bounce at 1200 us
+    debouncer.filter_dualsense_report(report, sizeof(report), 1200u);
+    EXPECT_EQ(report[7], 0x28);
+
+    report[7] = 0x08; // Release completes at 1700 us
+    debouncer.filter_dualsense_report(report, sizeof(report), 1700u);
+    EXPECT_EQ(report[7], 0x08);
+}
+
+void imu_processor_preserves_zero_phase_lag_in_raw_mode_and_filters_when_enabled() {
+    using ds5::imu::ImuAxes;
+    using ds5::imu::ImuFilterConfig;
+    using ds5::imu::ImuProcessor;
+
+    ImuProcessor imu;
+    EXPECT_TRUE(imu.config().raw_mode);
+
+    // Raw mode: step impulse passes through immediately with zero phase lag.
+    const ImuAxes impulse{1638, -819, 3277, 0, 8192, -4096};
+    const auto raw_out = imu.process(impulse);
+    EXPECT_EQ(raw_out.gyro_x, 1638);
+    EXPECT_EQ(raw_out.gyro_y, -819);
+    EXPECT_EQ(raw_out.accel_y, 8192);
+    EXPECT_EQ(raw_out.accel_z, -4096);
+
+    // Integer normalization checks (~100 deg/s, +1.0g).
+    const auto norm = ImuProcessor::normalize(impulse);
+    EXPECT_TRUE(norm.gyro_mdps_x >= 99900 && norm.gyro_mdps_x <= 100100);
+    EXPECT_EQ(norm.accel_mg_y, 1000);
+    EXPECT_EQ(norm.accel_mg_z, -500);
+
+    // Filtered mode: deadband suppresses small noise and LPF smooths steps.
+    imu.configure(ImuFilterConfig{false, 2u, 2u, 10u});
+    const auto first = imu.process(ImuAxes{5, 0, 0, 0, 8192, 0});
+    EXPECT_EQ(first.gyro_x, 0);
+    EXPECT_EQ(first.accel_y, 8192);
+
+    const auto step = imu.process(ImuAxes{1000, 0, 0, 0, 8192, 0});
+    EXPECT_TRUE(step.gyro_x > 0 && step.gyro_x < 1000);
+
+    // Report helper leaves bytes untouched in raw mode, filters in non-raw mode.
+    uint8_t report[27]{};
+    report[15] = 0xE8; // 1000 LE
+    report[16] = 0x03;
+    imu.reset();
+    imu.process_dualsense_report(report, sizeof(report));
+    const auto second = imu.process(ImuAxes{2000, 0, 0, 0, 0, 0});
+    EXPECT_TRUE(second.gyro_x > 1000 && second.gyro_x < 2000);
+}
+
+void imu_bias_calibrator_learns_resting_bias_during_stillness_only() {
+    using ds5::imu::ImuAxes;
+    using ds5::imu::ImuBiasCalibrator;
+    using ds5::imu::ImuBiasConfig;
+
+    ImuBiasCalibrator cal;
+    EXPECT_TRUE(!cal.enabled());
+
+    const ImuAxes resting{18, -12, 7, 0, 8192, 0};
+    const auto raw = cal.apply(resting);
+    EXPECT_EQ(raw.gyro_x, 18);
+    EXPECT_EQ(raw.gyro_y, -12);
+
+    cal.configure(ImuBiasConfig{true, 16u, 32, 96});
+    // First sample establishes previous reference; next 16 still samples complete calibration.
+    for (int i = 0; i < 17; ++i) {
+        (void)cal.apply(resting);
+    }
+    EXPECT_TRUE(cal.calibrated());
+    EXPECT_EQ(cal.bias_gyro_x(), 18);
+    EXPECT_EQ(cal.bias_gyro_y(), -12);
+    EXPECT_EQ(cal.bias_gyro_z(), 7);
+
+    const auto zeroed = cal.apply(resting);
+    EXPECT_EQ(zeroed.gyro_x, 0);
+    EXPECT_EQ(zeroed.gyro_y, 0);
+    EXPECT_EQ(zeroed.gyro_z, 0);
+
+    // Active motion does not overwrite calibrated resting bias.
+    const ImuAxes moving{2000, -1500, 500, 1200, 8192, 300};
+    const auto moved = cal.apply(moving);
+    EXPECT_EQ(moved.gyro_x, 2000 - 18);
+    EXPECT_EQ(cal.bias_gyro_x(), 18);
+}
+
+void trigger_input_conditioner_validates_coherence_and_hair_trigger() {
+    using ds5::trigger_input::TriggerConditioningConfig;
+    using ds5::trigger_input::TriggerInputConditioner;
+
+    TriggerInputConditioner cond;
+
+    // Coherence: digital pressed with analog == 0 promotes analog to 1.
+    const auto coherent = TriggerInputConditioner::process_channel(0u, true, 0u, 0u, true);
+    EXPECT_EQ(coherent.analog, 1u);
+    EXPECT_TRUE(coherent.digital_pressed);
+
+    // Deadzone + hair-trigger threshold.
+    cond.configure(TriggerConditioningConfig{10u, 10u, 15u, 20u, true});
+    uint8_t report[10]{};
+    report[4] = 8u;   // L2 <= deadzone -> 0, digital false
+    report[5] = 40u;  // R2 > deadzone -> rescaled > 20 -> hair-trigger digital true
+    report[8] = 0x04u; // stale L2 digital bit should be cleared by coherence
+    cond.apply_dualsense_report(report, sizeof(report));
+    EXPECT_EQ(report[4], 0u);
+    EXPECT_EQ(report[8] & 0x04u, 0u);
+    EXPECT_TRUE(report[5] >= 20u);
+    EXPECT_EQ(report[8] & 0x08u, 0x08u);
+
+    // Below hair-trigger threshold keeps digital false.
+    report[4] = 20u; // rescaled = (10 * 255 + 122) / 245 = 10 < 15
+    report[5] = 20u;
+    report[8] = 0u;
+    cond.apply_dualsense_report(report, sizeof(report));
+    EXPECT_EQ(report[8] & 0x0Cu, 0u);
+}
+
+void adaptive_trigger_validator_enforces_mode_force_position_and_frequency_bounds() {
+    using ds5::adaptive_trigger::ValidationStatus;
+    using ds5::adaptive_trigger::sanitize_motor_power;
+    using ds5::adaptive_trigger::sanitize_passthrough_common_payload;
+    using ds5::adaptive_trigger::validate_and_sanitize_effect;
+
+    // Unknown mode is rejected and zeroed to Off (0x00).
+    uint8_t bad_mode[11]{0x99u, 0x10u, 0x20u, 0xFFu};
+    uint8_t out[11]{};
+    EXPECT_EQ(
+        validate_and_sanitize_effect(bad_mode, out),
+        ValidationStatus::RejectedResetToOff
+    );
+    EXPECT_EQ(out[0], 0x00u);
+    EXPECT_EQ(out[3], 0x00u);
+
+    // Section mode (0x02): inverted end < start is clamped to end == start.
+    uint8_t inverted_section[11]{0x02u, 150u, 80u, 200u, 0x55u};
+    EXPECT_EQ(
+        validate_and_sanitize_effect(inverted_section, out),
+        ValidationStatus::Clamped
+    );
+    EXPECT_EQ(out[0], 0x02u);
+    EXPECT_EQ(out[1], 150u);
+    EXPECT_EQ(out[2], 150u);
+    EXPECT_EQ(out[3], 200u);
+    EXPECT_EQ(out[4], 0u);
+
+    // Vibration mode (0x06): frequency > 60 Hz is clamped to 60 Hz.
+    uint8_t fast_vib[11]{0x06u, 250u, 180u, 30u};
+    EXPECT_EQ(validate_and_sanitize_effect(fast_vib, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[1], 60u);
+    EXPECT_EQ(out[2], 180u);
+
+    // Extended weapon (0x25): strength > 8 is clamped to 8.
+    uint8_t weapon[11]{0x25u, 0x02u, 0x05u, 25u};
+    EXPECT_EQ(validate_and_sanitize_effect(weapon, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[3], 8u);
+
+    // Motor power nibbles clamped to <= 7.
+    EXPECT_EQ(sanitize_motor_power(0xF9u), 0x77u);
+    EXPECT_EQ(sanitize_motor_power(0x25u), 0x25u);
+
+    // Passthrough common payload sanitization cleans 0x31 trigger blocks.
+    uint8_t payload[47]{};
+    payload[0] = 0x0Cu; // both right & left trigger flags
+    payload[1] = 0x04u; // motor power flag
+    payload[10] = 0xFEu; // invalid right mode
+    payload[11] = 0xAAu;
+    payload[21] = 0x06u; // left vibration
+    payload[22] = 200u;  // excessive freq
+    payload[23] = 100u;
+    payload[36] = 0x93u; // high nibble > 7
+    sanitize_passthrough_common_payload(payload, sizeof(payload));
+    EXPECT_EQ(payload[10], 0x00u);
+    EXPECT_EQ(payload[11], 0x00u);
+    EXPECT_EQ(payload[22], 60u);
+    EXPECT_EQ(payload[36], 0x73u);
+}
+
+void adaptive_trigger_mechanical_endstop_guard_limits_extreme_positions_and_force() {
+    using ds5::adaptive_trigger::ValidationStatus;
+    using ds5::adaptive_trigger::kMaxEndStopContinuousForce;
+    using ds5::adaptive_trigger::kMaxSafeTriggerPosition;
+    using ds5::adaptive_trigger::kMinSafeTriggerPosition;
+    using ds5::adaptive_trigger::validate_and_sanitize_effect;
+
+    uint8_t out[11]{};
+
+    // Continuous (0x01) at resting stop 0 with max force 255 -> clamped.
+    const uint8_t cont[11]{0x01u, 0u, 255u};
+    EXPECT_EQ(validate_and_sanitize_effect(cont, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[1], kMinSafeTriggerPosition);
+    EXPECT_EQ(out[2], kMaxEndStopContinuousForce);
+
+    // Section (0x02) spanning extreme stops [2..255] with force 250 -> clamped.
+    const uint8_t sect[11]{0x02u, 2u, 255u, 250u};
+    EXPECT_EQ(validate_and_sanitize_effect(sect, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[1], kMinSafeTriggerPosition);
+    EXPECT_EQ(out[2], kMaxSafeTriggerPosition);
+    EXPECT_EQ(out[3], kMaxEndStopContinuousForce);
+
+    // Vibration (0x06) at full-bottom stop 252 with amplitude 255 -> clamped.
+    const uint8_t vib[11]{0x06u, 40u, 255u, 252u};
+    EXPECT_EQ(validate_and_sanitize_effect(vib, out), ValidationStatus::Clamped);
+    EXPECT_EQ(out[2], kMaxEndStopContinuousForce);
+    EXPECT_EQ(out[3], kMaxSafeTriggerPosition);
+}
+
 struct TestCase {
     char const *name;
     void (*run)();
@@ -1856,6 +2215,15 @@ std::vector<TestCase> tests{
     {"dualsense persona feature reports cover identity probe surface", dualsense_persona_feature_reports_cover_identity_probe_surface},
     {"ds4 feature reports cover native probe surface", ds4_feature_reports_cover_native_probe_surface},
     {"radial deadzone preserves direction and rescales remaining travel", radial_deadzone_preserves_direction_and_rescales_remaining_travel},
+    {"stick calibration applies quadrant compensation and inner outer deadzones", stick_calibration_applies_quadrant_compensation_and_inner_outer_deadzones},
+    {"micro drift guard cancels resting drift and bypasses instantly when disabled", micro_drift_guard_cancels_resting_drift_and_bypasses_instantly_when_disabled},
+    {"asymmetric button debouncer acts immediately on press and filters release", asymmetric_button_debouncer_acts_immediately_on_press_and_filters_release},
+    {"imu processor preserves zero phase lag in raw mode and filters when enabled", imu_processor_preserves_zero_phase_lag_in_raw_mode_and_filters_when_enabled},
+    {"imu bias calibrator learns resting bias during stillness only", imu_bias_calibrator_learns_resting_bias_during_stillness_only},
+    {"trigger input conditioner validates coherence and hair trigger", trigger_input_conditioner_validates_coherence_and_hair_trigger},
+    {"adaptive trigger validator enforces mode force position and frequency bounds", adaptive_trigger_validator_enforces_mode_force_position_and_frequency_bounds},
+    {"adaptive trigger mechanical endstop guard limits extreme positions and force", adaptive_trigger_mechanical_endstop_guard_limits_extreme_positions_and_force},
+    {"scheduler prioritizes trigger changes over cosmetic leds on congestion", scheduler_prioritizes_trigger_changes_over_cosmetic_leds_on_congestion},
     // Must stay last: it replaces the personas' default synthetic identity.
     {"synthetic persona identities are per bridge and locally administered", synthetic_persona_identities_are_per_bridge_and_locally_administered},
 };

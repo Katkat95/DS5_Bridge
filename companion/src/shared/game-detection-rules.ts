@@ -1,3 +1,5 @@
+import type { GamePresetMatchLogEntry } from './types';
+
 /**
  * Game Detection Rules, Emulator ROM Title Parsing, Streaming Prefix Cleanup,
  * Overlay/Utility Filtering, Focus Retention (anti-Focus Flicker), and
@@ -207,4 +209,13 @@ export function normalizeSearchText(input: string): string {
   }
 
   return normalized.replace(/\s+/g, ' ');
+}
+
+/**
+ * Formats an exact, human-readable log line describing which rule triggered
+ * a game-to-preset (or profile) association.
+ */
+export function formatGamePresetMatchLogLine(entry: GamePresetMatchLogEntry): string {
+  const presetLabel = entry.presetId ? `preset=${entry.presetId}` : 'preset=generic';
+  return `[GameMatch] source=${entry.source} rule=${entry.rule} value="${entry.matchedValue}" -> profile="${entry.profileName}" (${entry.profileId}) ${presetLabel}`;
 }

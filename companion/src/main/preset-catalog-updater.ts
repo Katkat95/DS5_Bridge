@@ -12,13 +12,25 @@ import {
   setActiveGamePresetCatalog
 } from '../shared/game-presets';
 import type { HostPersonaMode, PollingRateMode } from '../shared/protocol';
-import type { GameProfile, PresetCatalogSource, PresetCatalogStatus } from '../shared/types';
+import type {
+  GamePresetMatchLogEntry,
+  GamePresetMatchRuleKind,
+  GameProfile,
+  PresetCatalogSource,
+  PresetCatalogStatus
+} from '../shared/types';
 
 export const DEFAULT_PRESETS_MANIFEST_URL =
   'https://raw.githubusercontent.com/Katkat95/DS5_Bridge/main/companion/release-assets/presets/presets-manifest.json';
 
 export const PRESET_CATALOG_FETCH_TIMEOUT_MS = 8000;
 export const PRESET_CATALOG_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB
+
+export const EMBEDDED_CATALOG_PUBLIC_KEY_PEM = [
+  '-----BEGIN PUBLIC KEY-----',
+  'MCowBQYDK2VwAyEAO9b1tEvv1XDI8r41Qd7pmGnb7XnuYMlo1tFqmHOFnGY=',
+  '-----END PUBLIC KEY-----'
+].join('\n');
 
 export interface RemotePresetsManifest {
   schemaVersion: number;
@@ -27,6 +39,7 @@ export interface RemotePresetsManifest {
   presetCount: number;
   sha256: string;
   catalogUrl: string;
+  signatureEd25519?: string;
 }
 
 interface PresetCacheMeta {
@@ -43,8 +56,12 @@ export interface PresetCatalogUpdaterOptions {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   maxBytes?: number;
+  publicKeyPem?: string;
+  requireManifestSignature?: boolean;
   getAutoCheckEnabled?: () => boolean;
   getUserProfiles?: () => readonly GameProfile[];
+  getPinnedActiveProfileId?: () => string | null;
+  onDeferredCatalogReload?: (pinnedProfileId: string) => void;
   onCatalogUpdated?: (status: PresetCatalogStatus) => void;
 }
 
@@ -137,14 +154,52 @@ export function validateRemoteManifest(raw: unknown): RemotePresetsManifest | nu
   if (typeof m.sha256 !== 'string' || !/^[0-9a-fA-F]{64}$/.test(m.sha256.trim())) return null;
   if (typeof m.catalogUrl !== 'string' || m.catalogUrl.trim().length === 0) return null;
 
+  const signatureEd25519 = typeof m.signatureEd25519 === 'string' && m.signatureEd25519.trim().length > 0
+    ? m.signatureEd25519.trim()
+    : undefined;
+
   return {
     schemaVersion: 1,
     catalogVersion: m.catalogVersion.trim(),
     generatedAt: m.generatedAt.trim(),
     presetCount: m.presetCount,
     sha256: m.sha256.trim().toLowerCase(),
-    catalogUrl: m.catalogUrl.trim()
+    catalogUrl: m.catalogUrl.trim(),
+    ...(signatureEd25519 ? { signatureEd25519 } : {})
   };
+}
+
+export function buildManifestSignaturePayload(manifest: {
+  schemaVersion: number;
+  catalogVersion: string;
+  generatedAt: string;
+  presetCount: number;
+  sha256: string;
+  catalogUrl: string;
+}): string {
+  return JSON.stringify({
+    schemaVersion: manifest.schemaVersion,
+    catalogVersion: manifest.catalogVersion,
+    generatedAt: manifest.generatedAt,
+    presetCount: manifest.presetCount,
+    sha256: manifest.sha256.toLowerCase(),
+    catalogUrl: manifest.catalogUrl
+  });
+}
+
+export function verifyManifestSignature(
+  manifest: RemotePresetsManifest,
+  publicKeyPem: string = EMBEDDED_CATALOG_PUBLIC_KEY_PEM
+): boolean {
+  if (!manifest.signatureEd25519) return false;
+  try {
+    const payload = Buffer.from(buildManifestSignaturePayload(manifest), 'utf8');
+    const signature = Buffer.from(manifest.signatureEd25519, 'base64');
+    if (signature.length !== 64) return false;
+    return crypto.verify(null, payload, publicKeyPem, signature);
+  } catch {
+    return false;
+  }
 }
 
 export function compareCatalogVersions(a: string, b: string): number {
@@ -230,33 +285,59 @@ export function mergePresetCatalogs(options: {
  * executable name/aliases, or normalized title), while keeping linked
  * executables and banners intact.
  */
-export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]): {
+export function reconcileAutoDetectedProfiles(
+  profiles: readonly GameProfile[],
+  options: { pinnedProfileId?: string | null } = {}
+): {
   profiles: GameProfile[];
   upgradedCount: number;
+  matches: GamePresetMatchLogEntry[];
 } {
   let upgradedCount = 0;
+  const matches: GamePresetMatchLogEntry[] = [];
   const next = profiles.map((profile) => {
     if (!profile.autoDetected || profile.userCustomized) {
       return profile;
     }
+    if (options.pinnedProfileId && profile.id === options.pinnedProfileId) {
+      return profile;
+    }
 
     let match: GamePresetDefinition | undefined;
+    let matchedRule: GamePresetMatchRuleKind | null = null;
+    let matchedValue = '';
     if (profile.steamAppId) {
       match = matchGamePresetByAppId(profile.steamAppId);
+      if (match) {
+        matchedRule = 'steam-app-id';
+        matchedValue = profile.steamAppId;
+      }
     }
     if (!match && profile.executableName) {
       match = matchGamePresetByExecutable(profile.executableName);
+      if (match) {
+        matchedRule = 'executable-name';
+        matchedValue = profile.executableName;
+      }
     }
     if (!match && profile.executableAliases) {
       for (const alias of profile.executableAliases) {
         match = matchGamePresetByExecutable(alias);
-        if (match) break;
+        if (match) {
+          matchedRule = 'executable-alias';
+          matchedValue = alias;
+          break;
+        }
       }
     }
     if (!match) {
       match = matchGamePresetByTitle(profile.name);
+      if (match) {
+        matchedRule = 'normalized-title';
+        matchedValue = profile.name;
+      }
     }
-    if (!match) {
+    if (!match || !matchedRule) {
       return profile;
     }
 
@@ -283,6 +364,15 @@ export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]):
     }
 
     upgradedCount += 1;
+    matches.push({
+      timestamp: new Date().toISOString(),
+      rule: matchedRule,
+      matchedValue,
+      profileId: profile.id,
+      profileName: profile.name,
+      presetId: match.presetId,
+      source: 'catalog-reconcile'
+    });
     return {
       ...profile,
       presetId: match.presetId,
@@ -303,7 +393,7 @@ export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]):
     };
   });
 
-  return { profiles: next, upgradedCount };
+  return { profiles: next, upgradedCount, matches };
 }
 
 function writeFileAtomic(targetPath: string, content: string): void {
@@ -313,12 +403,18 @@ function writeFileAtomic(targetPath: string, content: string): void {
 export class PresetCatalogUpdater {
   private readonly cachePath: string;
   private readonly metaPath: string;
+  private readonly lastKnownGoodCachePath: string;
+  private readonly lastKnownGoodMetaPath: string;
   private readonly manifestUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
   private readonly maxBytes: number;
+  private readonly publicKeyPem: string;
+  private readonly requireManifestSignature: boolean;
   private readonly getAutoCheckEnabled: () => boolean;
   private readonly getUserProfiles: () => readonly GameProfile[];
+  private readonly getPinnedActiveProfileId: () => string | null;
+  private readonly onDeferredCatalogReload?: (pinnedProfileId: string) => void;
   private readonly onCatalogUpdated?: (status: PresetCatalogStatus) => void;
 
   private activeRemotePresets: GamePresetDefinition[] | null = null;
@@ -334,14 +430,20 @@ export class PresetCatalogUpdater {
   constructor(options: PresetCatalogUpdaterOptions) {
     this.cachePath = path.join(options.cacheDir, 'presets-cache.json');
     this.metaPath = path.join(options.cacheDir, 'presets-cache-meta.json');
+    this.lastKnownGoodCachePath = path.join(options.cacheDir, 'presets-cache.lkg.json');
+    this.lastKnownGoodMetaPath = path.join(options.cacheDir, 'presets-cache-meta.lkg.json');
     this.manifestUrl = options.manifestUrl
       || process.env.DS5_PRESETS_MANIFEST_URL
       || DEFAULT_PRESETS_MANIFEST_URL;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.timeoutMs = options.timeoutMs ?? PRESET_CATALOG_FETCH_TIMEOUT_MS;
     this.maxBytes = options.maxBytes ?? PRESET_CATALOG_MAX_BYTES;
+    this.publicKeyPem = options.publicKeyPem ?? EMBEDDED_CATALOG_PUBLIC_KEY_PEM;
+    this.requireManifestSignature = options.requireManifestSignature ?? true;
     this.getAutoCheckEnabled = options.getAutoCheckEnabled ?? (() => true);
     this.getUserProfiles = options.getUserProfiles ?? (() => []);
+    this.getPinnedActiveProfileId = options.getPinnedActiveProfileId ?? (() => null);
+    this.onDeferredCatalogReload = options.onDeferredCatalogReload;
     this.onCatalogUpdated = options.onCatalogUpdated;
   }
 
@@ -358,51 +460,98 @@ export class PresetCatalogUpdater {
     };
   }
 
-  initialize(): PresetCatalogStatus {
+  private loadValidatedCacheFrom(
+    cacheFilePath: string,
+    metaFilePath: string
+  ): { presets: GamePresetDefinition[]; meta: PresetCacheMeta; rawCatalog: string } | null {
     try {
-      if (fs.existsSync(this.metaPath) && fs.existsSync(this.cachePath)) {
-        const metaRaw = JSON.parse(fs.readFileSync(this.metaPath, 'utf8')) as Partial<PresetCacheMeta>;
-        const catalogRaw = fs.readFileSync(this.cachePath, 'utf8');
-        const actualHash = crypto.createHash('sha256').update(catalogRaw, 'utf8').digest('hex');
-
-        if (
-          typeof metaRaw.catalogVersion === 'string'
-          && typeof metaRaw.sha256 === 'string'
-          && actualHash === metaRaw.sha256.toLowerCase()
-          && compareCatalogVersions(metaRaw.catalogVersion, EMBEDDED_CATALOG_VERSION) > 0
-        ) {
-          const parsed = this.parseAndValidateCatalog(catalogRaw);
-          if (parsed && parsed.length > 0) {
-            this.activeRemotePresets = parsed;
-            this.activeVersion = metaRaw.catalogVersion;
-            this.activeSource = 'cache-up-to-date';
-            this.cachedMeta = {
-              catalogVersion: metaRaw.catalogVersion,
-              sha256: metaRaw.sha256.toLowerCase(),
-              etag: typeof metaRaw.etag === 'string' ? metaRaw.etag : null,
-              updatedAt: typeof metaRaw.updatedAt === 'string' ? metaRaw.updatedAt : new Date().toISOString(),
-              presetCount: parsed.length
-            };
-            this.applyMergedCatalog();
-            return this.getStatus();
-          }
-        }
+      if (!fs.existsSync(metaFilePath) || !fs.existsSync(cacheFilePath)) {
+        return null;
       }
+      const metaRaw = JSON.parse(fs.readFileSync(metaFilePath, 'utf8')) as Partial<PresetCacheMeta>;
+      const catalogRaw = fs.readFileSync(cacheFilePath, 'utf8');
+      const actualHash = crypto.createHash('sha256').update(catalogRaw, 'utf8').digest('hex');
+
+      if (
+        typeof metaRaw.catalogVersion !== 'string'
+        || typeof metaRaw.sha256 !== 'string'
+        || actualHash !== metaRaw.sha256.toLowerCase()
+        || compareCatalogVersions(metaRaw.catalogVersion, EMBEDDED_CATALOG_VERSION) <= 0
+      ) {
+        return null;
+      }
+
+      const parsed = this.parseAndValidateCatalog(catalogRaw);
+      if (!parsed || parsed.length === 0) {
+        return null;
+      }
+      if (typeof metaRaw.presetCount === 'number' && parsed.length !== metaRaw.presetCount) {
+        return null;
+      }
+
+      return {
+        presets: parsed,
+        rawCatalog: catalogRaw,
+        meta: {
+          catalogVersion: metaRaw.catalogVersion,
+          sha256: metaRaw.sha256.toLowerCase(),
+          etag: typeof metaRaw.etag === 'string' ? metaRaw.etag : null,
+          updatedAt: typeof metaRaw.updatedAt === 'string' ? metaRaw.updatedAt : new Date().toISOString(),
+          presetCount: parsed.length
+        }
+      };
     } catch {
-      // Corrupt or unreadable cache falls back cleanly to embedded catalog.
+      return null;
+    }
+  }
+
+  private activateValidatedCache(loaded: { presets: GamePresetDefinition[]; meta: PresetCacheMeta }): void {
+    this.activeRemotePresets = loaded.presets;
+    this.activeVersion = loaded.meta.catalogVersion;
+    this.activeSource = 'cache-up-to-date';
+    this.cachedMeta = loaded.meta;
+    this.applyMergedCatalog();
+  }
+
+  rollbackToLastKnownGood(): PresetCatalogStatus {
+    const lkg = this.loadValidatedCacheFrom(this.lastKnownGoodCachePath, this.lastKnownGoodMetaPath);
+    if (lkg) {
+      writeFileAtomic(this.cachePath, lkg.rawCatalog);
+      writeFileAtomic(this.metaPath, JSON.stringify(lkg.meta, null, 2) + '\n');
+      this.activateValidatedCache(lkg);
+      this.emitStatus();
+      return this.getStatus();
     }
 
     this.activeRemotePresets = null;
     this.activeVersion = EMBEDDED_CATALOG_VERSION;
     this.activeSource = 'embedded';
+    this.cachedMeta = null;
     this.applyMergedCatalog();
+    this.emitStatus();
     return this.getStatus();
   }
 
+  initialize(): PresetCatalogStatus {
+    const primary = this.loadValidatedCacheFrom(this.cachePath, this.metaPath);
+    if (primary) {
+      this.activateValidatedCache(primary);
+      return this.getStatus();
+    }
+
+    // Primary cache missing/corrupt: atomically roll back to last-known-good or embedded.
+    return this.rollbackToLastKnownGood();
+  }
+
   applyMergedCatalog(): void {
+    const pinnedProfileId = this.getPinnedActiveProfileId();
     const userOverrides = this.getUserProfiles()
       .map(gameProfileToUserOverridePreset)
       .filter((p): p is GamePresetDefinition => p !== null);
+
+    if (pinnedProfileId !== null) {
+      this.onDeferredCatalogReload?.(pinnedProfileId);
+    }
 
     const merged = mergePresetCatalogs({
       embeddedPresets: GAME_PRESET_CATALOG,
@@ -411,6 +560,67 @@ export class PresetCatalogUpdater {
     });
     this.activeCount = merged.length;
     setActiveGamePresetCatalog(merged);
+  }
+
+  private verifyAndApplyCatalog(
+    manifest: RemotePresetsManifest,
+    catalogText: string,
+    etag: string | null
+  ): void {
+    if (this.requireManifestSignature && !verifyManifestSignature(manifest, this.publicKeyPem)) {
+      throw new Error('Presets manifest Ed25519 signature verification failed.');
+    }
+
+    const actualHash = crypto.createHash('sha256').update(catalogText, 'utf8').digest('hex');
+    if (actualHash !== manifest.sha256) {
+      throw new Error('Remote presets catalog SHA-256 verification failed.');
+    }
+
+    const validatedPresets = this.parseAndValidateCatalog(catalogText);
+    if (!validatedPresets || validatedPresets.length === 0) {
+      throw new Error('Remote presets catalog contained no valid entries.');
+    }
+    if (validatedPresets.length !== manifest.presetCount) {
+      throw new Error(
+        `Remote presets catalog archive is incomplete (expected ${manifest.presetCount}, got ${validatedPresets.length}).`
+      );
+    }
+
+    const meta: PresetCacheMeta = {
+      catalogVersion: manifest.catalogVersion,
+      sha256: manifest.sha256,
+      etag,
+      updatedAt: new Date().toISOString(),
+      presetCount: validatedPresets.length
+    };
+    const metaJson = JSON.stringify(meta, null, 2) + '\n';
+
+    writeFileAtomic(this.cachePath, catalogText);
+    writeFileAtomic(this.metaPath, metaJson);
+    writeFileAtomic(this.lastKnownGoodCachePath, catalogText);
+    writeFileAtomic(this.lastKnownGoodMetaPath, metaJson);
+
+    this.activeRemotePresets = validatedPresets;
+    this.activeVersion = manifest.catalogVersion;
+    this.activeSource = 'cache-up-to-date';
+    this.availableVersion = null;
+    this.cachedMeta = meta;
+    this.applyMergedCatalog();
+  }
+
+  applyLocalCatalogUpdate(manifestText: string, catalogText: string): PresetCatalogStatus {
+    this.lastError = null;
+    try {
+      const manifest = validateRemoteManifest(JSON.parse(manifestText));
+      if (!manifest) {
+        throw new Error('Invalid local presets manifest format.');
+      }
+      this.verifyAndApplyCatalog(manifest, catalogText, null);
+    } catch (error) {
+      this.lastError = error instanceof Error ? error.message : String(error);
+    }
+    this.emitStatus();
+    return this.getStatus();
   }
 
   async checkForUpdates(): Promise<PresetCatalogStatus> {
@@ -441,6 +651,9 @@ export class PresetCatalogUpdater {
         if (!manifest) {
           throw new Error('Invalid remote presets manifest format.');
         }
+        if (this.requireManifestSignature && !verifyManifestSignature(manifest, this.publicKeyPem)) {
+          throw new Error('Presets manifest Ed25519 signature verification failed.');
+        }
 
         const isSameVersion = compareCatalogVersions(manifest.catalogVersion, this.activeVersion) <= 0;
         const isSameHash = this.cachedMeta?.sha256 === manifest.sha256;
@@ -452,34 +665,8 @@ export class PresetCatalogUpdater {
           const catalogResp = await this.fetchWithTimeout(catalogUrl);
           const catalogText = await this.readResponseTextWithLimit(catalogResp);
 
-          const actualHash = crypto.createHash('sha256').update(catalogText, 'utf8').digest('hex');
-          if (actualHash !== manifest.sha256) {
-            throw new Error('Remote presets catalog SHA-256 verification failed.');
-          }
-
-          const validatedPresets = this.parseAndValidateCatalog(catalogText);
-          if (!validatedPresets || validatedPresets.length === 0) {
-            throw new Error('Remote presets catalog contained no valid entries.');
-          }
-
           const etag = manifestResp.headers?.get('etag') ?? null;
-          const meta: PresetCacheMeta = {
-            catalogVersion: manifest.catalogVersion,
-            sha256: manifest.sha256,
-            etag,
-            updatedAt: new Date().toISOString(),
-            presetCount: validatedPresets.length
-          };
-
-          writeFileAtomic(this.cachePath, catalogText);
-          writeFileAtomic(this.metaPath, JSON.stringify(meta, null, 2) + '\n');
-
-          this.activeRemotePresets = validatedPresets;
-          this.activeVersion = manifest.catalogVersion;
-          this.activeSource = 'cache-up-to-date';
-          this.availableVersion = null;
-          this.cachedMeta = meta;
-          this.applyMergedCatalog();
+          this.verifyAndApplyCatalog(manifest, catalogText, etag);
         }
       }
     } catch (error) {

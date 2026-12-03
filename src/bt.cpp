@@ -14,7 +14,17 @@
 
 #include "audio.h"
 #include "bounded_containers.h"
+#include "bt_acl_credits.h"
+#include "bt_afh_monitor.h"
+#include "bt_inquiry_filter.h"
+#include "bt_l2cap_watchdog.h"
+#include "bt_link_key_purge.h"
+#include "bt_output_cadence.h"
 #include "bt_output_send_dispatcher.h"
+#include "bt_radio_telemetry.h"
+#include "adaptive_trigger_validator.h"
+#include "bt_range_reconnect.h"
+#include "bt_reconnect_backoff.h"
 #include "classic_rumble_delivery_policy.h"
 #include "controller_packet_compositor.h"
 #include "controller_output_policy.h"
@@ -22,6 +32,8 @@
 #include "controller_output_state.h"
 #include "dualsense_output.h"
 #include "output_scheduler.h"
+#include "output_redundancy_filter.h"
+#include "trigger_mode_transition.h"
 #include "trigger_motor_power.h"
 #ifdef ENABLE_COMPANION
 #include "companion.h"
@@ -35,6 +47,7 @@
 #include "pico/stdio.h"
 #include "usb.h"
 #include "utils.h"
+#include "volatile_purge.h"
 #include "wake_on_lan.h"
 #include "bsp/board_api.h"
 #include "hardware/watchdog.h"
@@ -434,6 +447,7 @@ static uint32_t pairing_window_deadline_us = 0;
 static bool inquiry_led_on = false;
 static uint32_t inquiry_led_last_toggle_us = 0;
 static bool stored_link_key_present = false;
+static ds5::bt::BtLinkKeyPurgeState bt_link_key_purge_state;
 static bd_addr_t cleared_controller_addrs[NVM_NUM_LINK_KEYS];
 static int cleared_controller_addr_count = 0;
 static bool acl_connection_pending = false;
@@ -457,6 +471,14 @@ static bool wake_radio_scan_read_pending = false;
 static bool wake_radio_scan_read_stale = false;
 // HCI Read Scan Enable (Core specification, OGF 0x03 / OCF 0x0019).
 static const hci_cmd_t wake_read_scan_enable = {0x0c19, ""};
+static const hci_cmd_t hci_read_afh_channel_map_cmd = {0x1406, "H"};
+static ds5::bt::BtAfhMonitor bt_afh_monitor;
+static ds5::bt::BtOutputCadenceAdapter bt_output_cadence;
+static ds5::bt::BtRadioTelemetry bt_radio_telemetry;
+static ds5::bt::BtL2capWatchdog bt_l2cap_watchdog;
+static ds5::bt::BtAclCreditTracker bt_acl_credits;
+static ds5::bt::BtRangeReconnectCoordinator bt_range_reconnect;
+static ds5::bt::BtReconnectBackoff bt_reconnect_backoff;
 static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static uint16_t hid_control_cid;
 static uint16_t hid_interrupt_cid;
@@ -512,6 +534,8 @@ static bool state_pending = false;
 static uint32_t state_pending_since_us = 0;
 static uint8_t state_pending_reason = OutputReasonStateOnly;
 static output_scheduler_counters output_counters{};
+static ds5::trigger_transition::DualTriggerTransitionSmoother trigger_transition_smoother;
+static ds5::output::OutputRedundancyFilter output_redundancy_filter;
 static uint32_t last_bt_send_us = 0;
 static uint32_t last_audio_0x36_send_us = 0;
 static uint32_t non_audio_reports_since_audio = 0;
@@ -580,6 +604,8 @@ static void clear_output_queues_locked() {
     output_counters.audio_queue_depth = 0;
     output_counters.consecutive_state_sends = 0;
     classic_rumble_state = ControllerOutputRumbleStateMachine{};
+    trigger_transition_smoother.reset();
+    output_redundancy_filter.reset();
 }
 
 static void reset_controller_output_session_locked() {
@@ -655,6 +681,7 @@ static void reset_signal_strength_session() {
     bt_rssi_pending_epoch = 0;
     bt_rssi_last_activity_us = 0;
     bt_rssi_last_request_us = 0;
+    bt_radio_telemetry.reset();
 }
 
 static void arm_signal_strength_idle_epoch(uint64_t now_us) {
@@ -672,6 +699,9 @@ static bool begin_connection_attempt() {
         return false;
     }
     if (pairing_transaction_recovery_failed) {
+        return false;
+    }
+    if (!bt_reconnect_backoff.allow_attempt(time_us_32())) {
         return false;
     }
     controller_disconnect_intent = BtControllerDisconnectIntentNone;
@@ -1690,8 +1720,38 @@ bool bt_has_signal_strength() {
     return bt_rssi_known;
 }
 
+int8_t bt_get_smoothed_signal_strength() {
+    return bt_radio_telemetry.smoothed_rssi_dbm();
+}
+
 bool bt_pairing_active() {
     return pairing_window_active;
+}
+
+bool bt_stale_link_key_purged() {
+    return bt_link_key_purge_state.stale_key_purged();
+}
+
+bool bt_assisted_repairing_active() {
+    return bt_link_key_purge_state.assisted_repairing_active();
+}
+
+bool bt_afh_band_degraded() {
+    return bt_afh_monitor.snapshot().band_degraded;
+}
+
+uint8_t bt_afh_active_channel_count() {
+    return bt_afh_monitor.snapshot().active_channels;
+}
+
+void bt_get_radio_telemetry(ds5::bt::BtRadioTelemetrySnapshot *snapshot) {
+    if (snapshot == nullptr) {
+        return;
+    }
+    *snapshot = bt_radio_telemetry.snapshot(
+        bt_afh_monitor.snapshot(),
+        bt_output_cadence.snapshot()
+    );
 }
 
 bool bt_get_device_identity(BtDeviceIdentitySnapshot *snapshot) {
@@ -1790,7 +1850,8 @@ void bt_set_classic_rumble_output(uint8_t right, uint8_t left) {
             sizeof(report),
             OutputReasonStateOnly
         )) {
-        controller_output_state_apply_host_payload(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE);
+        ds5::adaptive_trigger::sanitize_passthrough_common_payload(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE);
+    controller_output_state_apply_host_payload(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE);
     }
 }
 
@@ -1950,6 +2011,11 @@ static void queue_adaptive_trigger_state_report(uint8_t *report, uint8_t motor_p
         (payload[OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET] & DS_OUTPUT_VALID_FLAG0_LEFT_TRIGGER_EFFECT) != 0,
         motor_power,
         true
+    );
+    trigger_transition_smoother.apply_to_common_payload(
+        payload,
+        DS_OUTPUT_REPORT_COMMON_SIZE,
+        time_us_32()
     );
     enqueue_feedback_state_output(report, DS_OUTPUT_REPORT_BT_SIZE, OutputReasonStateOnly);
 }
@@ -2365,6 +2431,11 @@ void bt_save_lightbar_color(uint8_t red, uint8_t green, uint8_t blue, uint8_t br
 }
 
 void bt_lightbar_loop() {
+#ifdef ENABLE_COMPANION
+    if (companion_is_competitive_fast_path_enabled()) {
+        return;
+    }
+#endif
     if (!lightbar_restore_enabled || !lightbar_restore_pending || hid_interrupt_cid == 0) {
         return;
     }
@@ -2384,6 +2455,9 @@ void bt_lightbar_loop() {
 void bt_signal_strength_loop() {
     if (acl_handle == HCI_CON_HANDLE_INVALID || hid_interrupt_cid == 0) {
         reset_signal_strength_session();
+        bt_afh_monitor.reset();
+        bt_output_cadence.reset();
+        bt_acl_credits.reset();
         return;
     }
 
@@ -2400,6 +2474,18 @@ void bt_signal_strength_loop() {
             } else {
                 bt_rssi_idle_epoch_armed = false;
             }
+        }
+    }
+
+    const bool critical_traffic = audio_recent() || usb_speaker_streaming_active();
+    if (
+        !critical_traffic
+        && now - bt_rssi_last_activity_us >= RSSI_INPUT_IDLE_GRACE_US
+        && bt_afh_monitor.should_poll(now, true, false)
+        && hci_can_send_command_packet_now()
+    ) {
+        if (hci_send_cmd(&hci_read_afh_channel_map_cmd, acl_handle) == ERROR_CODE_SUCCESS) {
+            bt_afh_monitor.note_poll_issued(now);
         }
     }
 
@@ -2499,6 +2585,7 @@ bool bt_power_off_controller() {
 }
 
 bool bt_request_scan() {
+    bt_reconnect_backoff.reset();
     if (wake_radio_quiet_requested || wake_on_lan_quiet_gate()) {
         return false;
     }
@@ -2569,6 +2656,7 @@ bool bt_forget_pairings() {
     }
 
     gap_delete_all_link_keys();
+    bt_link_key_purge_state.on_pairings_forgotten();
     pairing_transaction_recovery_failed = false;
     stored_link_key_present = false;
     current_link_key_persisted = false;
@@ -2773,6 +2861,14 @@ void bt_connection_recovery_loop() {
     }
 
     const uint32_t now = time_us_32();
+    (void)bt_l2cap_watchdog.purge_incomplete_if_expired(now);
+    if (bt_l2cap_watchdog.check_interrupt_stall(now)) {
+        interrupt_can_send_event_requested = false;
+        request_can_send_if_needed(true);
+    }
+    if (bt_l2cap_watchdog.check_control_stall(now)) {
+        request_control_can_send_if_needed(true);
+    }
     if (connection_phase == BtConnectionPhase::Disconnecting) {
         service_disconnect_recovery(now);
         return;
@@ -3177,6 +3273,10 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             uint32_t cod;
             uint8_t page_scan_repetition_mode;
             uint16_t clock_offset;
+            uint8_t const *eir = nullptr;
+            size_t eir_len = 0u;
+            bool rssi_available = false;
+            int8_t rssi_dbm = 0;
 
             if (event_type == HCI_EVENT_INQUIRY_RESULT) {
                 cod = hci_event_inquiry_result_get_class_of_device(packet);
@@ -3192,6 +3292,8 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                     hci_event_inquiry_result_with_rssi_get_page_scan_repetition_mode(packet);
                 clock_offset =
                     hci_event_inquiry_result_with_rssi_get_clock_offset(packet);
+                rssi_available = true;
+                rssi_dbm = hci_event_inquiry_result_with_rssi_get_rssi(packet);
             } else {
                 cod = hci_event_extended_inquiry_response_get_class_of_device(packet);
                 hci_event_extended_inquiry_response_get_bd_addr(packet, addr);
@@ -3199,15 +3301,27 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                     hci_event_extended_inquiry_response_get_page_scan_repetition_mode(packet);
                 clock_offset =
                     hci_event_extended_inquiry_response_get_clock_offset(packet);
+                rssi_available = true;
+                rssi_dbm = hci_event_extended_inquiry_response_get_rssi(packet);
+                if (size > 17u) {
+                    eir = packet + 17u;
+                    eir_len = static_cast<size_t>(size - 17u);
+                }
             }
 
-            // CoD 0x002508 = Gamepad (Major: Peripheral, Minor: Gamepad)
             if (
-                (cod & 0x000F00) == 0x000500
-                && pairing_window_active
+                pairing_window_active
                 && !device_found
                 && !acl_connection_pending
                 && acl_handle == HCI_CON_HANDLE_INVALID
+                && ds5::bt::should_accept_inquiry_candidate(
+                    addr,
+                    cod,
+                    eir,
+                    eir_len,
+                    rssi_available,
+                    rssi_dbm
+                )
             ) {
                 DS5_LOG("[HCI] Gamepad found: %s (CoD: 0x%06x)\n", bd_addr_to_str(addr), (unsigned int) cod);
                 bd_addr_copy(current_device_addr, addr);
@@ -3387,8 +3501,37 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                     && size >= 7
                     && status == ERROR_CODE_SUCCESS
                     && hci_event_command_complete_get_return_parameters(packet)[1] == 0;
+            } else if (opcode == hci_read_afh_channel_map_cmd.opcode) {
+                uint8_t const *params = hci_event_command_complete_get_return_parameters(packet);
+                if (status == ERROR_CODE_SUCCESS && size >= 19) {
+                    std::array<uint8_t, ds5::bt::kAfhMapBytes> map{};
+                    memcpy(map.data(), params + 4, ds5::bt::kAfhMapBytes);
+                    bt_afh_monitor.update_channel_map(params[3] != 0u, map);
+                } else if (
+                    status == ERROR_CODE_UNKNOWN_HCI_COMMAND
+                    || status == ERROR_CODE_UNSUPPORTED_FEATURE_OR_PARAMETER_VALUE
+                ) {
+                    bt_afh_monitor.note_unsupported();
+                }
+            } else if (opcode == hci_read_link_quality.opcode && status == ERROR_CODE_SUCCESS && size >= 9) {
+                uint8_t const *params = hci_event_command_complete_get_return_parameters(packet);
+                bt_output_cadence.record_link_quality(params[3]);
             }
             DS5_LOG("[HCI] CmdComplete %s(0x%04X) status=0x%02X\n", opcode_to_str(opcode), opcode, status);
+            break;
+        }
+
+        case HCI_EVENT_NUMBER_OF_COMPLETED_PACKETS: {
+            if (size >= 3 && acl_handle != HCI_CON_HANDLE_INVALID) {
+                const uint8_t num_handles = packet[2];
+                for (uint8_t i = 0; i < num_handles && (3u + (i + 1u) * 4u) <= size; ++i) {
+                    const hci_con_handle_t handle = little_endian_read_16(packet, 3 + i * 4);
+                    const uint16_t completed = little_endian_read_16(packet, 5 + i * 4);
+                    if (handle == acl_handle) {
+                        bt_acl_credits.note_completed(completed);
+                    }
+                }
+            }
             break;
         }
 
@@ -3449,9 +3592,12 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                 acl_connection_outbound = false;
                 acl_disconnect_on_completion = false;
                 fail_pending_connection_attempt();
-                DS5_LOG("[HCI] ACL connect failed status=0x%02X, restart inquiry\n", status);
+                const uint32_t retry_delay_us = bt_reconnect_backoff.record_rejection(time_us_32());
+                DS5_LOG("[HCI] ACL connect failed status=0x%02X, backoff=%lu us\n",
+                        status,
+                        static_cast<unsigned long>(retry_delay_us));
                 if (pairing_window_active) {
-                    schedule_inquiry_retry();
+                    schedule_inquiry_retry(retry_delay_us);
                 } else {
                     restore_passive_reconnect_scan();
                 }
@@ -3540,6 +3686,7 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                 bt_disconnect();
                 break;
             }
+            bt_link_key_purge_state.on_pairing_completed();
 
             if (pairing_authorized_session) {
                 if (!mark_pairing_transaction_key_accepted(addr)) {
@@ -3629,6 +3776,11 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
                         pairing_transaction_recovery_failed = true;
                     }
                     stored_link_key_present = bt_has_stored_link_key();
+                    bt_link_key_purge_state.on_stale_key_purged();
+                    clear_outbound_inquiry_target();
+                    clear_acl_connection_pending();
+                    (void)bt_request_scan();
+                    break;
                 } else {
                     DS5_LOG("[HCI] Transient authentication failure; preserve stored pairing\n");
                 }
@@ -3749,6 +3901,17 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             usb_handle_controller_transport_disconnect(expected_disconnect);
             reset_controller_input_report_cache();
             const uint8_t reason = hci_event_disconnection_complete_get_reason(packet);
+            const auto transition_action = bt_range_reconnect.on_disconnect(
+                reason,
+                expected_disconnect,
+                host_suspended
+            );
+            bt_l2cap_watchdog.reset();
+            bt_acl_credits.reset();
+            bt_output_cadence.reset();
+            if (transition_action == ds5::bt::DisconnectTransitionAction::ImmediateBridgeOnlyAndFastReconnect) {
+                DS5_LOG("[HCI] Radio range loss (reason=0x%02X); fast reconnect armed\n", reason);
+            }
             clear_outbound_inquiry_target();
             clear_acl_connection_pending();
             acl_connection_outbound = false;
@@ -3806,6 +3969,7 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             if (handle == acl_handle) {
                 bt_rssi = static_cast<int8_t>(gap_event_rssi_measurement_get_rssi(packet));
                 bt_rssi_known = true;
+                bt_radio_telemetry.record_rssi(bt_rssi);
                 bt_rssi_request_pending = false;
                 if (bt_rssi_pending_epoch == bt_rssi_idle_epoch) {
                     bt_rssi_idle_epoch_armed = false;
@@ -3930,10 +4094,25 @@ static __attribute__((noinline, noclone, optimize("O2"))) bool __not_in_flash_fu
         const uint32_t state_age_us = state_pending
             ? packet_age_us(now, state_pending_since_us)
             : 0;
+        const bool radio_congested =
+            bt_output_cadence.snapshot().alert_level != ds5::bt::CadenceAlertLevel::Normal;
+        const bool state_has_trigger = state_pending
+            && output_scheduler_payload_has_trigger_change(
+                state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET]
+            );
+        const bool defer_cosmetic_led = state_pending
+            && output_scheduler_defer_cosmetic_led_on_congestion(
+                radio_congested,
+                trigger_transition_smoother.in_transition() || urgent_queued,
+                state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET],
+                state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET]
+            );
+        const bool state_cadence_allowed =
+            state_has_trigger || bt_output_cadence.allow_non_critical_send(now);
         const OutputSchedulerInputs scheduler_inputs{
             audio_available,
             urgent_ready,
-            state_pending && !urgent_queued,
+            state_pending && !urgent_queued && !defer_cosmetic_led && state_cadence_allowed,
             consecutive_audio_sends,
             state_age_us
         };
@@ -3973,6 +4152,20 @@ static __attribute__((noinline, noclone, optimize("O2"))) bool __not_in_flash_fu
             packet.report_id = DS_OUTPUT_REPORT_BT;
             packet.reason = state_pending_reason;
             state_pending = false;
+        } else if (trigger_transition_smoother.in_transition() && bt_output_cadence.allow_non_critical_send(now)) {
+            uint8_t report[DS_OUTPUT_REPORT_BT_SIZE];
+            init_state_report(report);
+            if (!trigger_transition_smoother.tick_common_payload(
+                    report + 3,
+                    DS_OUTPUT_REPORT_COMMON_SIZE,
+                    now
+                ) || !build_interrupt_output_packet(report, sizeof(report), packet.data)) {
+                return false;
+            }
+            packet.enqueue_time_us = now;
+            packet.packet_class = OutputPacketState;
+            packet.report_id = DS_OUTPUT_REPORT_BT;
+            packet.reason = OutputReasonStateOnly;
         } else {
             return false;
         }
@@ -4127,6 +4320,8 @@ static void finish_hid_session_if_ready() {
     arm_signal_strength_idle_epoch(now_us);
 
     DS5_LOG("Init DualSense\n");
+    bt_range_reconnect.on_reconnected();
+    bt_reconnect_backoff.record_success();
     init_feature();
     reset_lightbar_setup();
     bt_set_lightbar_color(0x00, 0x00, 0xff, 100);
@@ -4145,6 +4340,12 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
 
     const uint32_t now = time_us_32();
     critical_section_enter_blocking(&queue_lock);
+    if (!bt_acl_credits.can_send(ds5::bt::BtAclLane::Interrupt)) {
+        const bool pending = output_pending_locked();
+        critical_section_exit(&queue_lock);
+        request_can_send_if_needed(pending);
+        return;
+    }
     if (!select_next_output_packet_locked(interrupt_send_packet, now)) {
         critical_section_exit(&queue_lock);
         return;
@@ -4171,14 +4372,16 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
     );
     if (status != 0) {
         DS5_LOG("[L2CAP] Interrupt Error, Status: 0x%02X\n", status);
+        critical_section_enter_blocking(&queue_lock);
+        bt_output_cadence.record_l2cap_send_result(false, now);
         if (interrupt_send_packet.packet_class == OutputPacketAudio) {
-            critical_section_enter_blocking(&queue_lock);
             if (output_counters.audio_l2cap_send_fail_count != 0xffffffffu) {
                 output_counters.audio_l2cap_send_fail_count++;
             }
-            critical_section_exit(&queue_lock);
         }
+        critical_section_exit(&queue_lock);
         if (requeue_managed_rumble_on_send_failure(interrupt_send_packet, now)) {
+            bt_radio_telemetry.record_tx_retransmission();
             // The failed transition remains at the head until its bounded
             // backoff expires. Audio may continue meanwhile.
             critical_section_enter_blocking(&queue_lock);
@@ -4187,6 +4390,11 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
         }
     } else if (!interrupt_send_packet.data.empty()) {
         critical_section_enter_blocking(&queue_lock);
+        (void)bt_acl_credits.try_acquire(ds5::bt::BtAclLane::Interrupt);
+        bt_output_cadence.record_l2cap_send_result(true, now);
+        if (interrupt_send_packet.packet_class == OutputPacketState) {
+            bt_output_cadence.note_non_critical_sent(now);
+        }
         commit_interrupt_output_packet_sent(interrupt_send_packet);
         note_output_packet_sent(interrupt_send_packet, time_us_32());
         has_more = has_more || output_pending_locked();
@@ -4238,6 +4446,7 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
         // BTstack consumed this channel's request whether or not the
         // notification is admitted, so a deferred wakeup must re-request.
         interrupt_can_send_event_requested = false;
+        bt_l2cap_watchdog.note_interrupt_can_send_now();
     }
     const auto lane = interrupt_lane
         ? ds5::bt::BtOutputSendChannel::Interrupt
@@ -4485,6 +4694,7 @@ static __attribute__((noinline)) void l2cap_packet_handler_cold(
             if (!owned_channel) {
                 break;
             }
+            bt_l2cap_watchdog.purge_reassembly();
             if (connection_phase == BtConnectionPhase::Ready) {
                 connection_phase = BtConnectionPhase::HidOpening;
                 note_connection_phase_started();
@@ -4509,10 +4719,17 @@ static __attribute__((noinline)) void l2cap_packet_handler_cold(
             }
             const uint16_t local_cid = l2cap_event_can_send_now_get_local_cid(packet);
             if (local_cid == hid_control_cid) {
+                bt_l2cap_watchdog.note_control_can_send_now();
                 control_packet next_packet{};
                 bool should_request_interrupt = false;
                 const uint32_t now = time_us_32();
                 critical_section_enter_blocking(&queue_lock);
+                if (!bt_acl_credits.can_send(ds5::bt::BtAclLane::Control)) {
+                    const bool has_more_control = control_pending_locked();
+                    critical_section_exit(&queue_lock);
+                    request_control_can_send_if_needed(has_more_control);
+                    break;
+                }
                 if (!select_next_control_packet_locked(next_packet, now)) {
                     should_request_interrupt = !audio_queue.empty();
                     critical_section_exit(&queue_lock);
@@ -4527,6 +4744,8 @@ static __attribute__((noinline)) void l2cap_packet_handler_cold(
                 uint8_t status = l2cap_send(hid_control_cid, next_packet.data.data(), next_packet.data.size());
                 if (status != 0) {
                     DS5_LOG("[L2CAP] Control Error, Status: 0x%02X\n", status);
+                } else {
+                    (void)bt_acl_credits.try_acquire(ds5::bt::BtAclLane::Control);
                 }
                 request_control_can_send_if_needed(has_more_control && should_request_control);
                 break;
@@ -4584,6 +4803,10 @@ static void commit_interrupt_output_packet_sent(output_send_packet const &packet
     if (!dualsense_output_transport_report(packet)) {
         return;
     }
+    output_redundancy_filter.record_acked_report(
+        packet.data.data(),
+        static_cast<uint16_t>(packet.data.size())
+    );
     state_report_seq = static_cast<uint8_t>((state_report_seq + 1) & 0x0f);
 }
 
@@ -4631,11 +4854,13 @@ static __attribute__((noinline, noclone, optimize("O2"))) void __not_in_flash_fu
                 return;
             }
             interrupt_can_send_event_requested = true;
+            bt_l2cap_watchdog.note_interrupt_send_requested(time_us_32());
             l2cap_request_can_send_now_event(hid_interrupt_cid);
         } else {
             if (hid_control_cid == 0) {
                 return;
             }
+            bt_l2cap_watchdog.note_control_send_requested(time_us_32());
             l2cap_request_can_send_now_event(hid_control_cid);
         }
     });
@@ -4958,11 +5183,11 @@ static void apply_player_led_policy_to_payload(uint8_t *payload, uint16_t payloa
     if (payload == nullptr || payload_len <= OUTPUT_PAYLOAD_PLAYER_LEDS_OFFSET) {
         return;
     }
-    if (player_led_enabled) {
-        return;
+    if (!player_led_enabled) {
+        payload[OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET] |= DS_OUTPUT_VALID_FLAG1_PLAYER_INDICATOR_CONTROL_ENABLE;
+        payload[OUTPUT_PAYLOAD_PLAYER_LEDS_OFFSET] = 0;
     }
-    payload[OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET] |= DS_OUTPUT_VALID_FLAG1_PLAYER_INDICATOR_CONTROL_ENABLE;
-    payload[OUTPUT_PAYLOAD_PLAYER_LEDS_OFFSET] = 0;
+    controller_output_policy_apply_led_current_limit_payload(payload, payload_len);
 }
 
 static bool has_unclassified_state_payload_data(uint8_t const *payload, uint16_t payload_len) {
@@ -5473,6 +5698,10 @@ static bool enqueue_state_output(uint8_t *data, uint16_t len, uint8_t reason) {
     }
     const uint32_t now = time_us_32();
     critical_section_enter_blocking(&queue_lock);
+    if (reason == OutputReasonStateOnly && !state_pending && output_redundancy_filter.is_redundant_bt_report(data, len)) {
+        critical_section_exit(&queue_lock);
+        return true;
+    }
     merge_state_output_locked(data, len, now, reason);
     update_queue_depth_counters_locked();
     critical_section_exit(&queue_lock);
@@ -5504,6 +5733,7 @@ bool bt_write_classified_output(uint8_t *data, uint16_t len) {
         audio_haptics_session_active()
     );
     apply_player_led_policy_to_payload(payload, payload_len);
+    trigger_transition_smoother.apply_to_common_payload(payload, payload_len, time_us_32());
 
     uint8_t trace_critical_depth = 0;
     uint8_t trace_audio_depth = 0;
@@ -5527,6 +5757,39 @@ bool bt_write_classified_output(uint8_t *data, uint16_t len) {
     // reports share arrival-ordered FIFO scheduling.
     const bool audio_protected = speaker_output_enabled && audio_output_route_protected();
     const bool classic_rumble_transition = output_report_is_classic_rumble_transition(data, len);
+    const bool radio_congested =
+        bt_output_cadence.snapshot().alert_level != ds5::bt::CadenceAlertLevel::Normal;
+    const bool trigger_pending_or_transitioning =
+        trigger_transition_smoother.in_transition()
+        || (state_pending && output_scheduler_payload_has_trigger_change(
+            state_pending_report[3 + OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET]
+        ));
+#ifdef ENABLE_COMPANION
+    if (payload_len > OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET
+        && output_scheduler_strip_cosmetic_led_in_competitive_mode(
+            companion_is_competitive_fast_path_enabled(),
+            payload[OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET],
+            payload[OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET]
+        )) {
+        return true;
+    }
+#endif
+    if (payload_len > OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET
+        && output_scheduler_defer_cosmetic_led_on_congestion(
+            radio_congested,
+            trigger_pending_or_transitioning,
+            payload[OUTPUT_PAYLOAD_VALID_FLAG0_OFFSET],
+            payload[OUTPUT_PAYLOAD_VALID_FLAG1_OFFSET]
+        )) {
+        return enqueue_state_output(data, len, OutputReasonStateOnly);
+    }
+    if (!classic_rumble_transition
+        && !trigger_transition_smoother.in_transition()
+        && urgent_queue.empty()
+        && !state_pending
+        && output_redundancy_filter.is_redundant_common_payload(payload, payload_len)) {
+        return true;
+    }
     const bool enqueued = enqueue_urgent_output(
         data,
         len,
@@ -5771,4 +6034,18 @@ void init_feature() {
     schedule_feature_prefetch(0x22, 64);
     schedule_feature_prefetch(0x05, 41);
     feature_prefetch_next_us = time_us_32();
+}
+
+void bt_purge_volatile_link_keys(bool full_reset) {
+    ds5::volatile_purge::secure_zero(cleared_controller_addrs, sizeof(cleared_controller_addrs));
+    cleared_controller_addr_count = 0;
+    if (full_reset) {
+        ds5::volatile_purge::secure_zero(current_device_addr, sizeof(current_device_addr));
+        current_device_page_scan_repetition_mode = 0;
+        current_device_clock_offset = 0;
+        pairing_authorized_session = false;
+        pairing_link_key_required = false;
+        current_link_key_persisted = false;
+        stored_link_key_present = false;
+    }
 }

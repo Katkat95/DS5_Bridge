@@ -8,6 +8,7 @@ enum class PurgeReason : uint8_t {
     PhysicalDisconnect = 0,
     HostReenumeration = 1,
     DescriptorReconnect = 2,
+    UsbResume = 3,
 };
 
 struct PurgeCallbacks {
@@ -15,6 +16,7 @@ struct PurgeCallbacks {
     void (*clear_audio_queues)() = nullptr;
     void (*close_pending_endpoints)() = nullptr;
     void (*reset_endpoint_recovery)() = nullptr;
+    void (*sync_host_state)() = nullptr;
 };
 
 struct UsbDisconnectPurgeStats {
@@ -23,6 +25,7 @@ struct UsbDisconnectPurgeStats {
     uint32_t audio_queue_purges = 0;
     uint32_t endpoint_closes = 0;
     uint32_t recovery_resets = 0;
+    uint32_t host_state_syncs = 0;
     PurgeReason last_reason = PurgeReason::PhysicalDisconnect;
 };
 

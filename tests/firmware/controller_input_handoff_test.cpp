@@ -13,6 +13,7 @@
 #include "controller_input_receive_batch.h"
 #include "dualsense_input_decoder.h"
 #include "persona/dualsense_persona.h"
+#include "rx_usb_jitter_tracker.h"
 
 namespace {
 
@@ -352,6 +353,78 @@ void test_invalid_final_packet_does_not_strand_input() {
     CHECK(decoded == 1 && model.submitted.size() == 1 && model.submitted[0].left_stick_x == 240);
 }
 
+void test_queue_aging_and_stall_drop() {
+    Queue queue;
+    constexpr uint32_t kMaxAgeUs = 100000u;
+
+    CHECK(queue.push(state_with(kCrossPressed, 10), 1000u) == ControllerInputPushResult::Enqueued);
+    CHECK(queue.push(state_with(kNoButtons, 20), 60000u) == ControllerInputPushResult::Enqueued);
+    CHECK(queue.prune_stale(90000u, kMaxAgeUs) == 0u);
+    CHECK(queue.size() == 2u);
+
+    // After a 105 ms polling stall, the first entry is stale while the second remains fresh.
+    CHECK(queue.prune_stale(106000u, kMaxAgeUs) == 1u);
+    CHECK(queue.size() == 1u);
+    CHECK(queue.stale_drops() == 1u);
+
+    BridgeControllerState popped{};
+    CHECK(queue.pop_front(popped) && popped.left_stick_x == 20 && !popped.cross);
+
+    // 32-bit microsecond wrap-around handling (0xFFFF0000 + 99999 us = 0x0000869F).
+    CHECK(queue.push(state_with(kCrossPressed, 30), 0xFFFF0000u) == ControllerInputPushResult::Enqueued);
+    CHECK(queue.prune_stale(0x0000869Fu, kMaxAgeUs) == 0u);
+    CHECK(queue.stale_drops() == 1u);
+    CHECK(queue.prune_stale(0x00010000u, kMaxAgeUs) == 1u);
+    CHECK(queue.empty() && queue.stale_drops() == 2u);
+}
+
+void test_rx_timestamp_sync_and_jitter_tracker() {
+    Batch batch;
+    Report report = neutral_report();
+    CHECK(batch.push(report.data(), 1000u));
+    CHECK(batch.push(report.data(), 2500u));
+
+    Packet pkt{};
+    CHECK(batch.pop_front(pkt) && pkt.rx_timestamp_us == 1000u);
+    CHECK(batch.pop_front(pkt) && pkt.rx_timestamp_us == 2500u);
+
+    Queue queue;
+    CHECK(queue.push(state_with(kNoButtons, 10), 1000u) == ControllerInputPushResult::Enqueued);
+    CHECK(queue.push(state_with(kNoButtons, 20), 1400u) == ControllerInputPushResult::CoalescedContinuousState);
+    BridgeControllerState popped{};
+    uint32_t rx_ts = 0;
+    CHECK(queue.pop_front(popped, &rx_ts) && rx_ts == 1400u);
+
+    ds5::RxUsbJitterTracker tracker;
+    tracker.record_transfer(1000u, 1500u);  // latency = 500 us
+    auto snap = tracker.snapshot();
+    CHECK(snap.sample_count == 1u && snap.last_latency_us == 500u);
+    CHECK(snap.min_latency_us == 500u && snap.max_latency_us == 500u);
+    CHECK(snap.last_jitter_us == 0u && snap.peak_jitter_us == 0u);
+
+    tracker.record_transfer(2000u, 2700u);  // latency = 700 us, jitter = 200 us
+    snap = tracker.snapshot();
+    CHECK(snap.sample_count == 2u && snap.last_latency_us == 700u);
+    CHECK(snap.min_latency_us == 500u && snap.max_latency_us == 700u);
+    CHECK(snap.last_jitter_us == 200u && snap.peak_jitter_us == 200u);
+    CHECK(snap.ema_jitter_us > 0u);
+
+    // Wrap-around across 32-bit boundary: rx = 0xFFFFFF00, tx = 0x00000100 => delta = 512 us.
+    tracker.record_transfer(0xFFFFFF00u, 0x00000100u);
+    snap = tracker.snapshot();
+    CHECK(snap.sample_count == 3u && snap.last_latency_us == 512u);
+    CHECK(snap.last_jitter_us == 188u);
+
+    // Skewed/negative delta is ignored.
+    tracker.record_transfer(5000u, 4900u);
+    snap = tracker.snapshot();
+    CHECK(snap.sample_count == 3u);
+
+    tracker.reset();
+    snap = tracker.snapshot();
+    CHECK(snap.sample_count == 0u && snap.peak_jitter_us == 0u);
+}
+
 } // namespace
 
 int main() {
@@ -365,6 +438,8 @@ int main() {
     test_submission_waits_for_received_input();
     test_queued_edge_goes_first_while_input_waits();
     test_invalid_final_packet_does_not_strand_input();
+    test_queue_aging_and_stall_drop();
+    test_rx_timestamp_sync_and_jitter_tracker();
     std::printf("controller input handoff tests passed\n");
     return 0;
 }

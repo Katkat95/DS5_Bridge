@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   IconCheck,
   IconDeviceGamepad2,
@@ -16,6 +16,7 @@ import {
   createGameProfileFromPreset,
   getActiveGamePresetCatalog,
   matchGamePresetById,
+  searchActiveGamePresets,
   type GamePresetDefinition
 } from '@shared/game-presets';
 import type { HostPersonaMode, PollingRateMode } from '@shared/protocol';
@@ -89,6 +90,10 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
   const learnedExe = snapshot.diagnostics.learnedGameExecutable ?? null;
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const [presetSearch, setPresetSearch] = useState('');
+  const { items: visibleCatalog, totalCount: filteredCatalogCount } = useMemo(
+    () => searchActiveGamePresets(presetSearch, 50),
+    [presetSearch, activeCatalog]
+  );
   const [scanning, setScanning] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [catalogUpdateMessage, setCatalogUpdateMessage] = useState<string | null>(null);
@@ -397,13 +402,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                 <IconDownload size={15} />
                 Import Preset
               </button>
-              {presetMenuOpen ? (() => {
-                const query = presetSearch.trim().toLowerCase();
-                const filteredCatalog = query.length > 0
-                  ? activeCatalog.filter((preset) => preset.name.toLowerCase().includes(query))
-                  : activeCatalog;
-                const visibleCatalog = filteredCatalog.slice(0, 50);
-                return (
+              {presetMenuOpen ? (
                 <div className="game-profiles-preset-menu" role="menu">
                   <input
                     type="search"
@@ -425,10 +424,10 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                       <span className="game-profile-swatch game-profiles-preset-swatch" style={{ background: preset.lightbarColor }} />
                     </button>
                   ))}
-                  {filteredCatalog.length === 0 ? (
+                  {filteredCatalogCount === 0 ? (
                     <span className="game-profiles-preset-empty">No matching presets</span>
                   ) : null}
-                  {filteredCatalog.length > 50 ? (
+                  {filteredCatalogCount > 50 ? (
                     <span className="game-profiles-preset-empty">Refine search to see more presets</span>
                   ) : null}
                   <span className="game-profiles-preset-group-label">Templates</span>
@@ -444,8 +443,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                     </button>
                   ))}
                 </div>
-                );
-              })() : null}
+              ) : null}
             </div>
 
             <button

@@ -25,6 +25,7 @@ export const REPORT_ID = {
   FIRMWARE_LOG: 0x0e,
   BOOTLOADER_AUTHORIZATION: 0x12,
   RESET_EVIDENCE: 0x13,
+  RADIO_TELEMETRY: 0x14,
   WAKE_ON_LAN: 0x1d
 } as const;
 
@@ -116,7 +117,10 @@ export const COMMAND_ID = {
   BOOTLOADER_AUTH_CONFIRMATION_CANCEL: 0x54,
   BOOTLOADER_AUTH_PHYSICAL_BEGIN: 0x55,
   // The Wake-on-LAN opcode travels in value (see wake-on-lan-protocol.ts).
-  WAKE_ON_LAN: 0x57
+  WAKE_ON_LAN: 0x57,
+  RELEASE_BT_FOR_WIRED_HANDOFF: 0x58,
+  BEGIN_PROFILE_SESSION: 0x59,
+  SET_COMPETITIVE_FAST_PATH: 0x5A
 } as const;
 
 export const RADIAL_DEADZONE_MAX_PERCENT = 50;
@@ -546,6 +550,25 @@ export interface BridgeStatusPayload {
   protocolVersion: string;
 }
 
+export interface BridgeRadioTelemetryPayload {
+  controllerConnected: boolean;
+  rawRssiDbm: number | null;
+  smoothedRssiDbm: number | null;
+  linkQuality: number | null;
+  afhSupported: boolean;
+  afhMapValid: boolean;
+  afhEnabled: boolean;
+  afhBandDegraded: boolean;
+  afhActiveChannels: number;
+  cadenceAlertLevel: number;
+  txPacketLossCount: number;
+  txRetransmissionCount: number;
+  rxPacketLossCount: number;
+  afhDegradedEvents: number;
+  throttledDeferrals: number;
+  protocolVersion: string;
+}
+
 export interface BridgeAckPayload {
   commandId: number;
   commandSequence: number;
@@ -561,6 +584,8 @@ export interface CompanionDeviceIdentityPayload {
   bridgeId: string | null;
   controllerConnected: boolean;
   pairingActive: boolean;
+  staleLinkKeyPurged?: boolean;
+  assistedRepairingActive?: boolean;
   addressKnown: boolean;
   bluetoothAddress: string | null;
   linkKeyKnown: boolean;
@@ -790,6 +815,58 @@ export function parseBootloaderAuthorizationReport(
   };
 }
 
+export function negotiateRollbackCompatibility(input: {
+  firmwareProtocolVersion: ReportProtocolVersion;
+  resetEvidence: ResetEvidencePayload | null;
+}): {
+  compatible: boolean;
+  negotiatedMinor: number;
+  degradedCompatibilityMode: boolean;
+  rollbackDetected: boolean;
+  unsupportedFeatures: string[];
+  reason: string | null;
+} {
+  const { firmwareProtocolVersion, resetEvidence } = input;
+  const rollbackDetected = Boolean(resetEvidence?.watchdogReset);
+  if (firmwareProtocolVersion.major !== PROTOCOL_MAJOR || firmwareProtocolVersion.minor > PROTOCOL_MINOR) {
+    return {
+      compatible: false,
+      negotiatedMinor: PROTOCOL_MINOR,
+      degradedCompatibilityMode: false,
+      rollbackDetected,
+      unsupportedFeatures: [],
+      reason: `Unsupported protocol ${firmwareProtocolVersion.major}.${firmwareProtocolVersion.minor}`
+    };
+  }
+
+  const isOlderMinor = firmwareProtocolVersion.minor < PROTOCOL_MINOR;
+  if (isOlderMinor && !rollbackDetected) {
+    return {
+      compatible: false,
+      negotiatedMinor: PROTOCOL_MINOR,
+      degradedCompatibilityMode: false,
+      rollbackDetected: false,
+      unsupportedFeatures: [],
+      reason: `Firmware update required (${firmwareProtocolVersion.major}.${firmwareProtocolVersion.minor} < ${PROTOCOL_MAJOR}.${PROTOCOL_MINOR})`
+    };
+  }
+
+  const unsupportedFeatures: string[] = [];
+  if (isOlderMinor) {
+    unsupportedFeatures.push(`protocol-minor-${PROTOCOL_MINOR}-extensions`);
+  }
+
+  return {
+    compatible: true,
+    negotiatedMinor: firmwareProtocolVersion.minor,
+    degradedCompatibilityMode: isOlderMinor,
+    rollbackDetected,
+    unsupportedFeatures,
+    reason: rollbackDetected
+      ? `Watchdog rollback detected (${resetEvidence?.reason ?? 'unknown'}); negotiated protocol ${firmwareProtocolVersion.major}.${firmwareProtocolVersion.minor}`
+      : null
+  };
+}
 // Names match watchdog_telemetry_phase_name/_reason_name in
 // src/watchdog_telemetry.cpp, indexed by the firmware enums.
 export const RESET_EVIDENCE_PHASES = [
@@ -1022,9 +1099,16 @@ function supportedHostPersonaModes(mask: number): HostPersonaMode[] {
   return modes.length === 0 ? ['dualsense'] : modes;
 }
 
-export function parseStatusReport(report: ArrayLike<number>): BridgeStatusPayload {
+export function parseStatusReport(
+  report: ArrayLike<number>,
+  options: { allowOlderMinor?: boolean } = {}
+): BridgeStatusPayload {
   assertReport(report, REPORT_ID.STATUS);
-  assertVersion(report);
+  if (options.allowOlderMinor) {
+    assertCurrentOrOlderVersion(report);
+  } else {
+    assertVersion(report);
+  }
 
   const statusFlags = report[20];
   const firmwareFlags = report[28];
@@ -1340,11 +1424,15 @@ export function parseDeviceIdentityReport(
     : null;
   const addressKnown = (flags & 0x01) !== 0 && address.length > 0;
   const linkKeyKnown = (flags & 0x02) !== 0;
+  const staleLinkKeyPurged = (flags & 0x10) !== 0;
+  const assistedRepairingActive = (flags & 0x20) !== 0;
   return {
     schemaVersion: report[7],
     bridgeId: bridgeId && !/^0+$/.test(bridgeId) ? bridgeId : null,
     controllerConnected: (flags & 0x04) !== 0,
     pairingActive: (flags & 0x08) !== 0,
+    ...(staleLinkKeyPurged ? { staleLinkKeyPurged: true } : {}),
+    ...(assistedRepairingActive ? { assistedRepairingActive: true } : {}),
     addressKnown,
     bluetoothAddress: addressKnown ? address.toUpperCase() : null,
     linkKeyKnown,
@@ -1352,6 +1440,36 @@ export function parseDeviceIdentityReport(
     controllerName: controllerName.length > 0 ? controllerName : null,
     vendorId: vendorId === 0 ? null : vendorId,
     productId: productId === 0 ? null : productId,
+    protocolVersion: `${report[5]}.${report[6]}`
+  };
+}
+
+export function parseRadioTelemetryReport(
+  report: ArrayLike<number>
+): BridgeRadioTelemetryPayload {
+  assertReport(report, REPORT_ID.RADIO_TELEMETRY);
+  assertVersion(report);
+
+  const flags = report[8];
+  const rssiValid = (flags & 0x01) !== 0;
+  const linkQualityValid = (flags & 0x02) !== 0;
+
+  return {
+    controllerConnected: report[7] === 1,
+    rawRssiDbm: rssiValid ? (report[9] << 24) >> 24 : null,
+    smoothedRssiDbm: rssiValid ? (report[10] << 24) >> 24 : null,
+    linkQuality: linkQualityValid ? report[11] : null,
+    afhSupported: (flags & 0x04) !== 0,
+    afhMapValid: (flags & 0x08) !== 0,
+    afhEnabled: (flags & 0x10) !== 0,
+    afhBandDegraded: (flags & 0x20) !== 0,
+    afhActiveChannels: report[12],
+    cadenceAlertLevel: report[13],
+    txPacketLossCount: readU32(report, 15),
+    txRetransmissionCount: readU32(report, 19),
+    rxPacketLossCount: readU32(report, 23),
+    afhDegradedEvents: readU32(report, 27),
+    throttledDeferrals: readU32(report, 31),
     protocolVersion: `${report[5]}.${report[6]}`
   };
 }

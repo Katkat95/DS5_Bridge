@@ -454,3 +454,40 @@ bool controller_output_policy_render_full_reset_payload(uint8_t *payload, uint16
     payload[kLightbarBlueOffset] = 0;
     return true;
 }
+
+void controller_output_policy_apply_led_current_limit_payload(uint8_t *payload, uint16_t len) {
+    if (payload == nullptr || len <= kLightbarBlueOffset) {
+        return;
+    }
+    const uint8_t flag1 = payload[kValidFlag1Offset];
+    const bool controls_led = (flag1 & (
+        kFlag1LightbarControlEnable
+        | kFlag1PlayerIndicatorControlEnable
+    )) != 0;
+    if (!controls_led || (flag1 & kFlag1ReleaseLeds) != 0) {
+        return;
+    }
+
+    uint8_t r = payload[kLightbarRedOffset];
+    uint8_t g = payload[kLightbarGreenOffset];
+    uint8_t b = payload[kLightbarBlueOffset];
+    uint8_t brightness = payload[kLedBrightnessOffset];
+    uint8_t player_leds = payload[kPlayerLedsOffset];
+    ds5::dualsense_battery::apply_led_current_and_intensity_limit(
+        r,
+        g,
+        b,
+        brightness,
+        player_leds,
+        latest_battery_reading
+    );
+    if (flag1 & kFlag1LightbarControlEnable) {
+        payload[kLightbarRedOffset] = r;
+        payload[kLightbarGreenOffset] = g;
+        payload[kLightbarBlueOffset] = b;
+    }
+    if (flag1 & kFlag1PlayerIndicatorControlEnable) {
+        payload[kLedBrightnessOffset] = brightness;
+        payload[kPlayerLedsOffset] = player_leds;
+    }
+}

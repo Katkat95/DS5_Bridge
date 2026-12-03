@@ -255,5 +255,46 @@ describe('Devices model', () => {
       title: 'Connect the bridge to manage controller pairing',
       disabled: true
     });
+    expect(offline.guidedRepairing).toBeNull();
+  });
+
+  it('activates the guided Bluetooth re-pairing assistant when Radio-HID-Transport reports a link key conflict', () => {
+    const purgedOnly = buildDevicesModel({
+      bridgeConnected: true,
+      status: { ...status(), controllerConnected: false } as BridgeStatusPayload,
+      identity: identity('AA:BB:CC:DD:EE:FF', {
+        staleLinkKeyPurged: true,
+        assistedRepairingActive: false,
+        linkKeyKnown: false
+      }),
+      cachedDevices: [],
+      pendingAction: null
+    });
+    expect(purgedOnly.guidedRepairing).toMatchObject({
+      active: true,
+      staleLinkKeyPurged: true,
+      assistedRepairingActive: false,
+      title: 'Bluetooth link key conflict detected',
+      actionLabel: 'Start Guided Re-Pairing'
+    });
+    expect(purgedOnly.guidedRepairing?.steps).toHaveLength(3);
+
+    const activeRepairing = buildDevicesModel({
+      bridgeConnected: true,
+      status: { ...status(), controllerConnected: false } as BridgeStatusPayload,
+      identity: identity('AA:BB:CC:DD:EE:FF', {
+        staleLinkKeyPurged: true,
+        assistedRepairingActive: true,
+        pairingActive: true,
+        linkKeyKnown: false
+      }),
+      cachedDevices: [],
+      pendingAction: null
+    });
+    expect(activeRepairing.guidedRepairing).toMatchObject({
+      active: true,
+      assistedRepairingActive: true,
+      actionLabel: 'Re-Pairing Active...'
+    });
   });
 });

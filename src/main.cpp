@@ -10,6 +10,7 @@
 #include "bt.h"
 #include "controller_input_delivery_queue.h"
 #include "controller_input_receive_batch.h"
+#include "rx_usb_jitter_tracker.h"
 #include "controller_packet_compositor.h"
 #include "controller_output_policy.h"
 #include "controller_output_submit.h"
@@ -17,8 +18,11 @@
 #include "resample.h"
 #include "audio.h"
 #include "battery_led_indicator.h"
+#include "dualsense_battery_status.h"
+#include "bt_input_sequence_filter.h"
 #include "hardware_profile.h"
 #include "usb.h"
+#include "usb_control_report_isolation.h"
 #include "usb_descriptor_mode.h"
 #include "host_input.h"
 #include "wake_on_lan.h"
@@ -338,8 +342,13 @@ static_assert(PICO_BTSTACK_CYW43_MAX_HCI_PROCESS_LOOP_COUNT == ControllerInputRe
               "The receive handoff must hold one complete Bluetooth receive pass");
 static ControllerInputReceiveBatch controller_input_receive_batch{};
 // A report the USB class rejected. It goes out before anything queued.
+static constexpr uint32_t kHostInputStaleTimeoutUs = 100000u;
 static bool host_input_retry_pending = false;
+static uint32_t host_input_retry_enqueued_at_us = 0;
+static uint32_t host_input_retry_rx_timestamp_us = 0;
+static bool host_input_retry_has_rx_timestamp = false;
 static BridgeControllerState host_input_retry_state{};
+static ds5::RxUsbJitterTracker rx_usb_jitter_tracker{};
 // The last report the USB class accepted; unknown after a reset or a mount.
 static BridgeControllerState host_input_accepted_state{};
 static bool host_input_have_accepted_state = false;
@@ -348,7 +357,10 @@ static bool host_input_have_accepted_state = false;
 static void clear_host_input_delivery() {
     host_input_queue.clear();
     host_input_retry_pending = false;
+    host_input_retry_has_rx_timestamp = false;
+    host_input_retry_rx_timestamp_us = 0;
     host_input_have_accepted_state = false;
+    rx_usb_jitter_tracker.reset();
 }
 
 static constexpr uint8_t kNeutralDualSenseUsbInputReport[63] = {
@@ -497,7 +509,10 @@ void host_input_note_usb_mounted() {
     host_input_fallback_until_us = 0;
 }
 
+static ds5::bt::BtInputSequenceFilter bt_input_sequence_filter;
+
 void reset_controller_input_report_cache() {
+    bt_input_sequence_filter.reset();
     controller_input_receive_batch.clear();
     BridgeControllerState default_state{};
     (void)dualsense_decode_usb_input_report(
@@ -525,6 +540,13 @@ void interrupt_loop() {
     const HostPersonaMode persona = host_persona_active();
     const bool xusb = persona == HostPersonaModeXusb360;
     if (!host_input_ready_for_persona(persona)) {
+        critical_section_enter_blocking(&report_cs);
+        (void)host_input_queue.prune_stale(now, kHostInputStaleTimeoutUs);
+        if (host_input_retry_pending
+            && static_cast<uint32_t>(now - host_input_retry_enqueued_at_us) >= kHostInputStaleTimeoutUs) {
+            host_input_retry_pending = false;
+        }
+        critical_section_exit(&report_cs);
         return;
     }
 
@@ -533,9 +555,17 @@ void interrupt_loop() {
     // report may go first, and only when it carries a button/contact edge.
     const bool received_input_pending = !controller_input_receive_batch.empty();
     bool should_send = false;
+    bool safe_has_rx_timestamp = false;
+    uint32_t safe_rx_timestamp_us = 0;
     BridgeControllerState safe_state{};
 
     critical_section_enter_blocking(&report_cs);
+    (void)host_input_queue.prune_stale(now, kHostInputStaleTimeoutUs);
+    if (host_input_retry_pending
+        && static_cast<uint32_t>(now - host_input_retry_enqueued_at_us) >= kHostInputStaleTimeoutUs) {
+        host_input_retry_pending = false;
+        host_input_retry_has_rx_timestamp = false;
+    }
     if (received_input_pending) {
         BridgeControllerState const *pending = host_input_retry_pending
             ? &host_input_retry_state
@@ -551,9 +581,13 @@ void interrupt_loop() {
     }
     if (host_input_retry_pending) {
         safe_state = host_input_retry_state;
+        safe_rx_timestamp_us = host_input_retry_rx_timestamp_us;
+        safe_has_rx_timestamp = host_input_retry_has_rx_timestamp;
         host_input_retry_pending = false;
+        host_input_retry_has_rx_timestamp = false;
         should_send = true;
-    } else if (host_input_queue.pop_front(safe_state)) {
+    } else if (host_input_queue.pop_front(safe_state, &safe_rx_timestamp_us)) {
+        safe_has_rx_timestamp = true;
         should_send = true;
     } else if (report_dirty) {
         safe_state = interrupt_in_state;
@@ -584,10 +618,16 @@ void interrupt_loop() {
     if (queued) {
         host_input_accepted_state = safe_state;
         host_input_have_accepted_state = true;
+        if (safe_has_rx_timestamp) {
+            rx_usb_jitter_tracker.record_transfer(safe_rx_timestamp_us, time_us_32());
+        }
     } else {
         // Keep the unsent report. Equivalent newer input may refresh it, but
         // the transitions queued behind it are never skipped.
         host_input_retry_state = safe_state;
+        host_input_retry_enqueued_at_us = now;
+        host_input_retry_rx_timestamp_us = safe_rx_timestamp_us;
+        host_input_retry_has_rx_timestamp = safe_has_rx_timestamp;
         host_input_retry_pending = true;
     }
     critical_section_exit(&report_cs);
@@ -625,13 +665,20 @@ void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
         return;
     }
 
+    if (bt_input_sequence_filter.evaluate((data + 3)[6]) != ds5::bt::SequenceDecision::Accept) {
+        return;
+    }
+
     // BTstack reuses its packet buffer after this callback. Copy the report,
     // but leave chords, decoding and USB submission until the radio poll has
     // returned, so the poll ends sooner and USB is serviced between reports.
-    (void)controller_input_receive_batch.push(data + 3);
+    if (controller_input_receive_batch.push(data + 3)) {
+        controller_input_receive_batch.set_back_rx_timestamp(time_us_32());
+    }
 }
 
 static ds5::battery_led::BatteryLedIndicator battery_led_indicator;
+static ds5::dualsense_battery::BatteryHysteresisFilter main_battery_filter;
 static bool battery_led_home_pressed = false;
 static bool battery_led_mute_pressed = false;
 static uint8_t battery_led_last_percent = 0xff;
@@ -647,6 +694,7 @@ static void apply_battery_led_step(ds5::battery_led::StepResult const &step) {
 static void poll_battery_led_indicator() {
     if (!bt_is_controller_connected()) {
         battery_led_indicator.reset();
+        main_battery_filter.reset();
         battery_led_home_pressed = false;
         battery_led_mute_pressed = false;
         return;
@@ -674,6 +722,15 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
     if (!controller_input_receive_batch.current(packet)) {
         return;
     }
+#ifdef ENABLE_COMPANION
+    const uint32_t hid_frame_start_us = time_us_32();
+    struct HidFrameBudgetScope {
+        uint32_t start_us;
+        ~HidFrameBudgetScope() {
+            companion_record_hid_frame_duration(start_us, time_us_32());
+        }
+    } hid_frame_budget_scope{hid_frame_start_us};
+#endif
     uint8_t controller_report[sizeof(packet.report)];
     memcpy(controller_report, packet.report, sizeof(controller_report));
     set_headset((controller_report[53] & 1) != 0);
@@ -690,18 +747,26 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
     if (!dualsense_decode_usb_input_report(controller_report, sizeof(controller_report), controller_state)) {
         return;
     }
+    const auto filtered_battery = main_battery_filter.update(
+        ds5::dualsense_battery::Reading{
+            controller_state.battery_percent,
+            controller_state.raw_power_state
+        }
+    );
     battery_led_home_pressed = controller_state.home;
     battery_led_mute_pressed = controller_state.mute;
-    battery_led_last_percent = controller_state.battery_percent;
+    battery_led_last_percent = filtered_battery.percent;
     controller_output_policy_set_battery_status(
-        controller_state.battery_percent,
-        controller_state.raw_power_state
+        filtered_battery.percent,
+        filtered_battery.raw_power_state
     );
     poll_battery_led_indicator();
 
+    const uint32_t now = time_us_32();
     critical_section_enter_blocking(&report_cs);
     memcpy(interrupt_in_data, controller_report, sizeof(controller_report));
     interrupt_in_state = controller_state;
+    (void)host_input_queue.prune_stale(now, kHostInputStaleTimeoutUs);
     if (host_input_waiting_for_mount) {
         // No endpoint exists while the persona re-enumerates. Keep only the
         // latest state for the first mounted report, not a backlog.
@@ -712,7 +777,7 @@ static __attribute__((noinline, noclone)) void __not_in_flash_func(process_contr
             !host_input_retry_pending
             || !host_input_queue.refresh_retry(host_input_retry_state, controller_state)
         ) {
-            (void)host_input_queue.push(controller_state);
+            (void)host_input_queue.push(controller_state, packet.rx_timestamp_us);
         }
     }
     critical_section_exit(&report_cs);
@@ -748,6 +813,8 @@ void host_input_report_complete() {
     interrupt_loop();
 }
 
+static ds5::usb_control::ControlReportIsolation usb_control_report_isolation;
+
 static ds5::hid_validation::HidReportType to_hid_report_type(hid_report_type_t report_type) {
     switch (report_type) {
         case HID_REPORT_TYPE_INPUT:
@@ -764,8 +831,8 @@ static ds5::hid_validation::HidReportType to_hid_report_type(hid_report_type_t r
 // Invoked when received GET_REPORT control request
 // Application must fill buffer report's content and return its length.
 // Return zero will cause the stack to STALL request
-uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t report_type, uint8_t *buffer,
-                               uint16_t reqlen) {
+uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t report_type, uint8_t *host_buffer,
+                               uint16_t host_reqlen) {
     if (report_type == HID_REPORT_TYPE_INPUT && wake_on_lan_quiet_gate()) {
         return 0;
     }
@@ -785,20 +852,26 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
         active_persona,
         report_id,
         to_hid_report_type(report_type),
-        buffer,
-        reqlen
+        host_buffer,
+        host_reqlen
     );
     if (validation != ds5::hid_validation::HidReportValidationResult::Valid) {
-        ds5::hid_validation::note_rejected_outgoing(validation, report_id, reqlen);
+        ds5::hid_validation::note_rejected_outgoing(validation, report_id, host_reqlen);
         return 0;
     }
 
+    uint8_t *const buffer = usb_control_report_isolation.get_buffer();
+    const uint16_t reqlen = usb_control_report_isolation.clamped_get_capacity(host_reqlen);
+
     if (active_persona == HostPersonaModeDs4) {
+        uint16_t produced = 0;
         if (report_type == HID_REPORT_TYPE_INPUT) {
-            return ds4_copy_input_report_payload(report_id, buffer, reqlen);
+            produced = ds4_copy_input_report_payload(report_id, buffer, reqlen);
+            return usb_control_report_isolation.commit_get_response(host_buffer, host_reqlen, produced);
         }
         if (report_type == HID_REPORT_TYPE_FEATURE) {
-            return ds4_persona_get_feature_report(report_id, buffer, reqlen);
+            produced = ds4_persona_get_feature_report(report_id, buffer, reqlen);
+            return usb_control_report_isolation.commit_get_response(host_buffer, host_reqlen, produced);
         }
         return 0;
     }
@@ -827,10 +900,11 @@ uint16_t tud_hid_get_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t
         && bt_copy_feature_data(report_id, buffer, reqlen, &copy_len)
         && buffer != nullptr
     ) {
-        return copy_len;
+        return usb_control_report_isolation.commit_get_response(host_buffer, host_reqlen, copy_len);
     }
 
-    return dualsense_persona_get_feature_report(active_persona, report_id, buffer, reqlen);
+    const uint16_t fallback_len = dualsense_persona_get_feature_report(active_persona, report_id, buffer, reqlen);
+    return usb_control_report_isolation.commit_get_response(host_buffer, host_reqlen, fallback_len);
 }
 
 // Invoked when received SET_REPORT control request or
@@ -879,21 +953,30 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
 
     if (active_persona == HostPersonaModeDs4) {
         if (report_type == HID_REPORT_TYPE_FEATURE) {
-            ds4_persona_set_feature_report(report_id, buffer, bufsize);
+            uint16_t staged_len = 0;
+            uint8_t const *staged = usb_control_report_isolation.stage_set_request(
+                report_id,
+                false,
+                buffer,
+                bufsize,
+                staged_len
+            );
+            if (staged != nullptr) {
+                ds4_persona_set_feature_report(report_id, staged, staged_len);
+            }
             return;
         }
 
-        uint8_t output_report[64]{};
-        uint8_t const *output_data = buffer;
-        uint16_t output_len = bufsize;
-        if (report_id != 0) {
-            output_report[0] = report_id;
-            const uint16_t copy_len = static_cast<uint16_t>(std::min<uint16_t>(bufsize, sizeof(output_report) - 1));
-            if (copy_len > 0 && buffer != nullptr) {
-                memcpy(output_report + 1, buffer, copy_len);
-            }
-            output_data = output_report;
-            output_len = static_cast<uint16_t>(copy_len + 1);
+        uint16_t output_len = 0;
+        uint8_t const *output_data = usb_control_report_isolation.stage_set_request(
+            report_id,
+            report_id != 0,
+            buffer,
+            bufsize,
+            output_len
+        );
+        if (output_data == nullptr) {
+            return;
         }
 
         uint8_t payload[ds5::output::kCommonPayloadSize]{};
@@ -923,16 +1006,26 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
     uint16_t output_len = 0;
     uint8_t control_output_report[64]{};
     if (report_id == 0 && buffer != nullptr && bufsize > 0 && buffer[0] == 0x02) {
-        output_data = buffer;
-        output_len = bufsize;
+        output_data = usb_control_report_isolation.stage_set_request(
+            0,
+            false,
+            buffer,
+            bufsize,
+            output_len
+        );
     } else if (report_type == HID_REPORT_TYPE_OUTPUT && report_id == 0x02 && buffer != nullptr && bufsize > 0) {
         control_output_report[0] = report_id;
         const uint16_t copy_len = static_cast<uint16_t>(std::min<uint16_t>(bufsize, sizeof(control_output_report) - 1));
         memcpy(control_output_report + 1, buffer, copy_len);
-        output_data = control_output_report;
-        output_len = static_cast<uint16_t>(copy_len + 1);
+        output_data = usb_control_report_isolation.stage_set_request(
+            0,
+            false,
+            control_output_report,
+            static_cast<uint16_t>(copy_len + 1),
+            output_len
+        );
     }
-    if (output_data != nullptr) {
+    if (output_data != nullptr && output_len > 1) {
         usb_note_hid_output();
 #ifdef ENABLE_COMPANION
         companion_note_trigger_trace_report(CompanionTriggerTraceHost, output_data, output_len);
@@ -947,7 +1040,17 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
         || report_id == 0x62
         || report_id == 0x61
     ) {
-        set_feature_data(report_id,buffer,bufsize);
+        uint16_t staged_len = 0;
+        uint8_t const *staged = usb_control_report_isolation.stage_set_request(
+            report_id,
+            false,
+            buffer,
+            bufsize,
+            staged_len
+        );
+        if (staged != nullptr) {
+            set_feature_data(report_id, staged, staged_len);
+        }
         return;
     }
 }

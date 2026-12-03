@@ -136,12 +136,24 @@ add_executable(ds5-bridge
         src/controller_output_state.cpp
         src/haptics_test_signal.cpp
         src/output_scheduler.cpp
+        src/output_redundancy_filter.cpp
+        src/trigger_mode_transition.cpp
         src/ram_mem.c
         src/audio.cpp
         src/bt.cpp
         src/firmware_log.cpp
         src/ab_auto_rollback.cpp
         src/ab_auto_rollback_target.cpp
+        src/bt_acl_credits.cpp
+        src/bt_afh_monitor.cpp
+        src/bt_inquiry_filter.cpp
+        src/bt_input_sequence_filter.cpp
+        src/bt_l2cap_watchdog.cpp
+        src/bt_link_key_purge.cpp
+        src/bt_output_cadence.cpp
+        src/bt_radio_telemetry.cpp
+        src/bt_range_reconnect.cpp
+        src/bt_reconnect_backoff.cpp
         src/ab_boot_journal.cpp
         src/ab_boot_journal_flash.cpp
         src/brownout_guard.cpp
@@ -149,6 +161,7 @@ add_executable(ds5-bridge
         src/dma_pio_ring_drain.cpp
         src/fault_crumb_noinit.cpp
         src/hid_report_validator.cpp
+        src/profile_session_isolation.cpp
         src/flash_bounds_ops.cpp
         src/flash_slot_remap.cpp
         src/intercore_scratch_descriptors.cpp
@@ -162,6 +175,9 @@ add_executable(ds5-bridge
         src/stack_guard_m33_target.cpp
         src/thermal_guard.cpp
         src/thermal_guard_target.cpp
+        src/usb_control_report_isolation.cpp
+        src/volatile_purge.cpp
+        src/volatile_purge_target.cpp
         src/runtime_fail_fast.cpp
         src/watchdog_telemetry.cpp
         src/wake_on_lan.cpp
@@ -576,7 +592,7 @@ set_source_files_properties(src/ram_mem.c PROPERTIES COMPILE_OPTIONS
         "-fno-builtin;-fno-tree-loop-distribute-patterns"
 )
 
-target_compile_options(ds5-bridge PRIVATE -fsigned-char)
+target_compile_options(ds5-bridge PRIVATE -fsigned-char -Werror=double-promotion)
 target_compile_definitions(wdl_resampler PRIVATE
         WDL_RESAMPLE_TYPE=float
 )

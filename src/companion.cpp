@@ -25,9 +25,18 @@
 #include "keyboard_tap_sequencer.h"
 #include "mute_volume_gesture.h"
 #include "persona/host_persona.h"
+#include "controller_output_state.h"
 #include "profile_switch_gesture.h"
+#include "hid_frame_budget.h"
+#include "profile_session_isolation.h"
 #include "radial_deadzone.h"
+#include "micro_drift_guard.h"
+#include "button_debounce.h"
+#include "imu_filter.h"
+#include "imu_bias_calibrator.h"
+#include "trigger_input_conditioning.h"
 #include "trigger_motor_power.h"
+#include "volatile_purge.h"
 #include "wake_on_lan.h"
 #include "wake_on_lan_domain.h"
 #include "watchdog_telemetry.h"
@@ -188,6 +197,9 @@ enum CommandId : uint8_t {
     // Wake-on-LAN: the opcode is in value, its arguments in the payload. It
     // is queued here and run from the main loop (companion_wake_command_poll).
     CommandWakeOnLan = 0x57,
+    CommandReleaseBtForWiredHandoff = 0x58,
+    CommandBeginProfileSession = 0x59,
+    CommandSetCompetitiveFastPath = 0x5A,
 };
 
 enum AckResult : uint8_t {
@@ -374,6 +386,14 @@ bool speaker_volume_shortcut_enabled = false;
 bool edge_profile_switching_blocked = false;
 uint8_t left_stick_radial_deadzone_percent = 0;
 uint8_t right_stick_radial_deadzone_percent = 0;
+ds5::radial_deadzone::StickCalibrationConfig left_stick_calibration{};
+ds5::radial_deadzone::StickCalibrationConfig right_stick_calibration{};
+ds5::micro_drift_guard::MicroDriftGuard left_stick_drift_guard{};
+ds5::micro_drift_guard::MicroDriftGuard right_stick_drift_guard{};
+ds5::button_debounce::AsymmetricButtonDebouncer button_debouncer{};
+ds5::imu::ImuProcessor imu_processor{};
+ds5::imu::ImuBiasCalibrator imu_bias_calibrator{};
+ds5::trigger_input::TriggerInputConditioner trigger_input_conditioner{};
 bool shortcut_binding_last_pressed[kShortcutBindingCount]{};
 uint32_t shortcut_binding_last_step_us[kShortcutBindingCount]{};
 ds5::home_chord_gate::State home_chord_gate{};
@@ -391,6 +411,10 @@ uint32_t mute_led_flash_until_us = 0;
 bool classic_rumble_test_active = false;
 uint32_t classic_rumble_test_until_us = 0;
 ds5::profile_switch::ProfileSwitchGesture profile_switch_gesture;
+bool competitive_fast_path_enabled = false;
+bool competitive_shortcut_last_pressed = false;
+ds5::hid_budget::HidFrameBudgetMonitor hid_frame_budget_monitor;
+ds5::session::ProfileSessionIsolator profile_session_isolator;
 ds5::mute_volume::MuteVolumeGesture mute_volume_gesture;
 uint8_t trigger_effect_intensity_percent = 100;
 uint8_t adaptive_trigger_test_mode = kTriggerTestModeFeedback;
@@ -899,6 +923,16 @@ void restore_defaults() {
     edge_profile_switching_blocked = false;
     left_stick_radial_deadzone_percent = 0;
     right_stick_radial_deadzone_percent = 0;
+    left_stick_calibration = ds5::radial_deadzone::StickCalibrationConfig{};
+    right_stick_calibration = ds5::radial_deadzone::StickCalibrationConfig{};
+    left_stick_drift_guard.set_enabled(false);
+    right_stick_drift_guard.set_enabled(false);
+    left_stick_drift_guard.reset();
+    right_stick_drift_guard.reset();
+    button_debouncer.reset();
+    imu_processor.reset();
+    imu_bias_calibrator.reset();
+    trigger_input_conditioner.reset();
     std::fill(shortcut_binding_last_pressed, shortcut_binding_last_pressed + kShortcutBindingCount, false);
     std::fill(shortcut_binding_last_step_us, shortcut_binding_last_step_us + kShortcutBindingCount, 0);
     home_chord_gate = {};
@@ -1101,6 +1135,9 @@ void toggle_quiet_mode() {
 }
 
 void apply_profile_switch_flash_step(ds5::profile_switch::FlashStepResult const &step) {
+    if (competitive_fast_path_enabled) {
+        return;
+    }
     if (step.action == ds5::profile_switch::LedAction::SetColor) {
         bt_set_lightbar_temporary_color(step.color.r, step.color.g, step.color.b, 100);
     } else if (step.action == ds5::profile_switch::LedAction::Restore) {
@@ -1109,7 +1146,7 @@ void apply_profile_switch_flash_step(ds5::profile_switch::FlashStepResult const 
 }
 
 void profile_switch_flash_loop() {
-    if (!bt_is_controller_connected()) {
+    if (competitive_fast_path_enabled || !bt_is_controller_connected()) {
         return;
     }
     const uint32_t now_ms = to_ms_since_boot(get_absolute_time());
@@ -1759,6 +1796,8 @@ void adaptive_trigger_test_loop() {
     }
 }
 
+static ds5::dualsense_battery::BatteryHysteresisFilter companion_battery_filter;
+
 void get_battery(uint8_t &battery_percent, uint8_t &raw_power_state) {
     battery_percent = 255;
     raw_power_state = 0;
@@ -1773,12 +1812,14 @@ void get_battery(uint8_t &battery_percent, uint8_t &raw_power_state) {
     critical_section_exit(&companion_report_cs);
 
     if (!has_report || !bt_is_controller_connected()) {
+        companion_battery_filter.reset();
         return;
     }
 
-    const auto battery = ds5::dualsense_battery::decode_status(report[52]);
-    battery_percent = battery.percent;
-    raw_power_state = battery.raw_power_state;
+    const auto raw_battery = ds5::dualsense_battery::decode_status(report[52]);
+    const auto filtered = companion_battery_filter.update(raw_battery);
+    battery_percent = filtered.percent;
+    raw_power_state = filtered.raw_power_state;
 }
 
 uint16_t build_status(uint8_t *buffer, uint16_t reqlen) {
@@ -1899,7 +1940,9 @@ uint16_t build_device_identity(uint8_t *buffer, uint16_t reqlen) {
         (has_identity && identity.address_known ? 0x01 : 0x00)
         | (has_identity && identity.link_key_known ? 0x02 : 0x00)
         | (identity.controller_connected ? 0x04 : 0x00)
-        | (bt_pairing_active() ? 0x08 : 0x00);
+        | (bt_pairing_active() ? 0x08 : 0x00)
+        | (bt_stale_link_key_purged() ? 0x10 : 0x00)
+        | (bt_assisted_repairing_active() ? 0x20 : 0x00);
     buffer[8] = has_identity && identity.link_key_known ? identity.link_key_type : 0;
     if (has_identity) {
         write_ascii(buffer + 9, 18, identity.address);
@@ -1936,6 +1979,27 @@ uint16_t build_reset_evidence(uint8_t *buffer, uint16_t reqlen) {
     write_u32(buffer + 15, snapshot.prior_detail);
     write_u32(buffer + 19, to_ms_since_boot(get_absolute_time()));
     ds5::fault_crumb::fault_crumb_write_reset_evidence_tail(buffer, COMPANION_PAYLOAD_SIZE);
+    return COMPANION_PAYLOAD_SIZE;
+}
+
+uint16_t build_radio_telemetry(uint8_t *buffer, uint16_t reqlen) {
+    if (reqlen < COMPANION_PAYLOAD_SIZE) {
+        return 0;
+    }
+
+    memset(buffer, 0, COMPANION_PAYLOAD_SIZE);
+    write_magic_and_version(buffer);
+    ds5::bt::BtRadioTelemetrySnapshot snapshot{};
+    bt_get_radio_telemetry(&snapshot);
+    ds5::bt::encode_radio_telemetry_fields(
+        snapshot,
+        bt_is_controller_connected(),
+        buffer
+    );
+    const auto hid_budget = hid_frame_budget_monitor.snapshot();
+    buffer[34] = hid_budget.overrun_alert ? 1 : 0;
+    write_u32(buffer + 35, hid_budget.max_duration_us);
+    write_u32(buffer + 39, hid_budget.overrun_count);
     return COMPANION_PAYLOAD_SIZE;
 }
 
@@ -2698,8 +2762,16 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             }
 
         case CommandResetAdaptiveTriggers:
-            if (value != 0) {
+            if (value > 1) {
                 set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            if (value == 1) {
+                adaptive_trigger_test_active = false;
+                clear_persistent_trigger_effect();
+                clear_cached_game_trigger_effects();
+                bt_reset_adaptive_triggers();
+                set_ack(command_id, sequence, AckOk);
                 return;
             }
             if (game_trigger_update_recent() && !persistent_trigger_effect_any_active()) {
@@ -2837,6 +2909,8 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
             }
             left_stick_radial_deadzone_percent = buffer[10];
             right_stick_radial_deadzone_percent = buffer[11];
+            left_stick_calibration.inner_deadzone_percent = buffer[10];
+            right_stick_calibration.inner_deadzone_percent = buffer[11];
             settings_revision++;
             set_ack(command_id, sequence, AckOk);
             return;
@@ -2946,6 +3020,52 @@ void handle_command(uint8_t const *buffer, uint16_t bufsize) {
                 set_ack(command_id, sequence, AckNotConnected);
                 return;
             }
+            set_ack(command_id, sequence, AckOk);
+            return;
+
+        case CommandReleaseBtForWiredHandoff:
+            if (value != 0) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            if (!bt_disconnect_with_intent(BtControllerDisconnectIntentWiredHandoff)) {
+                set_ack(command_id, sequence, AckNotConnected);
+                return;
+            }
+            set_ack(command_id, sequence, AckOk);
+            return;
+
+        case CommandBeginProfileSession: {
+            const uint32_t payload_profile_id = (bufsize >= 14)
+                ? (static_cast<uint32_t>(buffer[10])
+                   | (static_cast<uint32_t>(buffer[11]) << 8)
+                   | (static_cast<uint32_t>(buffer[12]) << 16)
+                   | (static_cast<uint32_t>(buffer[13]) << 24))
+                : 0u;
+            const uint32_t profile_id = (payload_profile_id != 0u)
+                ? payload_profile_id
+                : static_cast<uint32_t>(value);
+            const bool force_scrub = (bufsize >= 15) && (buffer[14] != 0);
+            if (profile_session_isolator.begin_profile_session(profile_id, force_scrub)) {
+                reset_adaptive_trigger_test();
+                clear_cached_game_trigger_effects();
+                lightbar_override_enabled = false;
+                profile_switch_gesture.reset();
+                controller_output_state_isolate_profile_session();
+                bt_reset_adaptive_triggers();
+                bt_restore_saved_lightbar_color();
+            }
+            set_ack(command_id, sequence, AckOk);
+            return;
+        }
+
+        case CommandSetCompetitiveFastPath:
+            if (value > 1) {
+                set_ack(command_id, sequence, AckInvalidValue);
+                return;
+            }
+            companion_set_competitive_fast_path_enabled(value == 1);
+            settings_revision++;
             set_ack(command_id, sequence, AckOk);
             return;
 
@@ -3533,7 +3653,9 @@ void companion_loop() {
         // chord window, on the next controller session.
         home_chord_gate = {};
         profile_switch_gesture.reset();
+        profile_session_isolator.reset();
         mute_volume_gesture.reset();
+        competitive_shortcut_last_pressed = false;
     }
     controller_was_connected = controller_connected;
     audio_test_haptics_loop();
@@ -3550,6 +3672,11 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
         return;
     }
 
+    if (!competitive_fast_path_enabled) {
+        button_debouncer.filter_dualsense_report(report, len, time_us_32());
+        trigger_input_conditioner.apply_dualsense_report(report, len);
+    }
+
     critical_section_enter_blocking(&companion_report_cs);
     memcpy(last_raw_stick_axes, report, sizeof(last_raw_stick_axes));
     have_raw_stick_sample = true;
@@ -3558,6 +3685,19 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
 
     // Before chords and remapping, so sequence presses trigger nothing else.
     filter_bootloader_confirmation_buttons(report);
+
+    const bool competitive_combo_pressed = ((report[9] & kHomeButtonBit) != 0)
+        && ((report[8] & (kL3ButtonBit | kR3ButtonBit)) == (kL3ButtonBit | kR3ButtonBit));
+    if (competitive_combo_pressed && !competitive_shortcut_last_pressed) {
+        companion_set_competitive_fast_path_enabled(!competitive_fast_path_enabled);
+        settings_revision++;
+        report[9] &= static_cast<uint8_t>(~kHomeButtonBit);
+    }
+    competitive_shortcut_last_pressed = competitive_combo_pressed;
+
+    if (competitive_fast_path_enabled) {
+        return;
+    }
 
     bool home_pressed = (report[9] & kHomeButtonBit) != 0;
     const bool touchpad_pressed = (report[9] & kTouchpadButtonBit) != 0;
@@ -3583,6 +3723,15 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
     }
     if (profile_switch_result.toggle_triggered) {
         const auto next_profile = hardware_profile_toggle();
+        (void)profile_session_isolator.begin_profile_session(
+            static_cast<uint32_t>(next_profile) + 1u,
+            true
+        );
+        reset_adaptive_trigger_test();
+        clear_cached_game_trigger_effects();
+        lightbar_override_enabled = false;
+        controller_output_state_isolate_profile_session();
+        bt_reset_adaptive_triggers();
         const auto color = ds5::hardware_profile::led_color_for_profile(next_profile);
         apply_profile_switch_flash_step(
             profile_switch_gesture.start_flash({color.r, color.g, color.b}, now_ms)
@@ -3658,20 +3807,24 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
 
     mute_button_last_pressed = mute_pressed;
     apply_button_remap(report, len);
-    const auto left_stick = ds5::radial_deadzone::apply(
-        report[0],
-        report[1],
-        left_stick_radial_deadzone_percent
+    const auto left_unguarded = left_stick_drift_guard.process(report[0], report[1]);
+    const auto right_unguarded = right_stick_drift_guard.process(report[2], report[3]);
+    const auto left_stick = ds5::radial_deadzone::apply_calibrated(
+        left_unguarded.x,
+        left_unguarded.y,
+        left_stick_calibration
     );
-    const auto right_stick = ds5::radial_deadzone::apply(
-        report[2],
-        report[3],
-        right_stick_radial_deadzone_percent
+    const auto right_stick = ds5::radial_deadzone::apply_calibrated(
+        right_unguarded.x,
+        right_unguarded.y,
+        right_stick_calibration
     );
     report[0] = left_stick.x;
     report[1] = left_stick.y;
     report[2] = right_stick.x;
     report[3] = right_stick.y;
+    imu_bias_calibrator.process_dualsense_report(report, len);
+    imu_processor.process_dualsense_report(report, len);
 }
 
 void companion_update_controller_report(uint8_t const *report, uint16_t len) {
@@ -3924,6 +4077,8 @@ uint16_t companion_get_report(uint8_t report_id, hid_report_type_t report_type, 
             return build_bootloader_authorization(buffer, reqlen);
         case COMPANION_REPORT_RESET_EVIDENCE:
             return build_reset_evidence(buffer, reqlen);
+        case COMPANION_REPORT_RADIO_TELEMETRY:
+            return build_radio_telemetry(buffer, reqlen);
 #if DS5_TRIGGER_TRACE_ENABLED
         case COMPANION_REPORT_TRIGGER_TRACE:
             return build_trigger_trace(buffer, reqlen);
@@ -3952,4 +4107,66 @@ void companion_set_report(uint8_t report_id, hid_report_type_t report_type, uint
 
 bool companion_profile_switch_flash_active() {
     return profile_switch_gesture.is_flash_active();
+}
+
+bool companion_is_competitive_fast_path_enabled() {
+    return competitive_fast_path_enabled;
+}
+
+void companion_set_competitive_fast_path_enabled(bool enabled) {
+    if (competitive_fast_path_enabled == enabled) {
+        return;
+    }
+    competitive_fast_path_enabled = enabled;
+    home_chord_gate = {};
+    profile_switch_gesture.reset();
+    mute_volume_gesture.reset();
+    if (!enabled && bt_is_controller_connected()) {
+        bt_restore_saved_lightbar_color();
+    }
+}
+
+void companion_record_hid_frame_duration(uint32_t start_us, uint32_t end_us) {
+    const bool overrun = hid_frame_budget_monitor.record_frame_timestamps(
+        start_us,
+        end_us,
+        competitive_fast_path_enabled
+    );
+    if (overrun) {
+        const auto snap = hid_frame_budget_monitor.snapshot();
+        if (snap.overrun_count == 1u || (snap.overrun_count % 64u) == 0u) {
+            firmware_log_printf(
+                "[HID] frame budget overrun: %lu us (budget=%lu us, max=%lu us, count=%lu)\n",
+                static_cast<unsigned long>(snap.last_duration_us),
+                static_cast<unsigned long>(snap.budget_us),
+                static_cast<unsigned long>(snap.max_duration_us),
+                static_cast<unsigned long>(snap.overrun_count)
+            );
+        }
+    }
+}
+
+void companion_purge_volatile_secrets(bool full_reset) {
+    ds5::volatile_purge::secure_zero(pending_wake_command, sizeof(pending_wake_command));
+    wake_command_pending = false;
+    ds5::volatile_purge::secure_zero(&bootloader_confirmation_state, sizeof(bootloader_confirmation_state));
+
+    if (full_reset) {
+        ds5::volatile_purge::secure_zero(&bootloader_auth_state, sizeof(bootloader_auth_state));
+    } else {
+        ds5::volatile_purge::secure_zero(&bootloader_auth_state.pending, sizeof(bootloader_auth_state.pending));
+        bootloader_auth_state.enrollment_pending = false;
+        bootloader_auth_state.challenge_active = false;
+        ds5::volatile_purge::secure_zero(bootloader_auth_state.nonce, sizeof(bootloader_auth_state.nonce));
+        bootloader_auth_state.challenge_id = 0;
+        ds5::volatile_purge::secure_zero(
+            bootloader_auth_state.physical_confirmation_sequence,
+            sizeof(bootloader_auth_state.physical_confirmation_sequence)
+        );
+        bootloader_auth_state.physical_confirmation_purpose =
+            ds5::bootloader_authorization::PhysicalConfirmationPurpose::None;
+        bootloader_auth_state.physical_confirmation_confirmed = false;
+        bootloader_auth_state.physical_confirmation_progress = 0;
+        bootloader_auth_state.physical_confirmation_mistakes = 0;
+    }
 }

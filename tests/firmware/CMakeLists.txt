@@ -158,6 +158,27 @@ add_executable(flash_bounds_guard_test
 target_include_directories(flash_bounds_guard_test PRIVATE ../../src)
 add_test(NAME flash_bounds_guard_test COMMAND flash_bounds_guard_test)
 
+add_executable(trigger_mode_transition_test
+    trigger_mode_transition_test.cpp
+    ../../src/trigger_mode_transition.cpp
+)
+target_include_directories(trigger_mode_transition_test PRIVATE ../../src)
+add_test(NAME trigger_mode_transition_test COMMAND trigger_mode_transition_test)
+
+add_executable(led_current_limiter_test
+    led_current_limiter_test.cpp
+    ../../src/controller_output_policy.cpp
+)
+target_include_directories(led_current_limiter_test PRIVATE ../../src)
+add_test(NAME led_current_limiter_test COMMAND led_current_limiter_test)
+
+add_executable(output_redundancy_filter_test
+    output_redundancy_filter_test.cpp
+    ../../src/output_redundancy_filter.cpp
+)
+target_include_directories(output_redundancy_filter_test PRIVATE ../../src)
+add_test(NAME output_redundancy_filter_test COMMAND output_redundancy_filter_test)
+
 add_executable(ab_boot_journal_test
     ab_boot_journal_test.cpp
     ../../src/ab_boot_journal.cpp
@@ -299,6 +320,113 @@ add_executable(hid_report_validator_test
 )
 target_include_directories(hid_report_validator_test PRIVATE ../../src)
 add_test(NAME hid_report_validator_test COMMAND hid_report_validator_test)
+
+add_executable(volatile_purge_test
+    volatile_purge_test.cpp
+    ../../src/volatile_purge.cpp
+)
+target_include_directories(volatile_purge_test PRIVATE ../../src)
+add_test(NAME volatile_purge_test COMMAND volatile_purge_test)
+
+add_executable(usb_control_report_isolation_test
+    usb_control_report_isolation_test.cpp
+    ../../src/usb_control_report_isolation.cpp
+)
+target_include_directories(usb_control_report_isolation_test PRIVATE ../../src)
+add_test(NAME usb_control_report_isolation_test COMMAND usb_control_report_isolation_test)
+
+add_executable(bt_link_key_purge_test
+    bt_link_key_purge_test.cpp
+    ../../src/bt_link_key_purge.cpp
+)
+target_include_directories(bt_link_key_purge_test PRIVATE ../../src)
+add_test(NAME bt_link_key_purge_test COMMAND bt_link_key_purge_test)
+
+add_executable(bt_inquiry_filter_test
+    bt_inquiry_filter_test.cpp
+    ../../src/bt_inquiry_filter.cpp
+)
+target_include_directories(bt_inquiry_filter_test PRIVATE ../../src)
+add_test(NAME bt_inquiry_filter_test COMMAND bt_inquiry_filter_test)
+
+add_executable(bt_afh_monitor_test
+    bt_afh_monitor_test.cpp
+    ../../src/bt_afh_monitor.cpp
+)
+target_include_directories(bt_afh_monitor_test PRIVATE ../../src)
+add_test(NAME bt_afh_monitor_test COMMAND bt_afh_monitor_test)
+
+add_executable(bt_output_cadence_test
+    bt_output_cadence_test.cpp
+    ../../src/bt_output_cadence.cpp
+)
+target_include_directories(bt_output_cadence_test PRIVATE ../../src)
+add_test(NAME bt_output_cadence_test COMMAND bt_output_cadence_test)
+
+add_executable(bt_l2cap_watchdog_test
+    bt_l2cap_watchdog_test.cpp
+    ../../src/bt_l2cap_watchdog.cpp
+)
+target_include_directories(bt_l2cap_watchdog_test PRIVATE ../../src)
+add_test(NAME bt_l2cap_watchdog_test COMMAND bt_l2cap_watchdog_test)
+
+add_executable(bt_acl_credits_test
+    bt_acl_credits_test.cpp
+    ../../src/bt_acl_credits.cpp
+)
+target_include_directories(bt_acl_credits_test PRIVATE ../../src)
+add_test(NAME bt_acl_credits_test COMMAND bt_acl_credits_test)
+
+add_executable(bt_range_reconnect_test
+    bt_range_reconnect_test.cpp
+    ../../src/bt_range_reconnect.cpp
+)
+target_include_directories(bt_range_reconnect_test PRIVATE ../../src)
+add_test(NAME bt_range_reconnect_test COMMAND bt_range_reconnect_test)
+
+add_executable(bt_input_sequence_filter_test
+    bt_input_sequence_filter_test.cpp
+    ../../src/bt_input_sequence_filter.cpp
+)
+target_include_directories(bt_input_sequence_filter_test PRIVATE ../../src)
+add_test(NAME bt_input_sequence_filter_test COMMAND bt_input_sequence_filter_test)
+
+add_executable(bt_reconnect_backoff_test
+    bt_reconnect_backoff_test.cpp
+    ../../src/bt_reconnect_backoff.cpp
+)
+target_include_directories(bt_reconnect_backoff_test PRIVATE ../../src)
+add_test(NAME bt_reconnect_backoff_test COMMAND bt_reconnect_backoff_test)
+
+add_executable(bt_radio_telemetry_test
+    bt_radio_telemetry_test.cpp
+    ../../src/bt_radio_telemetry.cpp
+    ../../src/bt_afh_monitor.cpp
+    ../../src/bt_output_cadence.cpp
+)
+target_include_directories(bt_radio_telemetry_test PRIVATE ../../src)
+add_test(NAME bt_radio_telemetry_test COMMAND bt_radio_telemetry_test)
+
+add_executable(dualsense_battery_hysteresis_test
+    dualsense_battery_hysteresis_test.cpp
+)
+target_include_directories(dualsense_battery_hysteresis_test PRIVATE ../../src)
+add_test(NAME dualsense_battery_hysteresis_test COMMAND dualsense_battery_hysteresis_test)
+
+add_executable(profile_session_isolation_test
+    profile_session_isolation_test.cpp
+    ../../src/profile_session_isolation.cpp
+    ../../src/controller_output_state.cpp
+    ../../src/controller_output_policy.cpp
+)
+target_include_directories(profile_session_isolation_test PRIVATE ../../src)
+add_test(NAME profile_session_isolation_test COMMAND profile_session_isolation_test)
+
+add_executable(hid_frame_budget_test
+    hid_frame_budget_test.cpp
+)
+target_include_directories(hid_frame_budget_test PRIVATE ../../src)
+add_test(NAME hid_frame_budget_test COMMAND hid_frame_budget_test)
 
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test

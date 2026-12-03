@@ -70,6 +70,7 @@ export interface GameProfile {
   rightStickRadialDeadzonePercent: number;
   pollingRateMode: PollingRateMode;
   hostPersonaMode: HostPersonaMode | null;
+  competitiveFastPath?: boolean;
 }
 
 export type PresetCatalogSource = 'embedded' | 'cache-up-to-date' | 'update-available';
@@ -277,7 +278,38 @@ export interface BridgeDiagnostics {
   feedbackTraceDroppedCount: number;
   audioStatus: AudioStatusPayload | null;
   learnedGameExecutable?: string | null;
+  lastGamePresetMatch?: GamePresetMatchLogEntry | null;
+  gamePresetMatchLogs?: GamePresetMatchLogEntry[];
+  protocolCompatibility?: ProtocolCompatibilityState | null;
   ipcHealth?: IpcHealthCounters;
+}
+
+export interface ProtocolCompatibilityState {
+  negotiatedProtocolVersion: string;
+  companionProtocolVersion: string;
+  rollbackDetected: boolean;
+  degradedCompatibilityMode: boolean;
+  unsupportedFeatures: string[];
+  reason: string | null;
+}
+
+export type GamePresetMatchRuleKind =
+  | 'steam-app-id'
+  | 'executable-name'
+  | 'executable-alias'
+  | 'normalized-title'
+  | 'emulator-rom-title'
+  | 'foreground-title'
+  | 'manual-selection';
+
+export interface GamePresetMatchLogEntry {
+  timestamp: string;
+  rule: GamePresetMatchRuleKind;
+  matchedValue: string;
+  profileId: string;
+  profileName: string;
+  presetId: string | null;
+  source: 'steam-scan' | 'drive-scan' | 'process-poll' | 'catalog-reconcile' | 'manual';
 }
 
 export interface IpcHealthCounters {

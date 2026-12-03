@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "nvs_wear_ring.h"
+#include "calibration_nvs_store.h"
 
 using ds5::nvs_wear::NvsLoadStatus;
 using ds5::nvs_wear::NvsWearPorts;
@@ -105,5 +106,45 @@ int main() {
     assert(ring.load(kTestTag, loaded.data(), loaded.size(), default_cfg.data()) ==
            NvsLoadStatus::FallbackDefault);
     assert(loaded == default_cfg);
+
+    // CRC-32-validated calibration table save/load in isolated NVS partition.
+    ds5::calibration_store::CalibrationNvsStore cal_store(make_ports(nvs));
+    ds5::calibration_store::CalibrationTable custom{};
+    custom.left_stick.inner_deadzone_percent = 12u;
+    custom.left_stick.outer_deadzone_percent = 8u;
+    custom.left_stick.center_offset_x = -3;
+    custom.left_stick.quadrant_gain_milli[0] = 1120u;
+    custom.right_stick.quadrant_gain_milli[2] = 940u;
+    custom.left_drift.enabled = true;
+    custom.left_drift.window_radius = 5u;
+    custom.left_drift.settle_samples = 48u;
+    custom.triggers.l2_deadzone = 6u;
+    custom.triggers.r2_hair_trigger_threshold = 18u;
+    custom.imu_bias.enabled = true;
+    custom.imu_bias.stillness_samples = 128u;
+
+    assert(cal_store.save(custom));
+
+    ds5::calibration_store::CalibrationTable restored{};
+    assert(cal_store.load(restored) == NvsLoadStatus::Ok);
+    assert(restored.left_stick.inner_deadzone_percent == 12u);
+    assert(restored.left_stick.outer_deadzone_percent == 8u);
+    assert(restored.left_stick.center_offset_x == -3);
+    assert(restored.left_stick.quadrant_gain_milli[0] == 1120u);
+    assert(restored.right_stick.quadrant_gain_milli[2] == 940u);
+    assert(restored.left_drift.enabled);
+    assert(restored.left_drift.window_radius == 5u);
+    assert(restored.left_drift.settle_samples == 48u);
+    assert(restored.triggers.l2_deadzone == 6u);
+    assert(restored.triggers.r2_hair_trigger_threshold == 18u);
+    assert(restored.imu_bias.enabled);
+    assert(restored.imu_bias.stillness_samples == 128u);
+
+    // Corrupt a payload byte in NVS -> CRC-32 mismatch forces fallback to safe defaults.
+    nvs.bytes[20] ^= 0x5Au;
+    assert(cal_store.load(restored) == NvsLoadStatus::FallbackDefault);
+    assert(restored.left_stick.inner_deadzone_percent == 0u);
+    assert(restored.left_stick.quadrant_gain_milli[0] == 1000u);
+    assert(!restored.left_drift.enabled);
     return 0;
 }

@@ -13,6 +13,7 @@
 #include "pico/bootrom_constants.h"
 #include "pico/flash.h"
 #include "pico/platform.h"
+#include "volatile_purge_target.h"
 
 namespace ds5::ab_rollback {
 namespace {
@@ -121,6 +122,7 @@ uint32_t slot_physical_base(JournalSlot slot) {
 }
 
 [[noreturn]] void reboot_to_slot(JournalSlot slot) {
+    (void)ds5::volatile_purge::run_target_volatile_purge(ds5::volatile_purge::PurgeReason::RollbackReboot);
     const uint32_t target_addr = XIP_BASE + slot_physical_base(slot);
     (void)rom_reboot(
         REBOOT2_FLAG_REBOOT_TYPE_FLASH_UPDATE | REBOOT2_FLAG_NO_RETURN_ON_SUCCESS,

@@ -81,9 +81,10 @@ class ControllerInputDeliveryQueue {
     static_assert(Capacity > 0);
 
 public:
-    [[nodiscard]] ControllerInputPushResult push(BridgeControllerState const &state) {
+    [[nodiscard]] ControllerInputPushResult push(BridgeControllerState const &state, uint32_t now_us = 0) {
         if (!empty() && controller_input_transition_equivalent(at(size_ - 1), state)) {
             at(size_ - 1) = state;
+            at_time(size_ - 1) = now_us;
             return ControllerInputPushResult::CoalescedContinuousState;
         }
         auto result = ControllerInputPushResult::Enqueued;
@@ -91,10 +92,32 @@ public:
             // The incoming state differs from the full tail. Keep the tail's
             // edge: drop the oldest report instead.
             remove_front();
+            ++capacity_drops_;
             result = ControllerInputPushResult::DroppedOldestTransition;
         }
-        at(size_++) = state;
+        at(size_) = state;
+        at_time(size_) = now_us;
+        ++size_;
         return result;
+    }
+
+    // Drops queued transitions whose age exceeds max_age_us when the USB host
+    // temporarily stops polling the IN endpoint (polling stall).
+    std::size_t prune_stale(uint32_t now_us, uint32_t max_age_us) {
+        if (max_age_us == 0u) {
+            return 0u;
+        }
+        std::size_t dropped = 0u;
+        while (!empty()) {
+            const uint32_t age_us = static_cast<uint32_t>(now_us - at_time(0));
+            if (age_us < max_age_us) {
+                break;
+            }
+            remove_front();
+            ++dropped;
+            ++stale_drops_;
+        }
+        return dropped;
     }
 
     // A rejected transfer is still unsent. Refresh it only when no transition
@@ -110,11 +133,14 @@ public:
         return true;
     }
 
-    [[nodiscard]] bool pop_front(BridgeControllerState &state) {
+    [[nodiscard]] bool pop_front(BridgeControllerState &state, uint32_t *enqueued_at_us = nullptr) {
         if (empty()) {
             return false;
         }
         state = at(0);
+        if (enqueued_at_us != nullptr) {
+            *enqueued_at_us = at_time(0);
+        }
         remove_front();
         return true;
     }
@@ -131,10 +157,14 @@ public:
     [[nodiscard]] bool empty() const { return size_ == 0; }
     [[nodiscard]] std::size_t size() const { return size_; }
     [[nodiscard]] static constexpr std::size_t capacity() { return Capacity; }
+    [[nodiscard]] uint32_t stale_drops() const { return stale_drops_; }
+    [[nodiscard]] uint32_t capacity_drops() const { return capacity_drops_; }
 
 private:
     BridgeControllerState &at(std::size_t index) { return entries_[(head_ + index) % Capacity]; }
     BridgeControllerState const &at(std::size_t index) const { return entries_[(head_ + index) % Capacity]; }
+    uint32_t &at_time(std::size_t index) { return enqueued_at_us_[(head_ + index) % Capacity]; }
+    uint32_t at_time(std::size_t index) const { return enqueued_at_us_[(head_ + index) % Capacity]; }
 
     void remove_front() {
         head_ = (head_ + 1) % Capacity;
@@ -142,8 +172,11 @@ private:
     }
 
     std::array<BridgeControllerState, Capacity> entries_{};
+    std::array<uint32_t, Capacity> enqueued_at_us_{};
     std::size_t head_ = 0;
     std::size_t size_ = 0;
+    uint32_t stale_drops_ = 0;
+    uint32_t capacity_drops_ = 0;
 };
 
 } // namespace ds5

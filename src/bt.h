@@ -7,6 +7,7 @@
 #define DS5_BRIDGE_BT_H
 
 #include <cstdint>
+#include "bt_radio_telemetry.h"
 
 enum CHANNEL_TYPE {
     INTERRUPT,
@@ -23,6 +24,7 @@ enum BtControllerDisconnectIntent : uint8_t {
     BtControllerDisconnectIntentNone = 0,
     BtControllerDisconnectIntentSleep = 1,
     BtControllerDisconnectIntentIdleTimeout = 2,
+    BtControllerDisconnectIntentWiredHandoff = 3,
 };
 
 struct BtDeviceIdentitySnapshot {
@@ -45,6 +47,10 @@ bool bt_is_controller_connected();
 uint8_t bt_controller_type();
 int8_t bt_get_signal_strength();
 bool bt_has_signal_strength();
+int8_t bt_get_smoothed_signal_strength();
+bool bt_afh_band_degraded();
+uint8_t bt_afh_active_channel_count();
+void bt_get_radio_telemetry(ds5::bt::BtRadioTelemetrySnapshot *snapshot);
 bool bt_disconnect();
 bool bt_disconnect_with_intent(BtControllerDisconnectIntent intent);
 bool bt_expected_disconnect_pending();
@@ -61,6 +67,8 @@ bool bt_forget_pairings();
 bool bt_forget_pairing(uint8_t address[6]);
 bool bt_get_device_identity(BtDeviceIdentitySnapshot *snapshot);
 bool bt_pairing_active();
+bool bt_stale_link_key_purged();
+bool bt_assisted_repairing_active();
 bool bt_set_idle_disconnect_timeout_minutes(uint16_t minutes);
 uint16_t bt_idle_disconnect_timeout_minutes();
 void bt_write(uint8_t* data,uint16_t len);
@@ -159,5 +167,6 @@ void bt_output_service_after_usb();
 bool bt_copy_feature_data(uint8_t report_id, uint8_t *buffer, uint16_t capacity, uint16_t *copied);
 void init_feature();
 void set_feature_data(uint8_t reportId, uint8_t const* data,uint16_t len);
+void bt_purge_volatile_link_keys(bool full_reset);
 
 #endif //DS5_BRIDGE_BT_H

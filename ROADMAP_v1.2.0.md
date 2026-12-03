@@ -98,7 +98,7 @@
 - `[V]` **015** `[FW][Alpha]` Marquage des zones purement données en SRAM (`.bss`, piles, tas, buffers DMA, zone `no-init`, alignées sur 32 octets) en non exécutables (`XN`) via MPU, sans affecter les ~323 Ko de code `.data` exécutés en SRAM.
 - `[V]` **016** `[FW][Alpha]` Réservation d'un bloc SRAM `no-init` protégé par CRC-32 pour conserver les registres de faute (`HARDFAULT`, `MEMMANAGE`, `WATCHDOG`) après redémarrage.
 - `[V]` **017** `[FW][Alpha]` Verrouillage de l'absence d'allocation dynamique (`malloc`/`new`) après l'initialisation système pour éliminer la fragmentation du tas.
-- `[ ]` **018** `[FW][Beta]` Purge volatile explicite des clés de liaison Bluetooth et données sensibles en SRAM avant mise en veille ou réinitialisation logicielle.
+- `[V]` **018** `[FW][Beta]` Purge volatile explicite des clés de liaison Bluetooth et données sensibles en SRAM avant mise en veille ou réinitialisation logicielle.
 
 ### 3.3 Sous-lot 1C — Déterminisme Inter-Cœurs, DMA/PIO, Horloges & Alimentation (`FW` — Jalon `Alpha`)
 - `[V]` **019** `[FW][Alpha]` Alignement strict sur 32 bits (`alignas(4)`) et vérification de bornes des descripteurs et tampons `DMA` / `PIO`.
@@ -137,37 +137,37 @@
 - `[V]` **044** `[RADIO][Alpha]` Récupération silencieuse et réinitialisation ciblée des endpoints USB en cas de condition `STALL` répétée ou erreur `Babble`.
 - `[V]` **045** `[RADIO][Alpha]` Purge complète des requêtes USB en attente et files d'entrée/audio en vol lors d'une déconnexion physique ou d'une ré-énumération hôte.
 - `[E]` **046** `[RADIO][Beta]` Gestion complète de l'état `USB Suspend` et `Selective Suspend` Windows avec mise en veille ordonnée des flux haptiques/radio *(déjà en `v1.1.0` : `usb.cpp` `tud_suspend_cb` / `usb_pm_poll`)*.
-- `[ ]` **047** `[RADIO][Beta]` Réveil propre sur événement `USB Resume` avec réinitialisation explicite des pointeurs d'anneaux et synchronisation d'état vers l'hôte.
-- `[ ]` **048** `[RADIO][Beta]` Protection contre la saturation de la file de sortie USB HID (vieillissement/drop borné) lorsque l'hôte cesse temporairement d'interroger l'endpoint (`polling stall`).
-- `[ ]` **049** `[RADIO][Beta]` Isolation des tampons pour les requêtes de contrôle USB `GET_REPORT` / `SET_REPORT` simultanées au flux interruptif haute fréquence.
+- `[V]` **047** `[RADIO][Beta]` Réveil propre sur événement `USB Resume` avec réinitialisation explicite des pointeurs d'anneaux et synchronisation d'état vers l'hôte.
+- `[V]` **048** `[RADIO][Beta]` Protection contre la saturation de la file de sortie USB HID (vieillissement/drop borné) lorsque l'hôte cesse temporairement d'interroger l'endpoint (`polling stall`).
+- `[V]` **049** `[RADIO][Beta]` Isolation des tampons pour les requêtes de contrôle USB `GET_REPORT` / `SET_REPORT` simultanées au flux interruptif haute fréquence.
 - `[ ]` **050** `[RADIO][Beta]` Vérification de cohérence des descripteurs USB et chaînes d'identification sur réveils répétés de veille PC (`S3` / `Modern Standby`).
 
 ### 4.2 Sous-lot 2B — Appairage Bluetooth, L2CAP & Résilience 2,4 GHz (`RADIO` — Jalon `Beta`)
 - `[E]` **051** `[RADIO][Beta]` Détection d'échec d'authentification Bluetooth lié à une clé de liaison (`Link Key`) obsolète lorsque la manette a été ré-appairée sur PS5/PC entre-temps *(déjà en `v1.1.0` : `bt.cpp` `AUTHENTICATION_PIN_OR_KEY_MISSING`)*.
-- `[ ]` **052** `[RADIO][Beta]` Notification explicite vers le Companion lors de la purge d'une clé obsolète et bascule en mode ré-appairage assisté.
-- `[ ]` **053** `[RADIO][Beta]` Filtrage des périphériques lors du scan d'appairage par préfixe d'adresse matérielle (`OUI` Sony) et signature EIR/HID DualSense.
-- `[ ]` **054** `[RADIO][Beta]` Seuil minimal de puissance signal (`RSSI`) à l'appairage pour éviter d'accrocher une manette voisine distante.
-- `[ ]` **055** `[RADIO][Beta]` Surveillance basse fréquence / hors trafic critique de la carte des canaux `AFH` (si exposée par le firmware `CYW43439`) et détection de dégradation sur la bande 2,4 GHz.
-- `[ ]` **056** `[RADIO][Beta]` Adaptation dynamique de la cadence des rapports de sortie non critiques lorsque les indicateurs locaux de perte/retransmission Bluetooth (`l2cap_send` / `Link Quality`) dépassent un seuil d'alerte.
-- `[ ]` **057** `[RADIO][Beta]` Surveillance de canal `L2CAP` bloqué et purge des tampons de réassemblage lorsqu'une trame fragmentée reste incomplète.
+- `[V]` **052** `[RADIO][Beta]` Notification explicite vers le Companion lors de la purge d'une clé obsolète et bascule en mode ré-appairage assisté.
+- `[V]` **053** `[RADIO][Beta]` Filtrage des périphériques lors du scan d'appairage par préfixe d'adresse matérielle (`OUI` Sony) et signature EIR/HID DualSense.
+- `[V]` **054** `[RADIO][Beta]` Seuil minimal de puissance signal (`RSSI`) à l'appairage pour éviter d'accrocher une manette voisine distante.
+- `[V]` **055** `[RADIO][Beta]` Surveillance basse fréquence / hors trafic critique de la carte des canaux `AFH` (si exposée par le firmware `CYW43439`) et détection de dégradation sur la bande 2,4 GHz.
+- `[V]` **056** `[RADIO][Beta]` Adaptation dynamique de la cadence des rapports de sortie non critiques lorsque les indicateurs locaux de perte/retransmission Bluetooth (`l2cap_send` / `Link Quality`) dépassent un seuil d'alerte.
+- `[V]` **057** `[RADIO][Beta]` Surveillance de canal `L2CAP` bloqué et purge des tampons de réassemblage lorsqu'une trame fragmentée reste incomplète.
 - `[ ]` **058** `[RADIO][Beta]` Validation systématique de longueur exacte (`78 o`) et du `CRC-32` des trames Bluetooth DualSense (`0x31`) entrantes avant application (après vérification sur révisions DualSense/Edge).
 - `[E]` **059** `[RADIO][Beta]` *Pacing* bidirectionnel des paquets `ACL` afin d'empêcher les trames de sortie haptique/LED d'étouffer les rapports d'entrée 500–1000 Hz *(déjà en `v1.1.0` : `bt_output_send_dispatcher.h`, `output_scheduler.cpp`)*.
-- `[ ]` **060** `[RADIO][Beta]` Suivi applicatif des crédits de paquets en vol (`in-flight ACL credits`, marge réservée au canal contrôle) pour prévenir l'épuisement des tampons internes de `BTstack` / `CYW43439`.
+- `[V]` **060** `[RADIO][Beta]` Suivi applicatif des crédits de paquets en vol (`in-flight ACL credits`, marge réservée au canal contrôle) pour prévenir l'épuisement des tampons internes de `BTstack` / `CYW43439`.
 - `[E]` **061** `[RADIO][Beta]` Gestion propre de l'ouverture/fermeture des canaux `L2CAP` contrôle (`PSM 0x0011`) et interruption (`PSM 0x0013`) en cas de déconnexion asymétrique *(déjà en `v1.1.0` : `bt.cpp`)*.
-- `[ ]` **062** `[RADIO][Beta]` Reconnexion rapide et ordonnée après coupure de portée radio avec remise à zéro immédiate des entrées USB et bascule propre vers *bridge-only*.
-- `[ ]` **063** `[RADIO][Beta]` Détection et élimination des trames d'entrée dupliquées ou hors séquence grâce au compteur de trame DualSense.
-- `[ ]` **064** `[RADIO][Beta]` Protection contre les tempêtes de reconnexion Bluetooth (temporisation progressive bornée entre tentatives en cas de rejet répété).
-- `[ ]` **065** `[RADIO][Beta]` Exposition d'indicateurs de qualité de lien radio (RSSI lissé, compteurs de perte/retransmission, état AFH) dans la télémétrie sans injecter de gigue en jeu actif.
+- `[V]` **062** `[RADIO][Beta]` Reconnexion rapide et ordonnée après coupure de portée radio avec remise à zéro immédiate des entrées USB et bascule propre vers *bridge-only*.
+- `[V]` **063** `[RADIO][Beta]` Détection et élimination des trames d'entrée dupliquées ou hors séquence grâce au compteur de trame DualSense.
+- `[V]` **064** `[RADIO][Beta]` Protection contre les tempêtes de reconnexion Bluetooth (temporisation progressive bornée entre tentatives en cas de rejet répété).
+- `[V]` **065** `[RADIO][Beta]` Exposition d'indicateurs de qualité de lien radio (RSSI lissé, compteurs de perte/retransmission, état AFH) dans la télémétrie sans injecter de gigue en jeu actif.
 
 ### 4.3 Sous-lot 2C — Transport Hybride & Alimentation Contrôleur (`RADIO` — Jalon `Beta`)
 - `[E]` **066** `[RADIO][Beta]` Détection du branchement d'un câble USB-C de charge sur la manette pendant une session sans fil sans perte de contrôle *(déjà en `v1.1.0` : `dualsense_input_decoder.cpp`, `dualsense_battery_status.h`)*.
-- `[ ]` **067** `[RADIO][Beta]` Arbitrage déterministe entre liaison Bluetooth active et bascule filaire directe sur PC via détection Windows côté `Companion` et commande de bascule *bridge-only* / libération BT.
-- `[ ]` **068** `[RADIO][Beta]` Filtrage par hystérésis du pourcentage et de l'état de charge batterie DualSense pour supprimer les oscillations d'alerte batterie faible.
+- `[V]` **067** `[RADIO][Beta]` Arbitrage déterministe entre liaison Bluetooth active et bascule filaire directe sur PC via détection Windows côté `Companion` et commande de bascule *bridge-only* / libération BT.
+- `[V]` **068** `[RADIO][Beta]` Filtrage par hystérésis du pourcentage et de l'état de charge batterie DualSense pour supprimer les oscillations d'alerte batterie faible.
 - `[E]` **069** `[RADIO][Beta]` Sécurité de réduction/extinction des moteurs/gâchettes lorsque la batterie de la manette passe sous le seuil critique de protection *(déjà en `v1.1.0` : `dualsense_battery_status.h`, `controller_output_policy.cpp`)*.
 - `[E]` **070** `[RADIO][Beta]` Réinitialisation automatique des actionneurs de la manette en cas de perte prolongée de battement de cœur (`heartbeat`, 175 ms) avec l'hôte PC *(déjà en `v1.1.0` : `haptics_watchdog.h`, `controller_output_policy.cpp`)*.
-- `[ ]` **071** `[RADIO][Beta]` Isolation des états de session multi-profils pour éviter toute fuite d'état de gâchette ou LED lors d'un changement de profil à la volée.
+- `[V]` **071** `[RADIO][Beta]` Isolation des états de session multi-profils pour éviter toute fuite d'état de gâchette ou LED lors d'un changement de profil à la volée.
 - `[E]` **072** `[RADIO][Beta]` Validation des bornes de fréquence de *polling* USB HID (`bInterval`) exposées à Windows selon le mode actif *(déjà en `v1.1.0` : `usb.cpp`, `usb_descriptors.c`)*.
-- `[ ]` **073** `[RADIO][Beta]` Synchronisation de l'horodatage de réception HID (`time_us_32`) avec l'horloge monotone du pont pour mesurer la gigue de transport RX→USB.
+- `[V]` **073** `[RADIO][Beta]` Synchronisation de l'horodatage de réception HID (`time_us_32`) avec l'horloge monotone du pont pour mesurer la gigue de transport RX→USB.
 - `[E]` **074** `[RADIO][Beta]` Traitement dédié des trames de statut étendu DualSense (jack casque, micro, état chargeur) sans perturber le chemin d'entrée principal *(déjà en `v1.1.0` : `dualsense_input_decoder.cpp`, `main.cpp`)*.
 - `[ ]` **075** `[RADIO][RC]` Validation d'endurance radio multi-heures sur banc physique sous saturation Wi-Fi 2,4 GHz sans perte de synchronisation ni fuite mémoire.
 
@@ -177,34 +177,34 @@
 
 ### 5.1 Sous-lot 3A — Fidélité des Entrées & Calibration (`RADIO` — Jalon `Beta`)
 - `[E]` **076** `[RADIO][Beta]` Calibration radiale des sticks analogiques avec correction d'excentricité et normalisation circulaire sans déformation diagonale *(déjà en `v1.1.0` : `radial_deadzone.h`, `companion.cpp`)*.
-- `[ ]` **077** `[RADIO][Beta]` Compensation fine par quadrant et zones mortes interne/externe configurables sans perte de résolution utile.
-- `[ ]` **078** `[RADIO][Beta]` Option d'anti-dérive dynamique légère (*micro-drift guard*) désactivable instantanément pour les joueurs souhaitant un signal brut.
-- `[ ]` **079** `[RADIO][Beta]` Filtrage anti-rebond asymétrique sub-milliseconde sur les boutons numériques (front d'appui immédiat, filtrage au relâchement).
+- `[V]` **077** `[RADIO][Beta]` Compensation fine par quadrant et zones mortes interne/externe configurables sans perte de résolution utile.
+- `[V]` **078** `[RADIO][Beta]` Option d'anti-dérive dynamique légère (*micro-drift guard*) désactivable instantanément pour les joueurs souhaitant un signal brut.
+- `[V]` **079** `[RADIO][Beta]` Filtrage anti-rebond asymétrique sub-milliseconde sur les boutons numériques (front d'appui immédiat, filtrage au relâchement).
 - `[E]` **080** `[RADIO][Beta]` Préservation intégrale de la résolution 12 bits et des deux points de contact du pavé tactile capacitif (`Touchpad`) *(déjà en `v1.1.0` : `dualsense_input_decoder.cpp` `read_touch_point`)*.
 - `[E]` **081** `[RADIO][Beta]` Synchronisation bidirectionnelle fidèle du bouton `Mute` matériel de la DualSense et de son témoin lumineux *(déjà en `v1.1.0` : `refresh_mute_led_policy`, `mute_volume_gesture.h`)*.
-- `[ ]` **082** `[RADIO][Beta]` Normalisation et filtrage optionnel des axes gyroscopiques et accéléromètres (`IMU`) sans ajout de latence de phase en mode brut.
-- `[ ]` **083** `[RADIO][Beta]` Calibration automatique du biais au repos des capteurs inertiels lors des phases d'immobilité détectées.
-- `[ ]` **084** `[RADIO][Beta]` Validation de cohérence des valeurs analogiques `L2` / `R2` brutes et respect des seuils de déclenchement rapide (*hair-trigger*).
-- `[ ]` **085** `[RADIO][Beta]` Sauvegarde et chargement validé par CRC-32 des tables de calibration personnalisées dans la partition NVS fixe isolée.
+- `[V]` **082** `[RADIO][Beta]` Normalisation et filtrage optionnel des axes gyroscopiques et accéléromètres (`IMU`) sans ajout de latence de phase en mode brut.
+- `[V]` **083** `[RADIO][Beta]` Calibration automatique du biais au repos des capteurs inertiels lors des phases d'immobilité détectées.
+- `[V]` **084** `[RADIO][Beta]` Validation de cohérence des valeurs analogiques `L2` / `R2` brutes et respect des seuils de déclenchement rapide (*hair-trigger*).
+- `[V]` **085** `[RADIO][Beta]` Sauvegarde et chargement validé par CRC-32 des tables de calibration personnalisées dans la partition NVS fixe isolée.
 
 ### 5.2 Sous-lot 3B — Gâchettes Adaptatives, LED & Atomicité de Sortie (`RADIO` — Jalon `Beta`)
-- `[ ]` **086** `[RADIO][Beta]` Validation stricte des paramètres de force, position et fréquence envoyés aux moteurs des gâchettes adaptatives `L2` / `R2` (y compris passthrough jeu `0x31`).
-- `[ ]` **087** `[RADIO][Beta]` Bornage de sécurité près des butées mécaniques extrêmes des gâchettes pour limiter l'usure des engrenages et la chauffe.
-- `[ ]` **088** `[RADIO][Beta]` Transition douce bornée en fréquence de trames `0x31` lors du changement de mode de gâchette pour éviter les à-coups mécaniques sans saturer `L2CAP`.
-- `[ ]` **089** `[RADIO][Beta]` Limiteur de courant et d'intensité globale des `LED RVB` et indicateurs joueurs en fonction du niveau de batterie et du mode d'alimentation.
+- `[V]` **086** `[RADIO][Beta]` Validation stricte des paramètres de force, position et fréquence envoyés aux moteurs des gâchettes adaptatives `L2` / `R2` (y compris passthrough jeu `0x31`).
+- `[V]` **087** `[RADIO][Beta]` Bornage de sécurité près des butées mécaniques extrêmes des gâchettes pour limiter l'usure des engrenages et la chauffe.
+- `[V]` **088** `[RADIO][Beta]` Transition douce bornée en fréquence de trames `0x31` lors du changement de mode de gâchette pour éviter les à-coups mécaniques sans saturer `L2CAP`.
+- `[V]` **089** `[RADIO][Beta]` Limiteur de courant et d'intensité globale des `LED RVB` et indicateurs joueurs en fonction du niveau de batterie et du mode d'alimentation.
 - `[E]` **090** `[RADIO][Beta]` Regroupement atomique (*coalescing*) des mises à jour `LED`, indicateurs joueurs, vibration et gâchettes dans un unique rapport `0x31` *(déjà en `v1.1.0` : `bt.cpp` `merge_state_output_locked`)*.
-- `[ ]` **091** `[RADIO][Beta]` Suppression des envois redondants lorsqu'aucun paramètre de sortie (`LED`, gâchette, haptique) n'a évolué depuis la dernière trame acquittée.
-- `[ ]` **092** `[RADIO][Beta]` Priorisation des changements d'état de gâchettes sur les animations LED cosmétiques en cas de congestion radio (`output_scheduler.cpp`).
-- `[ ]` **093** `[RADIO][Beta]` Profils de gâchettes par défaut sécurisés et réinitialisation immédiate à résistance nulle via `CommandResetAdaptiveTriggers` lors de la fermeture d'un jeu détectée par `Companion`.
-- `[ ]` **094** `[RADIO][Beta]` Protection contre les oscillations rapides de consigne de gâchette induites par des seuils de télémétrie bruités.
+- `[V]` **091** `[RADIO][Beta]` Suppression des envois redondants lorsqu'aucun paramètre de sortie (`LED`, gâchette, haptique) n'a évolué depuis la dernière trame acquittée.
+- `[V]` **092** `[RADIO][Beta]` Priorisation des changements d'état de gâchettes sur les animations LED cosmétiques en cas de congestion radio (`output_scheduler.cpp`).
+- `[V]` **093** `[RADIO][Beta]` Profils de gâchettes par défaut sécurisés et réinitialisation immédiate à résistance nulle via `CommandResetAdaptiveTriggers` lors de la fermeture d'un jeu détectée par `Companion`.
+- `[V]` **094** `[RADIO][Beta]` Protection contre les oscillations rapides de consigne de gâchette induites par des seuils de télémétrie bruités.
 - `[ ]` **095** `[RADIO][Beta]` Lecture diagnostique non bloquante des octets d'état mécanique rapportés des gâchettes (après vérification sur révisions DualSense/Edge).
 
 ### 5.3 Sous-lot 3C — Mode Compétitif & Chemin Rapide (`FW` — Jalon `Beta` / `RC`)
-- `[ ]` **096** `[FW][Beta]` Mode compétitif `Zero-DSP / Direct-Register Fast-Path` court-circuitant tout traitement secondaire (`chords`, deadzones, gestes) sur la chaîne d'entrée.
-- `[ ]` **097** `[FW][Beta]` Désactivation automatique des animations LED et effets cosmétiques gourmands en bande passante lorsque le mode compétitif est engagé.
-- `[ ]` **098** `[FW][Beta]` Garantie d'absence de calcul flottant sur le chemin critique compétitif `Fast-Path` (et absence de `double` soft-float sur le chemin standard utilisant la FPU matérielle).
-- `[ ]` **099** `[FW][Beta]` Garantie d'un budget d'exécution déterministe par trame HID (`time_us_32`) avec alerte télémétrique en cas de dépassement.
-- `[ ]` **100** `[FW][Beta]` Bascule instantanée et sans coupure d'état entre mode standard et mode compétitif via raccourci ou profil de jeu.
+- `[V]` **096** `[FW][Beta]` Mode compétitif `Zero-DSP / Direct-Register Fast-Path` court-circuitant tout traitement secondaire (`chords`, deadzones, gestes) sur la chaîne d'entrée.
+- `[V]` **097** `[FW][Beta]` Désactivation automatique des animations LED et effets cosmétiques gourmands en bande passante lorsque le mode compétitif est engagé.
+- `[V]` **098** `[FW][Beta]` Garantie d'absence de calcul flottant sur le chemin critique compétitif `Fast-Path` (et absence de `double` soft-float sur le chemin standard utilisant la FPU matérielle).
+- `[V]` **099** `[FW][Beta]` Garantie d'un budget d'exécution déterministe par trame HID (`time_us_32`) avec alerte télémétrique en cas de dépassement.
+- `[V]` **100** `[FW][Beta]` Bascule instantanée et sans coupure d'état entre mode standard et mode compétitif via raccourci ou profil de jeu.
 - `[E]` **101** `[RADIO][Beta]` Inhibition configurable des retours haptiques audio en mode tournoi tout en conservant les entrées brutes à fréquence maximale *(déjà en `v1.1.0` : `companion.cpp` `audio_set_quiet_mode`)*.
 - `[ ]` **102** `[FW][RC]` Mesure comparative de latence et de gigue bout-en-bout entre mode standard et `Fast-Path` sur banc de test.
 - `[ ]` **103** `[RADIO][RC]` Validation d'absence de perte d'appui court (< 8 ms) sur boutons et gâchettes en cadence rapide.
@@ -232,17 +232,17 @@
 - `[V]` **117** `[AUDIO][Alpha]` Gestion transparente des changements de fréquence d'échantillonnage ou de format de mixage en cours de session (44,1 / 48 / 96 kHz).
 - `[V]` **118** `[AUDIO][Alpha]` Surveillance continue du niveau de remplissage (`AudioClient.CurrentPadding`) du tampon de sortie pour maintenir la latence dans une fenêtre cible étroite.
 - `[E]` **119** `[AUDIO][Beta]` Adaptation propre lorsqu'une application tierce prend le contrôle exclusif (`Exclusive Mode`) d'un périphérique audio *(déjà en `v1.1.0` : `WasapiResilienceGuard.cs`, `Program.cs`)*.
-- `[ ]` **120** `[AUDIO][Beta]` Compatibilité avec les moteurs de spatialisation Windows (`Windows Sonic`, `Dolby Atmos`, `DTS Headphone:X`, y compris formats > 8 canaux) sans perte ni saturation de canaux.
-- `[ ]` **121** `[AUDIO][Beta]` Protection de la session `AudioHelper` contre les effets d'atténuation automatique des communications Windows (`Communication Ducking` via `SetDuckingPreference`) en respectant la limite native de capture loopback.
+- `[V]` **120** `[AUDIO][Beta]` Compatibilité avec les moteurs de spatialisation Windows (`Windows Sonic`, `Dolby Atmos`, `DTS Headphone:X`, y compris formats > 8 canaux) sans perte ni saturation de canaux.
+- `[V]` **121** `[AUDIO][Beta]` Protection de la session `AudioHelper` contre les effets d'atténuation automatique des communications Windows (`Communication Ducking` via `SetDuckingPreference`) en respectant la limite native de capture loopback.
 - `[E]` **122** `[AUDIO][Beta]` Garde anti-bouclage (`loopback feedback-loop guard`) empêchant toute capture récursive d'une sortie virtuelle liée au pont *(déjà en `v1.1.0` : `Program.cs`, `EndpointManager.IsKnownBridgeEndpoint`)*.
-- `[ ]` **123** `[AUDIO][Beta]` Normalisation bornée du volume maître Windows (gain max ≤ +24 dB et seuil de silence) pour conserver une intensité haptique cohérente sans amplifier le bruit de fond.
+- `[V]` **123** `[AUDIO][Beta]` Normalisation bornée du volume maître Windows (gain max ≤ +24 dB et seuil de silence) pour conserver une intensité haptique cohérente sans amplifier le bruit de fond.
 - `[E]` **124** `[AUDIO][Beta]` Conversion propre des flux multicanaux (`5.1` / `7.1`) vers les canaux haptiques gauche/droite avec pondération des graves (`LFE`) *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `DownmixToStereoWithLfe`)*.
-- `[ ]` **125** `[AUDIO][Beta]` Détection et assainissement immédiat des valeurs numériques anormales (`NaN`, `Infinity` via `float.IsFinite`, en plus des dénormaux) en entrée de flux audio.
-- `[ ]` **126** `[AUDIO][Beta]` Rééchantillonnage léger sans allocation (interpolation linéaire/cubique) lorsque la cadence de capture diffère de la cadence cible du moteur haptique.
-- `[ ]` **127** `[AUDIO][Beta]` Gestion propre de la mise en veille et sortie de veille Windows (`SystemEvents.PowerModeChanged`) sur les sessions WASAPI ouvertes.
-- `[ ]` **128** `[AUDIO][Beta]` Sélection explicite et mémorisée d'un périphérique de capture secondaire lorsque l'utilisateur sépare l'audio du jeu et le chat vocal.
-- `[ ]` **129** `[AUDIO][Beta]` Exposition d'indicateurs temps réel de santé audio (format actif, `CurrentPadding`, discontinuités, état de session) vers le Companion.
-- `[ ]` **130** `[AUDIO][Beta]` Réinitialisation automatique des états de filtres (`HapticsDspPipeline.Reset()`) lors d'une discontinuité de trames signalée par WASAPI (`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`).
+- `[V]` **125** `[AUDIO][Beta]` Détection et assainissement immédiat des valeurs numériques anormales (`NaN`, `Infinity` via `float.IsFinite`, en plus des dénormaux) en entrée de flux audio.
+- `[V]` **126** `[AUDIO][Beta]` Rééchantillonnage léger sans allocation (interpolation linéaire/cubique) lorsque la cadence de capture diffère de la cadence cible du moteur haptique.
+- `[V]` **127** `[AUDIO][Beta]` Gestion propre de la mise en veille et sortie de veille Windows (`SystemEvents.PowerModeChanged`) sur les sessions WASAPI ouvertes.
+- `[V]` **128** `[AUDIO][Beta]` Sélection explicite et mémorisée d'un périphérique de capture secondaire lorsque l'utilisateur sépare l'audio du jeu et le chat vocal.
+- `[V]` **129** `[AUDIO][Beta]` Exposition d'indicateurs temps réel de santé audio (format actif, `CurrentPadding`, discontinuités, état de session) vers le Companion.
+- `[V]` **130** `[AUDIO][Beta]` Réinitialisation automatique des états de filtres (`HapticsDspPipeline.Reset()`) lors d'une discontinuité de trames signalée par WASAPI (`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`).
 - `[ ]` **131** `[AUDIO][RC]` Campagne d'endurance audio de 4 heures sur banc physique avec bascules répétées casque USB / DAC / HDMI / Bluetooth.
 - `[ ]` **132** `[AUDIO][RC]` Vérification d'absence totale de fuite de handles OS et d'objets COM après 100 cycles de réattachement périphérique in-process.
 - `[ ]` **133** `[AUDIO][RC]` Validation du comportement sous forte charge GPU/CPU en jeu réel sans craquement ni décrochage de la boucle audio.
@@ -255,27 +255,27 @@
 
 ### 7.1 Sous-lot 5A — Filtrage, Séparation Spectrale & Protection VCM (`AUDIO` — Jalon `Beta`)
 - `[E]` **136** `[AUDIO][Beta]` Filtre passe-haut `DC-Blocker` IIR à phase minimale pour supprimer toute composante continue et protéger les bobines VCM *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` Butterworth 2e ordre 27,5 Hz)*.
-- `[ ]` **137** `[AUDIO][Beta]` *Crossover* dual-band IIR dans `HapticsDspPipeline.cs` séparant les impacts sub-bass (< 80–120 Hz) des micro-textures médiums avec contrôle de gain indépendant par bande.
+- `[V]` **137** `[AUDIO][Beta]` *Crossover* dual-band IIR dans `HapticsDspPipeline.cs` séparant les impacts sub-bass (< 80–120 Hz) des micro-textures médiums avec contrôle de gain indépendant par bande.
 - `[E]` **138** `[AUDIO][Beta]` Utilisation de filtres IIR à phase minimale pour préserver la raideur des fronts d'attaque sans pré-écho temporel *(déjà en `v1.1.0` : `HapticsDspPipeline.cs`, `speaker_dsp.h`)*.
 - `[E]` **139** `[AUDIO][Beta]` Limiteur d'excursion et de crête calibré sur la réponse mécanique des actionneurs VCM de la DualSense pour éviter la saturation et le talonnage *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `SoftKneeLimit`, `Program.cs` `SoftClipUnit`)*.
-- `[ ]` **140** `[AUDIO][Beta]` Protection thermique logicielle des actionneurs VCM par intégration de puissance moyenne glissante (`RMS²`) sur fenêtre longue.
+- `[V]` **140** `[AUDIO][Beta]` Protection thermique logicielle des actionneurs VCM par intégration de puissance moyenne glissante (`RMS²`) sur fenêtre longue.
 - `[E]` **141** `[AUDIO][Beta]` Détecteur d'enveloppe transitoire rapide accentuant les impacts courts (tirs, chocs, pas) sans relever le bruit de fond continu *(déjà en `v1.1.0` : `Program.cs` `FollowHapticsEnvelope` + `HapticsEnvelopePunch`)*.
 - `[E]` **142** `[AUDIO][Beta]` Courbe de compression dynamique douce (*soft-knee*) maintenant la lisibilité des détails faibles tout en contenant les explosions *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `SoftKneeLimit` 0.70f / 0.95f)*.
 - `[E]` **143** `[AUDIO][Beta]` Séparation stéréo gauche/droite dédiée aux deux actionneurs VCM pour restituer la latéralisation des impacts *(déjà en `v1.1.0` : `HapticsDspPipeline.cs`, `Program.cs`)*.
-- `[ ]` **144** `[AUDIO][Beta]` Égalisation paramétrique légère (biquads IIR pré-calculés, zero-allocation) compensant les résonances propres du châssis de la DualSense.
+- `[V]` **144** `[AUDIO][Beta]` Égalisation paramétrique légère (biquads IIR pré-calculés, zero-allocation) compensant les résonances propres du châssis de la DualSense.
 - `[E]` **145** `[AUDIO][Beta]` Seuil de bruit intelligent (*noise gate* à relâchement progressif) coupant tout bourdonnement résiduel pendant les écrans de chargement silencieux *(déjà en `v1.1.0` : `Program.cs` `HapticsGateThreshold`)*.
 
 ### 7.2 Sous-lot 5B — Alignement Temporel, Transitions & Contrôle (`AUDIO` — Jalon `Beta` / `RC`)
-- `[ ]` **146** `[AUDIO][Beta]` Compensation de délai acoustique réglable (0 à 150 ms, `0 ms` par défaut, tampon statique ~58 Ko pré-alloué au démarrage) pour aligner la sensation haptique avec le retard audio TV/casque sans fil.
-- `[ ]` **147** `[AUDIO][Beta]` Tampon à ligne à retard sans allocation (`BoundedLatencyRingBuffer` étendu) avec interpolation/crossfade court garantissant une modification fluide du délai sans clic audio.
-- `[ ]` **148** `[AUDIO][Beta]` Rampes de fondu sans clic (`fade-in / fade-out` 5–10 ms) lors de chaque démarrage, pause, changement de profil ou coupure de lien manette.
-- `[ ]` **149** `[AUDIO][Beta]` Interpolation douce des coefficients de filtres et des gains lors de l'édition en direct des curseurs dans le Companion.
-- `[ ]` **150** `[AUDIO][Beta]` Réaction immédiate à l'état du lien propagé par `Radio-HID-Transport` / `Companion` (arrêt propre de l'émission haptique dès déconnexion ou mise en veille USB).
-- `[ ]` **151** `[AUDIO][Beta]` Adaptation automatique de la dynamique de sortie selon le mode de transport actif (`USB` pleine bande vs `Bluetooth` sous contrainte de débit).
+- `[V]` **146** `[AUDIO][Beta]` Compensation de délai acoustique réglable (0 à 150 ms, `0 ms` par défaut, tampon statique ~58 Ko pré-alloué au démarrage) pour aligner la sensation haptique avec le retard audio TV/casque sans fil.
+- `[V]` **147** `[AUDIO][Beta]` Tampon à ligne à retard sans allocation (`BoundedLatencyRingBuffer` étendu) avec interpolation/crossfade court garantissant une modification fluide du délai sans clic audio.
+- `[V]` **148** `[AUDIO][Beta]` Rampes de fondu sans clic (`fade-in / fade-out` 5–10 ms) lors de chaque démarrage, pause, changement de profil ou coupure de lien manette.
+- `[V]` **149** `[AUDIO][Beta]` Interpolation douce des coefficients de filtres et des gains lors de l'édition en direct des curseurs dans le Companion.
+- `[V]` **150** `[AUDIO][Beta]` Réaction immédiate à l'état du lien propagé par `Radio-HID-Transport` / `Companion` (arrêt propre de l'émission haptique dès déconnexion ou mise en veille USB).
+- `[V]` **151** `[AUDIO][Beta]` Adaptation automatique de la dynamique de sortie selon le mode de transport actif (`USB` pleine bande vs `Bluetooth` sous contrainte de débit).
 - `[E]` **152** `[AUDIO][Beta]` Mode de prévisualisation / test haptique calibré permettant de vérifier chaque bande VCM depuis l'interface sans jeu lancé *(déjà en `v1.1.0` : `Program.cs` `AudioHelperTestHaptics`, `audio.cpp`)*.
 - `[E]` **153** `[AUDIO][Beta]` Protection contre la double excitation simultanée lorsque le jeu émet déjà une vibration HID standard et que le mode audio-haptique est actif *(déjà en `v1.1.0` : `audio.cpp` `audio_haptics_replace_active`, `controller_output_policy.cpp`)*.
-- `[ ]` **154** `[AUDIO][Beta]` Export basse cadence (10–20 Hz, zero-allocation) de métriques de crête et de réduction de gain (RMS / Peak / Limiter) pour le vumètre de diagnostic Companion.
-- `[ ]` **155** `[AUDIO][Beta]` Chargement et validation des bornes de sécurité sur tous les paramètres DSP reçus depuis un preset du catalogue.
+- `[V]` **154** `[AUDIO][Beta]` Export basse cadence (10–20 Hz, zero-allocation) de métriques de crête et de réduction de gain (RMS / Peak / Limiter) pour le vumètre de diagnostic Companion.
+- `[V]` **155** `[AUDIO][Beta]` Chargement et validation des bornes de sécurité sur tous les paramètres DSP reçus depuis un preset du catalogue.
 - `[ ]` **156** `[AUDIO][RC]` Évaluation perceptive sur scénarios variés (FPS, course, action-RPG, cinématiques) pour valider l'absence de fatigue ou de saturation.
 - `[ ]` **157** `[AUDIO][RC]` Vérification de la neutralité temporelle des transitions de profil en pleine action.
 - `[ ]` **158** `[AUDIO][RC]` Contrôle de non-dérive des états internes des filtres IIR sur sessions continues de plusieurs heures.
@@ -288,27 +288,27 @@
 
 ### 8.1 Sous-lot 6A — Détection de Jeux Compatible Anti-Cheat (`COMP` — Jalon `Beta`)
 - `[E]` **161** `[COMP][Beta]` Détection de jeux par inspection passive en lecture seule des métadonnées publiques de processus et chemins d'exécutables (zéro injection DLL, zéro hook, zéro ouverture de handle intrusif) *(déjà en `v1.1.0` : `ForegroundGameDetector.cs` `PROCESS_QUERY_LIMITED_INFORMATION`)*.
-- `[ ]` **162** `[COMP][Beta]` Résolution multi-critères étendue par *launchers* (`Steam` AppID / manifestes ACF, `Epic Games`, `Battle.net`, `EA App`, `Riot Client`, `HoYoverse`, `GOG`) pour distinguer le jeu réel de son lanceur.
+- `[V]` **162** `[COMP][Beta]` Résolution multi-critères étendue par *launchers* (`Steam` AppID / manifestes ACF, `Epic Games`, `Battle.net`, `EA App`, `Riot Client`, `HoYoverse`, `GOG`) pour distinguer le jeu réel de son lanceur.
 - `[E]` **163** `[COMP][Beta]` Correspondance par empreinte de chemin normalisé et nom d'exécutable enfant afin d'éviter les faux positifs sur des processus génériques (`Launcher.exe`, `UnityCrashHandler`) *(déjà en `v1.1.0` : `game-library-scanner.ts` `NON_GAME_EXE_PATTERN`)*.
-- `[ ]` **164** `[COMP][Beta]` Arbitrage déterministe multi-instances basé sur la fenêtre au premier plan (`foreground window`) avec hystérésis temporelle (1,5–2 s) lors des Alt-Tab rapides.
-- `[ ]` **165** `[COMP][Beta]` Retour automatique vers le profil par défaut (et émission du reset gâchettes `093`) à la fermeture propre ou brutale du processus de jeu suivi (`IsProcessAlive`).
+- `[V]` **164** `[COMP][Beta]` Arbitrage déterministe multi-instances basé sur la fenêtre au premier plan (`foreground window`) avec hystérésis temporelle (1,5–2 s) lors des Alt-Tab rapides.
+- `[V]` **165** `[COMP][Beta]` Retour automatique vers le profil par défaut (et émission du reset gâchettes `093`) à la fermeture propre ou brutale du processus de jeu suivi (`IsProcessAlive`).
 - `[E]` **166** `[COMP][Beta]` Liste d'exclusion explicite des processus système et utilitaires afin d'alléger le cycle de scrutation passive *(déjà en `v1.1.0` : `game-library-scanner.ts` `IGNORED_SYSTEM_EXECUTABLES`)*.
-- `[ ]` **167** `[COMP][Beta]` Cadencement adaptatif de la détection passive (intervalle allongé lorsque le PC est inactif ou en veille via `powerMonitor`).
+- `[V]` **167** `[COMP][Beta]` Cadencement adaptatif de la détection passive (intervalle allongé lorsque le PC est inactif ou en veille via `powerMonitor`).
 - `[E]` **168** `[COMP][Beta]` Mode de verrouillage manuel d'un profil permettant de forcer un preset indépendamment de la détection automatique *(déjà en `v1.1.0` : `profile-selection-coordinator.ts`)*.
 - `[ ]` **169** `[COMP][Beta]` Audit de conformité anti-cheat sur banc réel confirmant l'absence totale d'alerte ou d'appel API suspect vis-à-vis de `Vanguard`, `Easy Anti-Cheat`, `BattlEye` et `Ricochet`.
-- `[ ]` **170** `[COMP][Beta]` Journalisation claire dans le Companion de la règle exacte ayant déclenché l'association d'un jeu à un preset.
+- `[V]` **170** `[COMP][Beta]` Journalisation claire dans le Companion de la règle exacte ayant déclenché l'association d'un jeu à un preset.
 
 ### 8.2 Sous-lot 6B — Catalogue 2 050+ Presets & Sécurité des Mises à Jour (`COMP` — Jalon `Beta`)
-- `[ ]` **171** `[COMP][Beta]` Vérification cryptographique du manifeste de catalogue (`Ed25519` + `SHA-256`, signature CI `update-game-presets.yml` et clé publique embarquée) avant l'application de toute mise à jour locale ou distante.
-- `[ ]` **172** `[COMP][Beta]` *Rollback* atomique vers le catalogue `last-known-good` validé en cas d'échec de signature, de schéma invalide ou d'archive incomplète.
-- `[ ]` **173** `[COMP][Beta]` Mécanisme de *pinning* du profil actif pendant une session de jeu en cours lors d'une mise à jour à chaud du catalogue de 2 050+ presets (`PresetCatalogUpdater` ↔ `ProfileSelectionCoordinator`).
+- `[V]` **171** `[COMP][Beta]` Vérification cryptographique du manifeste de catalogue (`Ed25519` + `SHA-256`, signature CI `update-game-presets.yml` et clé publique embarquée) avant l'application de toute mise à jour locale ou distante.
+- `[V]` **172** `[COMP][Beta]` *Rollback* atomique vers le catalogue `last-known-good` validé en cas d'échec de signature, de schéma invalide ou d'archive incomplète.
+- `[V]` **173** `[COMP][Beta]` Mécanisme de *pinning* du profil actif pendant une session de jeu en cours lors d'une mise à jour à chaud du catalogue de 2 050+ presets (`PresetCatalogUpdater` ↔ `ProfileSelectionCoordinator`).
 - `[E]` **174** `[COMP][Beta]` Préservation systématique des réglages marqués `userCustomized` lors de la fusion ou mise à jour d'un preset officiel du catalogue *(déjà en `v1.1.0` : `preset-catalog-updater.ts` `mergePresetCatalogs`)*.
-- `[ ]` **175** `[COMP][Beta]` Indexation mémoire rapide (`Map`) du catalogue (2 050+ entrées) pour maintenir une recherche instantanée (< 30 ms) dans l'interface.
+- `[V]` **175** `[COMP][Beta]` Indexation mémoire rapide (`Map`) du catalogue (2 050+ entrées) pour maintenir une recherche instantanée (< 30 ms) dans l'interface.
 - `[E]` **176** `[COMP][Beta]` Validation stricte du schéma de chaque preset chargé (bornes DSP, gâchettes, LED) avant transmission vers `AudioHelper.exe` ou le pont *(déjà en `v1.1.0` : `preset-catalog-updater.ts` `validateRemotePresetEntry`, à étendre aux nouveaux champs DSP Lot 5)*.
 - `[E]` **177** `[COMP][Beta]` Support complet du mode hors-ligne premier (*offline-first*) sans erreur ni blocage au démarrage en l'absence d'accès réseau *(déjà en `v1.1.0` : `preset-catalog-updater.ts` `GAME_PRESET_CATALOG`)*.
 - `[E]` **178** `[COMP][Beta]` Export et import individuel de profils utilisateur au format portable vérifié avec gestion propre des conflits de noms *(déjà en `v1.1.0` : `profile-io-service.ts`)*.
-- `[ ]` **179** `[COMP][Beta]` Négociation automatique de compatibilité côté Companion lorsque le RP2350 signale un démarrage après `watchdog_rollback` sur un slot antérieur.
-- `[ ]` **180** `[COMP][Beta]` Assistant de ré-appairage guidé dans l'UI lorsque `Radio-HID-Transport` signale un conflit de clé de liaison Bluetooth (`052`).
+- `[V]` **179** `[COMP][Beta]` Négociation automatique de compatibilité côté Companion lorsque le RP2350 signale un démarrage après `watchdog_rollback` sur un slot antérieur.
+- `[V]` **180** `[COMP][Beta]` Assistant de ré-appairage guidé dans l'UI lorsque `Radio-HID-Transport` signale un conflit de clé de liaison Bluetooth (`052`).
 
 ### 8.3 Sous-lot 6C — Ergonomie Companion, Confidentialité & Release (`COMP` — Jalon `RC`)
 - `[E]` **181** `[COMP][RC]` Agrégation et *throttling* de la télémétrie haute fréquence côté processus principal Electron avant envoi vers le moteur de rendu React *(déjà en `v1.1.0` : `bridge-service.ts`)*.

@@ -26,6 +26,10 @@ void UsbDisconnectPurgeTracker::execute(PurgeReason reason, const PurgeCallbacks
         callbacks.reset_endpoint_recovery();
         ++stats_.recovery_resets;
     }
+    if (callbacks.sync_host_state != nullptr) {
+        callbacks.sync_host_state();
+        ++stats_.host_state_syncs;
+    }
 }
 
 } // namespace ds5::usb_purge
