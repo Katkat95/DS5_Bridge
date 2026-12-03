@@ -291,7 +291,7 @@
 - `[V]` **162** `[COMP][Beta]` Résolution multi-critères étendue par *launchers* (`Steam` AppID / manifestes ACF, `Epic Games`, `Battle.net`, `EA App`, `Riot Client`, `HoYoverse`, `GOG`) pour distinguer le jeu réel de son lanceur.
 - `[E]` **163** `[COMP][Beta]` Correspondance par empreinte de chemin normalisé et nom d'exécutable enfant afin d'éviter les faux positifs sur des processus génériques (`Launcher.exe`, `UnityCrashHandler`) *(déjà en `v1.1.0` : `game-library-scanner.ts` `NON_GAME_EXE_PATTERN`)*.
 - `[V]` **164** `[COMP][Beta]` Arbitrage déterministe multi-instances basé sur la fenêtre au premier plan (`foreground window`) avec hystérésis temporelle (1,5–2 s) lors des Alt-Tab rapides.
-- `[ ]` **165** `[COMP][Beta]` Retour automatique vers le profil par défaut (et émission du reset gâchettes `093`) à la fermeture propre ou brutale du processus de jeu suivi (`IsProcessAlive`).
+- `[V]` **165** `[COMP][Beta]` Retour automatique vers le profil par défaut (et émission du reset gâchettes `093`) à la fermeture propre ou brutale du processus de jeu suivi (`IsProcessAlive`).
 - `[E]` **166** `[COMP][Beta]` Liste d'exclusion explicite des processus système et utilitaires afin d'alléger le cycle de scrutation passive *(déjà en `v1.1.0` : `game-library-scanner.ts` `IGNORED_SYSTEM_EXECUTABLES`)*.
 - `[ ]` **167** `[COMP][Beta]` Cadencement adaptatif de la détection passive (intervalle allongé lorsque le PC est inactif ou en veille via `powerMonitor`).
 - `[E]` **168** `[COMP][Beta]` Mode de verrouillage manuel d'un profil permettant de forcer un preset indépendamment de la détection automatique *(déjà en `v1.1.0` : `profile-selection-coordinator.ts`)*.
