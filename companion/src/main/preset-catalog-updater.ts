@@ -12,7 +12,13 @@ import {
   setActiveGamePresetCatalog
 } from '../shared/game-presets';
 import type { HostPersonaMode, PollingRateMode } from '../shared/protocol';
-import type { GameProfile, PresetCatalogSource, PresetCatalogStatus } from '../shared/types';
+import type {
+  GamePresetMatchLogEntry,
+  GamePresetMatchRuleKind,
+  GameProfile,
+  PresetCatalogSource,
+  PresetCatalogStatus
+} from '../shared/types';
 
 export const DEFAULT_PRESETS_MANIFEST_URL =
   'https://raw.githubusercontent.com/Katkat95/DS5_Bridge/main/companion/release-assets/presets/presets-manifest.json';
@@ -233,30 +239,50 @@ export function mergePresetCatalogs(options: {
 export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]): {
   profiles: GameProfile[];
   upgradedCount: number;
+  matches: GamePresetMatchLogEntry[];
 } {
   let upgradedCount = 0;
+  const matches: GamePresetMatchLogEntry[] = [];
   const next = profiles.map((profile) => {
     if (!profile.autoDetected || profile.userCustomized) {
       return profile;
     }
 
     let match: GamePresetDefinition | undefined;
+    let matchedRule: GamePresetMatchRuleKind | null = null;
+    let matchedValue = '';
     if (profile.steamAppId) {
       match = matchGamePresetByAppId(profile.steamAppId);
+      if (match) {
+        matchedRule = 'steam-app-id';
+        matchedValue = profile.steamAppId;
+      }
     }
     if (!match && profile.executableName) {
       match = matchGamePresetByExecutable(profile.executableName);
+      if (match) {
+        matchedRule = 'executable-name';
+        matchedValue = profile.executableName;
+      }
     }
     if (!match && profile.executableAliases) {
       for (const alias of profile.executableAliases) {
         match = matchGamePresetByExecutable(alias);
-        if (match) break;
+        if (match) {
+          matchedRule = 'executable-alias';
+          matchedValue = alias;
+          break;
+        }
       }
     }
     if (!match) {
       match = matchGamePresetByTitle(profile.name);
+      if (match) {
+        matchedRule = 'normalized-title';
+        matchedValue = profile.name;
+      }
     }
-    if (!match) {
+    if (!match || !matchedRule) {
       return profile;
     }
 
@@ -283,6 +309,15 @@ export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]):
     }
 
     upgradedCount += 1;
+    matches.push({
+      timestamp: new Date().toISOString(),
+      rule: matchedRule,
+      matchedValue,
+      profileId: profile.id,
+      profileName: profile.name,
+      presetId: match.presetId,
+      source: 'catalog-reconcile'
+    });
     return {
       ...profile,
       presetId: match.presetId,
@@ -303,7 +338,7 @@ export function reconcileAutoDetectedProfiles(profiles: readonly GameProfile[]):
     };
   });
 
-  return { profiles: next, upgradedCount };
+  return { profiles: next, upgradedCount, matches };
 }
 
 function writeFileAtomic(targetPath: string, content: string): void {

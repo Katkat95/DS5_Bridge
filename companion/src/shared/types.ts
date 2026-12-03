@@ -278,7 +278,28 @@ export interface BridgeDiagnostics {
   feedbackTraceDroppedCount: number;
   audioStatus: AudioStatusPayload | null;
   learnedGameExecutable?: string | null;
+  lastGamePresetMatch?: GamePresetMatchLogEntry | null;
+  gamePresetMatchLogs?: GamePresetMatchLogEntry[];
   ipcHealth?: IpcHealthCounters;
+}
+
+export type GamePresetMatchRuleKind =
+  | 'steam-app-id'
+  | 'executable-name'
+  | 'executable-alias'
+  | 'normalized-title'
+  | 'emulator-rom-title'
+  | 'foreground-title'
+  | 'manual-selection';
+
+export interface GamePresetMatchLogEntry {
+  timestamp: string;
+  rule: GamePresetMatchRuleKind;
+  matchedValue: string;
+  profileId: string;
+  profileName: string;
+  presetId: string | null;
+  source: 'steam-scan' | 'drive-scan' | 'process-poll' | 'catalog-reconcile' | 'manual';
 }
 
 export interface IpcHealthCounters {

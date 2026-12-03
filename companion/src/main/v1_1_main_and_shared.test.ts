@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   FocusRetentionTracker,
   normalizeSearchText,
+  formatGamePresetMatchLogLine,
   resolveForegroundGameTarget
 } from '../shared/game-detection-rules';
 import { checkLatestGitHubRelease, verifyBufferSha256 } from './github-release-checker';
@@ -141,6 +142,20 @@ describe('Lot A/B/C/D Main & Shared Services', () => {
     expect(tracker.shouldRetainActiveProfile(8001, false, () => false)).toBe(false);
 
     expect(normalizeSearchText('Pokémon Écarlate IV')).toBe('pokemon ecarlate 4');
+
+    const logLine = formatGamePresetMatchLogLine({
+      timestamp: '2026-12-03T12:00:00.000Z',
+      rule: 'executable-alias',
+      matchedValue: 'eldenring.exe',
+      profileId: 'game-elden-ring',
+      profileName: 'ELDEN RING',
+      presetId: 'elden-ring',
+      source: 'process-poll'
+    });
+    expect(logLine).toContain('source=process-poll');
+    expect(logLine).toContain('rule=executable-alias');
+    expect(logLine).toContain('value="eldenring.exe"');
+    expect(logLine).toContain('preset=elden-ring');
   });
 
   it('github-release-checker verifies SHA-256 and supports opt-in online checks with offline fallback', async () => {

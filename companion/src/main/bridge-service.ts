@@ -96,8 +96,11 @@ import type {
   BridgeDeviceCensus,
   GameProfile,
   GameLibraryScanResult,
+  GamePresetMatchLogEntry,
   PresetCatalogStatus
 } from '../shared/types';
+import { formatGamePresetMatchLogLine } from '../shared/game-detection-rules';
+import type { RotatingLocalLogger } from './rotating-logger';
 import { createGameProfileFromPreset } from '../shared/game-presets';
 import { PresetCatalogUpdater, reconcileAutoDetectedProfiles } from './preset-catalog-updater';
 import {
@@ -1411,7 +1414,8 @@ export class BridgeService extends EventEmitter {
   constructor(
     private readonly settingsStore: SettingsStore,
     private readonly bootloaderAuthorizationStore?: BootloaderAuthorizationStorePort,
-    wakeOnLanTargets: WakeOnLanTargetsPort = new WindowsWakeOnLanTargets()
+    wakeOnLanTargets: WakeOnLanTargetsPort = new WindowsWakeOnLanTargets(),
+    private readonly logger?: Pick<RotatingLocalLogger, 'append'>
   ) {
     super();
     this.wakeOnLan = new WakeOnLanService({
@@ -3503,10 +3507,34 @@ export class BridgeService extends EventEmitter {
     }
   }
 
+  private recordGamePresetMatch(entry: Omit<GamePresetMatchLogEntry, 'timestamp'>): void {
+    const fullEntry: GamePresetMatchLogEntry = {
+      ...entry,
+      timestamp: new Date().toISOString()
+    };
+    const existing = this.snapshot.diagnostics.gamePresetMatchLogs ?? [];
+    const nextLogs = [...existing, fullEntry];
+    this.snapshot.diagnostics.lastGamePresetMatch = fullEntry;
+    this.snapshot.diagnostics.gamePresetMatchLogs = nextLogs.length > 50
+      ? nextLogs.slice(nextLogs.length - 50)
+      : nextLogs;
+    this.logger?.append('INFO', formatGamePresetMatchLogLine(fullEntry));
+  }
+
   private reconcileAutoDetectedGameProfiles(): void {
     const current = this.settingsStore.get();
     if (current.gameProfiles.length === 0) return;
-    const { profiles, upgradedCount } = reconcileAutoDetectedProfiles(current.gameProfiles);
+    const { profiles, upgradedCount, matches } = reconcileAutoDetectedProfiles(current.gameProfiles);
+    for (const match of matches) {
+      this.recordGamePresetMatch({
+        rule: match.rule,
+        matchedValue: match.matchedValue,
+        profileId: match.profileId,
+        profileName: match.profileName,
+        presetId: match.presetId,
+        source: match.source
+      });
+    }
     if (upgradedCount > 0) {
       this.snapshot.settings = this.settingsStore.update({ gameProfiles: profiles });
     }
@@ -3610,10 +3638,19 @@ export class BridgeService extends EventEmitter {
         const bannerPath = item.preset.steamAppId
           ? await ensureGameBanner(item.preset.steamAppId, bannerDir, { steamRoots: [item.steamRoot] })
           : null;
-        existing.push(createGameProfileFromPreset(item.preset, {
+        const profile = createGameProfileFromPreset(item.preset, {
           autoDetected: true,
           bannerPath
-        }));
+        });
+        existing.push(profile);
+        this.recordGamePresetMatch({
+          rule: 'steam-app-id',
+          matchedValue: item.manifest.appId,
+          profileId: profile.id,
+          profileName: profile.name,
+          presetId: profile.presetId ?? null,
+          source: 'steam-scan'
+        });
         addedCount += 1;
       } else {
         detectedNames.push(item.manifest.name);
@@ -3728,12 +3765,21 @@ export class BridgeService extends EventEmitter {
           const bannerPath = match.preset.steamAppId
             ? await ensureGameBanner(match.preset.steamAppId, bannerDir)
             : null;
-          existing.push({
+          const profile: GameProfile = {
             ...createGameProfileFromPreset(match.preset, {
               autoDetected: true,
               bannerPath
             }),
             executableName: match.executableName
+          };
+          existing.push(profile);
+          this.recordGamePresetMatch({
+            rule: 'executable-name',
+            matchedValue: match.executableName,
+            profileId: profile.id,
+            profileName: profile.name,
+            presetId: profile.presetId ?? null,
+            source: 'drive-scan'
           });
           addedCount += 1;
         } else {
@@ -3885,6 +3931,16 @@ export class BridgeService extends EventEmitter {
     this.snapshot.settings = this.settingsStore.update({ activeGameProfileId: profile.id });
     this.lastAppliedGameProfileId = profile.id;
     this.learnedGameExecutable = null;
+    if (source === 'manual') {
+      this.recordGamePresetMatch({
+        rule: 'manual-selection',
+        matchedValue: profile.id,
+        profileId: profile.id,
+        profileName: profile.name,
+        presetId: profile.presetId ?? null,
+        source: 'manual'
+      });
+    }
 
     if (this.snapshot.state === 'connected') {
       await this.applyGameProfileToBridge(profile);
@@ -4046,16 +4102,34 @@ export class BridgeService extends EventEmitter {
 
       if (!hasExecutableProfiles) return;
 
+      let matchedRule: 'executable-name' | 'executable-alias' | null = null;
+      let matchedExe = '';
       const matched = settings.gameProfiles.find((profile) => {
-        const candidates = [
-          ...(profile.executableName ? [profile.executableName] : []),
-          ...(profile.executableAliases ?? [])
-        ];
-        return candidates.some((exe) => running.has(exe.toLowerCase()));
+        if (profile.executableName && running.has(profile.executableName.toLowerCase())) {
+          matchedRule = 'executable-name';
+          matchedExe = profile.executableName;
+          return true;
+        }
+        for (const alias of profile.executableAliases ?? []) {
+          if (running.has(alias.toLowerCase())) {
+            matchedRule = 'executable-alias';
+            matchedExe = alias;
+            return true;
+          }
+        }
+        return false;
       });
 
-      if (matched) {
+      if (matched && matchedRule) {
         if (this.lastAppliedGameProfileId !== matched.id) {
+          this.recordGamePresetMatch({
+            rule: matchedRule,
+            matchedValue: matchedExe,
+            profileId: matched.id,
+            profileName: matched.name,
+            presetId: matched.presetId ?? null,
+            source: 'process-poll'
+          });
           await this.applyGameProfile(matched.id, 'auto');
         }
       } else if (this.lastAppliedGameProfileId !== null) {

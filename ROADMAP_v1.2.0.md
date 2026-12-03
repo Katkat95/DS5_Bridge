@@ -296,7 +296,7 @@
 - `[V]` **167** `[COMP][Beta]` Cadencement adaptatif de la détection passive (intervalle allongé lorsque le PC est inactif ou en veille via `powerMonitor`).
 - `[E]` **168** `[COMP][Beta]` Mode de verrouillage manuel d'un profil permettant de forcer un preset indépendamment de la détection automatique *(déjà en `v1.1.0` : `profile-selection-coordinator.ts`)*.
 - `[ ]` **169** `[COMP][Beta]` Audit de conformité anti-cheat sur banc réel confirmant l'absence totale d'alerte ou d'appel API suspect vis-à-vis de `Vanguard`, `Easy Anti-Cheat`, `BattlEye` et `Ricochet`.
-- `[ ]` **170** `[COMP][Beta]` Journalisation claire dans le Companion de la règle exacte ayant déclenché l'association d'un jeu à un preset.
+- `[V]` **170** `[COMP][Beta]` Journalisation claire dans le Companion de la règle exacte ayant déclenché l'association d'un jeu à un preset.
 
 ### 8.2 Sous-lot 6B — Catalogue 2 050+ Presets & Sécurité des Mises à Jour (`COMP` — Jalon `Beta`)
 - `[ ]` **171** `[COMP][Beta]` Vérification cryptographique du manifeste de catalogue (`Ed25519` + `SHA-256`, signature CI `update-game-presets.yml` et clé publique embarquée) avant l'application de toute mise à jour locale ou distante.

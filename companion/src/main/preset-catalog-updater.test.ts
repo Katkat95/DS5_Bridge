@@ -342,12 +342,20 @@ describe('preset-catalog-updater', () => {
       rightStickRadialDeadzonePercent: 2
     };
 
-    const { profiles, upgradedCount } = reconcileAutoDetectedProfiles([
+    const { profiles, upgradedCount, matches } = reconcileAutoDetectedProfiles([
       genericAutoProfile,
       customizedAutoProfile
     ]);
 
     expect(upgradedCount).toBe(1);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({
+      rule: 'steam-app-id',
+      matchedValue: '777888999',
+      profileId: 'game-777888999',
+      presetId: 'new-native-title',
+      source: 'catalog-reconcile'
+    });
     expect(profiles[0]?.presetId).toBe('new-native-title');
     expect(profiles[0]?.supportTier).toBe('native');
     expect(profiles[0]?.quietMode).toBe(false);
