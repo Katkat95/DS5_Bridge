@@ -242,7 +242,7 @@
 - `[V]` **127** `[AUDIO][Beta]` Gestion propre de la mise en veille et sortie de veille Windows (`SystemEvents.PowerModeChanged`) sur les sessions WASAPI ouvertes.
 - `[V]` **128** `[AUDIO][Beta]` Sélection explicite et mémorisée d'un périphérique de capture secondaire lorsque l'utilisateur sépare l'audio du jeu et le chat vocal.
 - `[V]` **129** `[AUDIO][Beta]` Exposition d'indicateurs temps réel de santé audio (format actif, `CurrentPadding`, discontinuités, état de session) vers le Companion.
-- `[ ]` **130** `[AUDIO][Beta]` Réinitialisation automatique des états de filtres (`HapticsDspPipeline.Reset()`) lors d'une discontinuité de trames signalée par WASAPI (`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`).
+- `[V]` **130** `[AUDIO][Beta]` Réinitialisation automatique des états de filtres (`HapticsDspPipeline.Reset()`) lors d'une discontinuité de trames signalée par WASAPI (`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`).
 - `[ ]` **131** `[AUDIO][RC]` Campagne d'endurance audio de 4 heures sur banc physique avec bascules répétées casque USB / DAC / HDMI / Bluetooth.
 - `[ ]` **132** `[AUDIO][RC]` Vérification d'absence totale de fuite de handles OS et d'objets COM après 100 cycles de réattachement périphérique in-process.
 - `[ ]` **133** `[AUDIO][RC]` Validation du comportement sous forte charge GPU/CPU en jeu réel sans craquement ni décrochage de la boucle audio.

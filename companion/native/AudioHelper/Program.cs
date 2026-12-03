@@ -585,6 +585,7 @@ sealed class AudioHelper : IDisposable
     private readonly DS5Bridge.AudioHelper.MixFormatTransitionTracker mixFormatTracker = new();
     private readonly DS5Bridge.AudioHelper.OutputPaddingWatchdog outputPaddingWatchdog = new();
     private readonly DS5Bridge.AudioHelper.AudioHealthTelemetry audioHealthTelemetry = new();
+    private readonly DS5Bridge.AudioHelper.HapticsDspPipeline hapticsDspPipeline = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -1823,6 +1824,11 @@ sealed class AudioHelper : IDisposable
         var frameBytes = channels * bytesPerSample;
         var frameCount = byteCount / frameBytes;
 
+        if (hapticsDspPipeline.ResetIfDiscontinuous(flags))
+        {
+            ResetDspStateOnSilence();
+        }
+
         if (silenceShortCircuit.TryShortCircuit(flags, frameCount, ResetDspStateOnSilence))
         {
             audioHealthTelemetry.SetSilent(true);
@@ -1953,6 +1959,13 @@ sealed class AudioHelper : IDisposable
 
     private void ResetDspStateOnSilence()
     {
+        hapticsDspPipeline.Reset();
+        hapticsFilterLeft = 0f;
+        hapticsFilterRight = 0f;
+        hapticsEnvelopeLeft = 0f;
+        hapticsEnvelopeRight = 0f;
+        hapticsGate = 0f;
+        hapticsOutputRamp = 0f;
         stereoResampler.Reset();
         hapticChannelResampler.Reset();
         Array.Clear(speakerBlock, 0, speakerBlock.Length);

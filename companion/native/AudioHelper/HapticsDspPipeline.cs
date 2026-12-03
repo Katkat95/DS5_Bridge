@@ -1,4 +1,5 @@
 using System;
+using NAudio.CoreAudioApi;
 
 namespace DS5Bridge.AudioHelper;
 
@@ -66,9 +67,23 @@ public sealed class HapticsDspPipeline
     public static bool IsSupportedInputSampleRate(int sampleRate) =>
         sampleRate is 44100 or 48000 or 96000 or 192000 or 384000;
 
+    public long DiscontinuityResetCount { get; private set; }
+
     public void Reset()
     {
         z1L = z2L = z1R = z2R = 0f;
+    }
+
+    public bool ResetIfDiscontinuous(AudioClientBufferFlags flags)
+    {
+        if ((flags & AudioClientBufferFlags.DataDiscontinuity) == AudioClientBufferFlags.DataDiscontinuity)
+        {
+            Reset();
+            DiscontinuityResetCount++;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
