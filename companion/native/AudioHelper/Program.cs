@@ -580,6 +580,7 @@ sealed class AudioHelper : IDisposable
     private GcSessionMonitor gcSessionMonitor;
     private WasapiSilenceShortCircuit silenceShortCircuit;
     private readonly DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine autoRebindStateMachine = new();
+    private readonly DS5Bridge.AudioHelper.WasapiPowerModeCoordinator powerModeCoordinator;
     private readonly DS5Bridge.AudioHelper.AudiosrvMonitor audiosrvMonitor = new();
     private readonly DS5Bridge.AudioHelper.MixFormatTransitionTracker mixFormatTracker = new();
     private readonly DS5Bridge.AudioHelper.OutputPaddingWatchdog outputPaddingWatchdog = new();
@@ -683,6 +684,10 @@ sealed class AudioHelper : IDisposable
     public AudioHelper(HelperOptions options)
     {
         this.options = options;
+        powerModeCoordinator = new DS5Bridge.AudioHelper.WasapiPowerModeCoordinator(
+            SuspendWasapiSessions,
+            ResumeWasapiSessions,
+            evt => LogHelperEvent(evt, "wasapi-power-mode"));
         targetSpeakerGainPermille = VolumePercentToPermille(options.SpeakerVolumePercent);
         currentSpeakerGainPermille = 0f;
         hapticsGainPercent = Math.Clamp(options.HapticsGainPercent, 0, 200);
@@ -728,6 +733,7 @@ sealed class AudioHelper : IDisposable
         });
 
         gcSessionMonitor.BeginSession();
+        powerModeCoordinator.Attach();
         Start();
         await Task.Run(() => stopped.Wait());
     }
@@ -739,6 +745,7 @@ sealed class AudioHelper : IDisposable
             return;
         }
         disposed = true;
+        powerModeCoordinator.Dispose();
         Stop();
         if (timerResolutionRaised)
         {
@@ -832,6 +839,10 @@ sealed class AudioHelper : IDisposable
             capture.DataAvailable += OnDataAvailable;
             capture.RecordingStopped += (_, eventArgs) =>
             {
+                if (powerModeCoordinator.IsSuspended)
+                {
+                    return;
+                }
                 WriteWasapiStopFailure(eventArgs.Exception);
                 stopped.Set();
             };
@@ -1443,6 +1454,35 @@ sealed class AudioHelper : IDisposable
         DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref capture);
         DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref hapticsMirrorOutput);
         DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref micCapture);
+    }
+
+    private void SuspendWasapiSessions()
+    {
+        if (disposed || stopped.IsSet)
+        {
+            return;
+        }
+
+        try { capture?.StopRecording(); } catch { }
+        try { directCaptureAudioClient?.Stop(); } catch { }
+        try { hapticsMirrorOutput?.Stop(); } catch { }
+        try { micCapture?.StopRecording(); } catch { }
+        ResetDspStateOnSilence();
+        ReleaseWasapiComInterfaces();
+        DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref enumerator);
+    }
+
+    private void ResumeWasapiSessions()
+    {
+        if (disposed || stopped.IsSet)
+        {
+            return;
+        }
+
+        autoRebindStateMachine.Reset();
+        silenceShortCircuit.Reset();
+        ResetDspStateOnSilence();
+        Start();
     }
 
     private void DrainDirectRawPcmPackets(AudioCaptureClient captureClient, WaveFormat format)

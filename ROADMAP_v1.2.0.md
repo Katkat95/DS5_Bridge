@@ -239,7 +239,7 @@
 - `[E]` **124** `[AUDIO][Beta]` Conversion propre des flux multicanaux (`5.1` / `7.1`) vers les canaux haptiques gauche/droite avec pondération des graves (`LFE`) *(déjà en `v1.1.0` : `HapticsDspPipeline.cs` `DownmixToStereoWithLfe`)*.
 - `[V]` **125** `[AUDIO][Beta]` Détection et assainissement immédiat des valeurs numériques anormales (`NaN`, `Infinity` via `float.IsFinite`, en plus des dénormaux) en entrée de flux audio.
 - `[V]` **126** `[AUDIO][Beta]` Rééchantillonnage léger sans allocation (interpolation linéaire/cubique) lorsque la cadence de capture diffère de la cadence cible du moteur haptique.
-- `[ ]` **127** `[AUDIO][Beta]` Gestion propre de la mise en veille et sortie de veille Windows (`SystemEvents.PowerModeChanged`) sur les sessions WASAPI ouvertes.
+- `[V]` **127** `[AUDIO][Beta]` Gestion propre de la mise en veille et sortie de veille Windows (`SystemEvents.PowerModeChanged`) sur les sessions WASAPI ouvertes.
 - `[ ]` **128** `[AUDIO][Beta]` Sélection explicite et mémorisée d'un périphérique de capture secondaire lorsque l'utilisateur sépare l'audio du jeu et le chat vocal.
 - `[ ]` **129** `[AUDIO][Beta]` Exposition d'indicateurs temps réel de santé audio (format actif, `CurrentPadding`, discontinuités, état de session) vers le Companion.
 - `[ ]` **130** `[AUDIO][Beta]` Réinitialisation automatique des états de filtres (`HapticsDspPipeline.Reset()`) lors d'une discontinuité de trames signalée par WASAPI (`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`).
