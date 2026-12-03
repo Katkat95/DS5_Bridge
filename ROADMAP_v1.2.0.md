@@ -288,7 +288,7 @@
 
 ### 8.1 Sous-lot 6A — Détection de Jeux Compatible Anti-Cheat (`COMP` — Jalon `Beta`)
 - `[E]` **161** `[COMP][Beta]` Détection de jeux par inspection passive en lecture seule des métadonnées publiques de processus et chemins d'exécutables (zéro injection DLL, zéro hook, zéro ouverture de handle intrusif) *(déjà en `v1.1.0` : `ForegroundGameDetector.cs` `PROCESS_QUERY_LIMITED_INFORMATION`)*.
-- `[ ]` **162** `[COMP][Beta]` Résolution multi-critères étendue par *launchers* (`Steam` AppID / manifestes ACF, `Epic Games`, `Battle.net`, `EA App`, `Riot Client`, `HoYoverse`, `GOG`) pour distinguer le jeu réel de son lanceur.
+- `[V]` **162** `[COMP][Beta]` Résolution multi-critères étendue par *launchers* (`Steam` AppID / manifestes ACF, `Epic Games`, `Battle.net`, `EA App`, `Riot Client`, `HoYoverse`, `GOG`) pour distinguer le jeu réel de son lanceur.
 - `[E]` **163** `[COMP][Beta]` Correspondance par empreinte de chemin normalisé et nom d'exécutable enfant afin d'éviter les faux positifs sur des processus génériques (`Launcher.exe`, `UnityCrashHandler`) *(déjà en `v1.1.0` : `game-library-scanner.ts` `NON_GAME_EXE_PATTERN`)*.
 - `[ ]` **164** `[COMP][Beta]` Arbitrage déterministe multi-instances basé sur la fenêtre au premier plan (`foreground window`) avec hystérésis temporelle (1,5–2 s) lors des Alt-Tab rapides.
 - `[ ]` **165** `[COMP][Beta]` Retour automatique vers le profil par défaut (et émission du reset gâchettes `093`) à la fermeture propre ou brutale du processus de jeu suivi (`IsProcessAlive`).
