@@ -308,7 +308,7 @@
 - `[E]` **177** `[COMP][Beta]` Support complet du mode hors-ligne premier (*offline-first*) sans erreur ni blocage au démarrage en l'absence d'accès réseau *(déjà en `v1.1.0` : `preset-catalog-updater.ts` `GAME_PRESET_CATALOG`)*.
 - `[E]` **178** `[COMP][Beta]` Export et import individuel de profils utilisateur au format portable vérifié avec gestion propre des conflits de noms *(déjà en `v1.1.0` : `profile-io-service.ts`)*.
 - `[V]` **179** `[COMP][Beta]` Négociation automatique de compatibilité côté Companion lorsque le RP2350 signale un démarrage après `watchdog_rollback` sur un slot antérieur.
-- `[ ]` **180** `[COMP][Beta]` Assistant de ré-appairage guidé dans l'UI lorsque `Radio-HID-Transport` signale un conflit de clé de liaison Bluetooth (`052`).
+- `[V]` **180** `[COMP][Beta]` Assistant de ré-appairage guidé dans l'UI lorsque `Radio-HID-Transport` signale un conflit de clé de liaison Bluetooth (`052`).
 
 ### 8.3 Sous-lot 6C — Ergonomie Companion, Confidentialité & Release (`COMP` — Jalon `RC`)
 - `[E]` **181** `[COMP][RC]` Agrégation et *throttling* de la télémétrie haute fréquence côté processus principal Electron avant envoi vers le moteur de rendu React *(déjà en `v1.1.0` : `bridge-service.ts`)*.

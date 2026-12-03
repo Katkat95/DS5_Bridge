@@ -46,6 +46,16 @@ export interface DevicesCardModel {
   forgetTitle: string;
 }
 
+export interface GuidedRepairingAssistantModel {
+  active: boolean;
+  staleLinkKeyPurged: boolean;
+  assistedRepairingActive: boolean;
+  title: string;
+  summary: string;
+  steps: string[];
+  actionLabel: string;
+}
+
 export interface DevicesModel {
   bridgeConnected: boolean;
   controllerConnected: boolean;
@@ -66,6 +76,7 @@ export interface DevicesModel {
   };
   cards: DevicesCardModel[];
   emptyStatus: string;
+  guidedRepairing?: GuidedRepairingAssistantModel | null;
 }
 
 function normalizedBluetoothAddress(address: unknown): string | null {
@@ -367,6 +378,31 @@ export function buildDevicesModel(input: {
     };
   });
 
+  const staleLinkKeyPurged = Boolean(input.identity?.staleLinkKeyPurged);
+  const assistedRepairingActive = Boolean(input.identity?.assistedRepairingActive);
+  const guidedRepairing: GuidedRepairingAssistantModel | null =
+    input.bridgeConnected && (staleLinkKeyPurged || assistedRepairingActive)
+      ? {
+          active: true,
+          staleLinkKeyPurged,
+          assistedRepairingActive,
+          title: 'Bluetooth link key conflict detected',
+          summary: assistedRepairingActive
+            ? 'Stale controller link key was purged. Re-pairing mode is active on the bridge.'
+            : 'The controller rejected the stored Bluetooth link key and it was purged from the bridge.',
+          steps: [
+            'Hold Share (Create) + PS button on your DualSense until the lightbar flashes rapidly.',
+            assistedRepairingActive
+              ? 'Keep the controller near the bridge while pairing completes.'
+              : 'Click "Start Guided Re-Pairing" below to put the bridge into pairing mode.',
+            'Wait for the lightbar to turn solid once the new Bluetooth bond is saved.'
+          ],
+          actionLabel: assistedRepairingActive || pairingActive
+            ? 'Re-Pairing Active...'
+            : 'Start Guided Re-Pairing'
+        }
+      : null;
+
   return {
     bridgeConnected: input.bridgeConnected,
     controllerConnected,
@@ -401,6 +437,7 @@ export function buildDevicesModel(input: {
     cards,
     emptyStatus: input.bridgeConnected
       ? 'Connect a controller to save it here.'
-      : 'Connect the bridge and a controller once to save it here.'
+      : 'Connect the bridge and a controller once to save it here.',
+    guidedRepairing
   };
 }

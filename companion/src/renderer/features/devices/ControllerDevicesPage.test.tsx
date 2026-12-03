@@ -130,4 +130,30 @@ describe('ControllerDevicesPage', () => {
     expect(html).toContain('No controller history');
     expect(html).toContain('Connect a controller to save it here.');
   });
+
+  it('renders the guided Bluetooth re-pairing assistant when a link key conflict is active', () => {
+    const html = render({
+      model: {
+        ...devicesModel(),
+        guidedRepairing: {
+          active: true,
+          staleLinkKeyPurged: true,
+          assistedRepairingActive: false,
+          title: 'Bluetooth link key conflict detected',
+          summary: 'The controller rejected the stored Bluetooth link key and it was purged from the bridge.',
+          steps: [
+            'Hold Share (Create) + PS button on your DualSense until the lightbar flashes rapidly.',
+            'Click "Start Guided Re-Pairing" below to put the bridge into pairing mode.',
+            'Wait for the lightbar to turn solid once the new Bluetooth bond is saved.'
+          ],
+          actionLabel: 'Start Guided Re-Pairing'
+        }
+      }
+    });
+
+    expect(html).toContain('aria-label="Guided Bluetooth re-pairing assistant"');
+    expect(html).toContain('Bluetooth link key conflict detected');
+    expect(html).toContain('Hold Share (Create) + PS button');
+    expect(html).toContain('Start Guided Re-Pairing');
+  });
 });

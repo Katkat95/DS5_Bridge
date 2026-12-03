@@ -119,6 +119,33 @@ export function ControllerDevicesPage({
           )}
         </div>
 
+        {model.guidedRepairing?.active && (
+          <section
+            className="devices-guided-repairing"
+            role="status"
+            aria-label="Guided Bluetooth re-pairing assistant"
+          >
+            <div className="devices-guided-repairing-copy">
+              <h3>{model.guidedRepairing.title}</h3>
+              <p>{model.guidedRepairing.summary}</p>
+              <ol className="devices-guided-repairing-steps">
+                {model.guidedRepairing.steps.map((step, index) => (
+                  <li key={index}>{step}</li>
+                ))}
+              </ol>
+            </div>
+            <button
+              className="primary-action"
+              type="button"
+              disabled={model.pairingAction.disabled}
+              onClick={onStartPairing}
+            >
+              <IconScan size={16} />
+              {model.guidedRepairing.actionLabel}
+            </button>
+          </section>
+        )}
+
         <div className="trusted-device-scroll" aria-label="Controller devices">
           <div className="trusted-device-grid">
             {model.cards.length > 0 ? (
