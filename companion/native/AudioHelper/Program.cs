@@ -584,6 +584,7 @@ sealed class AudioHelper : IDisposable
     private readonly DS5Bridge.AudioHelper.AudiosrvMonitor audiosrvMonitor = new();
     private readonly DS5Bridge.AudioHelper.MixFormatTransitionTracker mixFormatTracker = new();
     private readonly DS5Bridge.AudioHelper.OutputPaddingWatchdog outputPaddingWatchdog = new();
+    private readonly DS5Bridge.AudioHelper.AudioHealthTelemetry audioHealthTelemetry = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
     private readonly Task writerTask;
@@ -787,6 +788,7 @@ sealed class AudioHelper : IDisposable
 
     private void Start()
     {
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Starting);
         enumerator = new MMDeviceEnumerator();
         if (options.MicKeepaliveOnly)
         {
@@ -871,11 +873,13 @@ sealed class AudioHelper : IDisposable
             stopped.Set();
             return;
         }
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Active);
         Console.Error.WriteLine("status: recording-started");
     }
 
     private void Stop()
     {
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Stopped);
         UnregisterEndpointNotifications();
         stopped.Set();
         try
@@ -1488,6 +1492,7 @@ sealed class AudioHelper : IDisposable
         try { directCaptureAudioClient?.Stop(); } catch { }
         try { hapticsMirrorOutput?.Stop(); } catch { }
         try { micCapture?.StopRecording(); } catch { }
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Suspended);
         ResetDspStateOnSilence();
         ReleaseWasapiComInterfaces();
         DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref enumerator);
@@ -1502,6 +1507,7 @@ sealed class AudioHelper : IDisposable
 
         autoRebindStateMachine.Reset();
         silenceShortCircuit.Reset();
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Rebinding);
         ResetDspStateOnSilence();
         Start();
     }
@@ -1545,6 +1551,7 @@ sealed class AudioHelper : IDisposable
                 if ((flags & AudioClientBufferFlags.DataDiscontinuity) == AudioClientBufferFlags.DataDiscontinuity)
                 {
                     Interlocked.Increment(ref captureDiscontinuityPackets);
+                    audioHealthTelemetry.RecordDiscontinuity();
                 }
                 if (isSilent)
                 {
@@ -1809,6 +1816,7 @@ sealed class AudioHelper : IDisposable
             picoBlockHasHaptics = false;
             LogHelperEvent("mix-format-changed", $"from={previous.SampleRate}Hz/{previous.Channels}ch to={next.SampleRate}Hz/{next.Channels}ch");
         });
+        audioHealthTelemetry.SetFormat(format.SampleRate, format.Channels, format.BitsPerSample, format.Encoding.ToString());
 
         var channels = Math.Max(1, format.Channels);
         var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
@@ -1817,6 +1825,8 @@ sealed class AudioHelper : IDisposable
 
         if (silenceShortCircuit.TryShortCircuit(flags, frameCount, ResetDspStateOnSilence))
         {
+            audioHealthTelemetry.SetSilent(true);
+            audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Silent);
             if (AudioConstants.DiagnosticsEnabled)
             {
                 capturedCallbacks++;
@@ -1824,6 +1834,8 @@ sealed class AudioHelper : IDisposable
             }
             return;
         }
+        audioHealthTelemetry.SetSilent(false);
+        audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Active);
 
         if (options.HapticsOnly)
         {
@@ -2839,6 +2851,27 @@ sealed class AudioHelper : IDisposable
             var outputTransport = bridgeTransport is not null ? "winusb" : hidStream is not null ? "hid" : "stdout";
             var gcDelta = gcSessionMonitor.SampleDelta();
             var paddingMs = outputPaddingWatchdog.LastPaddingMs;
+            if (directCaptureAudioClient is not null)
+            {
+                try
+                {
+                    var padFrames = directCaptureAudioClient.CurrentPadding;
+                    var bufFrames = directCaptureAudioClient.BufferSize;
+                    var snap = audioHealthTelemetry.Snapshot();
+                    var rate = snap.SampleRate > 0 ? snap.SampleRate : AudioConstants.TargetSampleRate;
+                    outputPaddingWatchdog.Observe(padFrames, bufFrames, rate);
+                    audioHealthTelemetry.SetPadding(
+                        padFrames,
+                        bufFrames,
+                        outputPaddingWatchdog.UnderrunRiskCount,
+                        outputPaddingWatchdog.HighLatencyCount);
+                    paddingMs = outputPaddingWatchdog.LastPaddingMs;
+                }
+                catch
+                {
+                }
+            }
+            Console.Error.WriteLine(audioHealthTelemetry.FormatCompanionStatusLine());
             Console.Error.WriteLine(
                 $"stage=helper transport={outputTransport} writer={writerState} encoder={encoderState} callbacks={Interlocked.Read(ref capturedCallbacks)} capturedFrames={Interlocked.Read(ref capturedFrames)} encodedReports={Interlocked.Read(ref encodedReports)} queuedReports={reportQueue.Count} droppedReports={Interlocked.Read(ref droppedReports)} writtenReports={Interlocked.Read(ref writtenReports)} writtenFragments={Interlocked.Read(ref writtenFragments)} writeLateEvents={Interlocked.Read(ref writeLateEvents)} maxWriteLateUs={Interlocked.Read(ref maxWriteLateUs)} captureGapMaxUs={Interlocked.Read(ref captureCallbackGapMaxUs)} captureGapOver12ms={Interlocked.Read(ref captureCallbackGapOver12msEvents)} captureGapOver16ms={Interlocked.Read(ref captureCallbackGapOver16msEvents)} captureGapOver20ms={Interlocked.Read(ref captureCallbackGapEvents)} captureWakeCount={Interlocked.Read(ref captureWakeCount)} capturePacketsDrained={Interlocked.Read(ref capturePacketsDrained)} captureMaxPacketsPerWake={Interlocked.Read(ref captureMaxPacketsPerWake)} captureFramesDrained={Interlocked.Read(ref captureFramesDrained)} captureDiscontinuityPackets={Interlocked.Read(ref captureDiscontinuityPackets)} captureSilentPackets={Interlocked.Read(ref captureSilentPackets)} bulkReadCalls={Interlocked.Read(ref bulkPcmReadCalls)} bulkReadBytes={Interlocked.Read(ref bulkPcmReadBytes)} bulkParsedPackets={Interlocked.Read(ref bulkPcmParsedPackets)} bulkSequenceGaps={Interlocked.Read(ref bulkPcmSequenceGaps)} bulkGapFillPackets={Interlocked.Read(ref bulkPcmGapFillPackets)} pcmQueuedChunks={Interlocked.Read(ref pcmQueuedChunks)} pcmDroppedChunks={Interlocked.Read(ref pcmDroppedChunks)} pcmQueueMaxChunks={Interlocked.Read(ref pcmQueueMaxChunks)} pcmQueueCurrentChunks={pcmQueue.Count} writerScheduleLateOver2ms={Interlocked.Read(ref writerScheduleLateOver2msEvents)} writerScheduleLateOver4ms={Interlocked.Read(ref writerScheduleLateOver4msEvents)} writerScheduleLateOver8ms={Interlocked.Read(ref writerScheduleLateEvents)} writerScheduleLateMaxUs={Interlocked.Read(ref writerScheduleLateMaxUs)} hidWriteOver2ms={Interlocked.Read(ref hidWriteOver2msEvents)} hidWriteOver4ms={Interlocked.Read(ref hidWriteOver4msEvents)} hidWriteOver8ms={Interlocked.Read(ref hidWriteLateEvents)} hidWriteTimeouts={Interlocked.Read(ref hidWriteTimeouts)} hidWriteMaxUs={Interlocked.Read(ref hidWriteLateMaxUs)} peakPermille={peak} micCallbacks={Interlocked.Read(ref micCallbacks)} micCapturedFrames={Interlocked.Read(ref micCapturedFrames)} micPeakPermille={micPeak} gcGen0={gcDelta.Gen0Delta} gcGen1={gcDelta.Gen1Delta} gcGen2={gcDelta.Gen2Delta} paddingMs={paddingMs:F1} paddingUnderruns={outputPaddingWatchdog.UnderrunRiskCount} paddingHigh={outputPaddingWatchdog.HighLatencyCount}");
         }
