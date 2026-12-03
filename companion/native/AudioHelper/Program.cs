@@ -684,6 +684,8 @@ sealed class AudioHelper : IDisposable
     private float smoothedResponsePunch;
     private readonly DS5Bridge.AudioHelper.HapticsLinkStateGuard hapticsLinkGuard = new();
     private readonly DS5Bridge.AudioHelper.TransportDynamicsAdapter transportDynamics = new();
+    private readonly DS5Bridge.AudioHelper.HapticsVuMeterTelemetry vuMeterTelemetry = new();
+    private readonly char[] vuMeterLineBuffer = new char[160];
     private readonly DS5Bridge.AudioHelper.ClickFreeFadeRamp hapticsFadeRamp = new(AudioConstants.TargetSampleRate, DS5Bridge.AudioHelper.ClickFreeFadeRamp.DefaultDurationMs, startActive: false);
     private bool timerResolutionRaised;
     private bool disposed;
@@ -2237,11 +2239,14 @@ sealed class AudioHelper : IDisposable
         smoothedResponsePunch += (targetPunch - smoothedResponsePunch) * paramSmoothAlpha;
 
         var gain = smoothedHapticsGain * hapticsGate * outputRamp;
-        var outL = SoftClipUnit(hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, smoothedResponsePunch));
-        var outR = SoftClipUnit(hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, smoothedResponsePunch));
+        var preLimitL = hapticsFilterLeft * gain * HapticsEnvelopePunch(hapticsEnvelopeLeft, smoothedResponsePunch);
+        var preLimitR = hapticsFilterRight * gain * HapticsEnvelopePunch(hapticsEnvelopeRight, smoothedResponsePunch);
+        var outL = SoftClipUnit(preLimitL);
+        var outR = SoftClipUnit(preLimitR);
         dualSenseChassisEq.ProcessSample(ref outL, ref outR);
         vcmThermalProtector.ProcessSample(ref outL, ref outR);
         transportDynamics.ProcessSample(ref outL, ref outR);
+        vuMeterTelemetry.RecordSample(preLimitL, preLimitR, outL, outR);
         acousticDelayBuffer.ProcessSample(ref outL, ref outR);
         return (outL, outR);
     }
@@ -2963,6 +2968,11 @@ sealed class AudioHelper : IDisposable
                 }
             }
             Console.Error.WriteLine(audioHealthTelemetry.FormatCompanionStatusLine());
+            if (vuMeterTelemetry.TryConsumeUpdated(out var vuSnapshot)
+                && DS5Bridge.AudioHelper.HapticsVuMeterTelemetry.TryFormatCompanionLine(vuSnapshot, vuMeterLineBuffer, out var vuLen))
+            {
+                Console.Error.WriteLine(vuMeterLineBuffer, 0, vuLen);
+            }
             Console.Error.WriteLine(
                 $"stage=helper transport={outputTransport} writer={writerState} encoder={encoderState} callbacks={Interlocked.Read(ref capturedCallbacks)} capturedFrames={Interlocked.Read(ref capturedFrames)} encodedReports={Interlocked.Read(ref encodedReports)} queuedReports={reportQueue.Count} droppedReports={Interlocked.Read(ref droppedReports)} writtenReports={Interlocked.Read(ref writtenReports)} writtenFragments={Interlocked.Read(ref writtenFragments)} writeLateEvents={Interlocked.Read(ref writeLateEvents)} maxWriteLateUs={Interlocked.Read(ref maxWriteLateUs)} captureGapMaxUs={Interlocked.Read(ref captureCallbackGapMaxUs)} captureGapOver12ms={Interlocked.Read(ref captureCallbackGapOver12msEvents)} captureGapOver16ms={Interlocked.Read(ref captureCallbackGapOver16msEvents)} captureGapOver20ms={Interlocked.Read(ref captureCallbackGapEvents)} captureWakeCount={Interlocked.Read(ref captureWakeCount)} capturePacketsDrained={Interlocked.Read(ref capturePacketsDrained)} captureMaxPacketsPerWake={Interlocked.Read(ref captureMaxPacketsPerWake)} captureFramesDrained={Interlocked.Read(ref captureFramesDrained)} captureDiscontinuityPackets={Interlocked.Read(ref captureDiscontinuityPackets)} captureSilentPackets={Interlocked.Read(ref captureSilentPackets)} bulkReadCalls={Interlocked.Read(ref bulkPcmReadCalls)} bulkReadBytes={Interlocked.Read(ref bulkPcmReadBytes)} bulkParsedPackets={Interlocked.Read(ref bulkPcmParsedPackets)} bulkSequenceGaps={Interlocked.Read(ref bulkPcmSequenceGaps)} bulkGapFillPackets={Interlocked.Read(ref bulkPcmGapFillPackets)} pcmQueuedChunks={Interlocked.Read(ref pcmQueuedChunks)} pcmDroppedChunks={Interlocked.Read(ref pcmDroppedChunks)} pcmQueueMaxChunks={Interlocked.Read(ref pcmQueueMaxChunks)} pcmQueueCurrentChunks={pcmQueue.Count} writerScheduleLateOver2ms={Interlocked.Read(ref writerScheduleLateOver2msEvents)} writerScheduleLateOver4ms={Interlocked.Read(ref writerScheduleLateOver4msEvents)} writerScheduleLateOver8ms={Interlocked.Read(ref writerScheduleLateEvents)} writerScheduleLateMaxUs={Interlocked.Read(ref writerScheduleLateMaxUs)} hidWriteOver2ms={Interlocked.Read(ref hidWriteOver2msEvents)} hidWriteOver4ms={Interlocked.Read(ref hidWriteOver4msEvents)} hidWriteOver8ms={Interlocked.Read(ref hidWriteLateEvents)} hidWriteTimeouts={Interlocked.Read(ref hidWriteTimeouts)} hidWriteMaxUs={Interlocked.Read(ref hidWriteLateMaxUs)} peakPermille={peak} micCallbacks={Interlocked.Read(ref micCallbacks)} micCapturedFrames={Interlocked.Read(ref micCapturedFrames)} micPeakPermille={micPeak} gcGen0={gcDelta.Gen0Delta} gcGen1={gcDelta.Gen1Delta} gcGen2={gcDelta.Gen2Delta} paddingMs={paddingMs:F1} paddingUnderruns={outputPaddingWatchdog.UnderrunRiskCount} paddingHigh={outputPaddingWatchdog.HighLatencyCount}");
         }

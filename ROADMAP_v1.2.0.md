@@ -274,7 +274,7 @@
 - `[V]` **151** `[AUDIO][Beta]` Adaptation automatique de la dynamique de sortie selon le mode de transport actif (`USB` pleine bande vs `Bluetooth` sous contrainte de débit).
 - `[E]` **152** `[AUDIO][Beta]` Mode de prévisualisation / test haptique calibré permettant de vérifier chaque bande VCM depuis l'interface sans jeu lancé *(déjà en `v1.1.0` : `Program.cs` `AudioHelperTestHaptics`, `audio.cpp`)*.
 - `[E]` **153** `[AUDIO][Beta]` Protection contre la double excitation simultanée lorsque le jeu émet déjà une vibration HID standard et que le mode audio-haptique est actif *(déjà en `v1.1.0` : `audio.cpp` `audio_haptics_replace_active`, `controller_output_policy.cpp`)*.
-- `[ ]` **154** `[AUDIO][Beta]` Export basse cadence (10–20 Hz, zero-allocation) de métriques de crête et de réduction de gain (RMS / Peak / Limiter) pour le vumètre de diagnostic Companion.
+- `[V]` **154** `[AUDIO][Beta]` Export basse cadence (10–20 Hz, zero-allocation) de métriques de crête et de réduction de gain (RMS / Peak / Limiter) pour le vumètre de diagnostic Companion.
 - `[ ]` **155** `[AUDIO][Beta]` Chargement et validation des bornes de sécurité sur tous les paramètres DSP reçus depuis un preset du catalogue.
 - `[ ]` **156** `[AUDIO][RC]` Évaluation perceptive sur scénarios variés (FPS, course, action-RPG, cinématiques) pour valider l'absence de fatigue ou de saturation.
 - `[ ]` **157** `[AUDIO][RC]` Vérification de la neutralité temporelle des transitions de profil en pleine action.
