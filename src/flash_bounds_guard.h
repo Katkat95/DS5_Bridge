@@ -2,6 +2,12 @@
 
 #include <cstdint>
 
+#if defined(__GNUC__) || defined(__clang__)
+#define DS5_FLASH_GUARD_ALWAYS_INLINE __attribute__((always_inline)) inline
+#else
+#define DS5_FLASH_GUARD_ALWAYS_INLINE inline
+#endif
+
 namespace ds5::flash_guard {
 
 constexpr uint32_t kFlashPageBytes = 256u;
@@ -36,7 +42,7 @@ struct FlashLayoutBounds {
 
 namespace detail {
 
-constexpr bool range_end(uint32_t offset, uint32_t length, uint32_t &end_out) {
+DS5_FLASH_GUARD_ALWAYS_INLINE constexpr bool range_end(uint32_t offset, uint32_t length, uint32_t &end_out) {
     if (offset > UINT32_MAX - length) {
         return false;
     }
@@ -44,7 +50,7 @@ constexpr bool range_end(uint32_t offset, uint32_t length, uint32_t &end_out) {
     return true;
 }
 
-constexpr bool layout_valid(const FlashLayoutBounds &layout) {
+DS5_FLASH_GUARD_ALWAYS_INLINE constexpr bool layout_valid(const FlashLayoutBounds &layout) {
     if (layout.total_bytes < 4u * kFlashBlockBytes ||
         layout.boot_pt_bytes == 0u ||
         layout.slot_size_bytes == 0u ||
@@ -67,7 +73,7 @@ constexpr bool layout_valid(const FlashLayoutBounds &layout) {
     return slots_end <= layout.nvs_offset && nvs_end == layout.total_bytes;
 }
 
-constexpr FlashBoundsStatus validate_flash_range(
+DS5_FLASH_GUARD_ALWAYS_INLINE constexpr FlashBoundsStatus validate_flash_range(
     const FlashLayoutBounds &layout,
     FlashWriteRegion region,
     uint32_t offset,
@@ -134,7 +140,7 @@ constexpr FlashBoundsStatus validate_flash_range(
 
 } // namespace detail
 
-constexpr FlashBoundsStatus validate_flash_erase_range(
+DS5_FLASH_GUARD_ALWAYS_INLINE constexpr FlashBoundsStatus validate_flash_erase_range(
     const FlashLayoutBounds &layout,
     FlashWriteRegion region,
     uint32_t offset,
@@ -143,13 +149,42 @@ constexpr FlashBoundsStatus validate_flash_erase_range(
     return detail::validate_flash_range(layout, region, offset, length, kFlashSectorBytes);
 }
 
-constexpr FlashBoundsStatus validate_flash_program_range(
+DS5_FLASH_GUARD_ALWAYS_INLINE constexpr FlashBoundsStatus validate_flash_program_range(
     const FlashLayoutBounds &layout,
     FlashWriteRegion region,
     uint32_t offset,
     uint32_t length
 ) {
     return detail::validate_flash_range(layout, region, offset, length, kFlashPageBytes);
+}
+
+// Raw flash_range_erase / flash_range_program calls (e.g. SDK btstack_flash_bank)
+// are restricted exclusively to NvsFixed, unconditionally locking stage-2,
+// partition table, both A/B slots, and the RP2350-E10 errata sector.
+DS5_FLASH_GUARD_ALWAYS_INLINE constexpr FlashBoundsStatus validate_raw_flash_erase_range(
+    const FlashLayoutBounds &layout,
+    uint32_t offset,
+    uint32_t length
+) {
+    if (offset < layout.boot_pt_bytes ||
+        (offset >= layout.active_slot_offset &&
+         offset < (layout.active_slot_offset + layout.active_slot_size_bytes))) {
+        return FlashBoundsStatus::ProtectedBootOrActiveSlot;
+    }
+    return detail::validate_flash_range(layout, FlashWriteRegion::NvsFixed, offset, length, kFlashSectorBytes);
+}
+
+DS5_FLASH_GUARD_ALWAYS_INLINE constexpr FlashBoundsStatus validate_raw_flash_program_range(
+    const FlashLayoutBounds &layout,
+    uint32_t offset,
+    uint32_t length
+) {
+    if (offset < layout.boot_pt_bytes ||
+        (offset >= layout.active_slot_offset &&
+         offset < (layout.active_slot_offset + layout.active_slot_size_bytes))) {
+        return FlashBoundsStatus::ProtectedBootOrActiveSlot;
+    }
+    return detail::validate_flash_range(layout, FlashWriteRegion::NvsFixed, offset, length, kFlashPageBytes);
 }
 
 } // namespace ds5::flash_guard

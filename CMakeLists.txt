@@ -772,6 +772,8 @@ target_link_options(ds5-bridge PRIVATE
         "LINKER:--defsym=DS5_FLASH_NVS_OFFSET=${DS5_FLASH_NVS_OFFSET}"
         "LINKER:--defsym=DS5_FLASH_NVS_SIZE_BYTES=${DS5_FLASH_NVS_SIZE_BYTES}"
         "LINKER:--wrap=_sbrk"
+        "LINKER:--wrap=flash_range_erase"
+        "LINKER:--wrap=flash_range_program"
 )
 pico_add_linker_script_override_path(ds5-bridge
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/linker/rp2350-flash-slot"
