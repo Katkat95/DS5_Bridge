@@ -4,8 +4,8 @@
     "unpartitioned": {
         "families": ["absolute"],
         "permissions": {
-            "secure": "rw",
-            "nonsecure": "rw",
+            "secure": "r",
+            "nonsecure": "r",
             "bootloader": "rw"
         }
     },

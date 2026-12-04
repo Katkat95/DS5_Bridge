@@ -156,6 +156,9 @@ add_executable(flash_bounds_guard_test
     flash_bounds_guard_test.cpp
 )
 target_include_directories(flash_bounds_guard_test PRIVATE ../../src)
+target_compile_definitions(flash_bounds_guard_test PRIVATE
+    DS5_SOURCE_ROOT="${CMAKE_CURRENT_LIST_DIR}/../.."
+)
 add_test(NAME flash_bounds_guard_test COMMAND flash_bounds_guard_test)
 
 add_executable(trigger_mode_transition_test
