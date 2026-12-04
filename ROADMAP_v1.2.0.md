@@ -81,7 +81,7 @@
 ### 3.1 Sous-lot 1A — Partitionnement Flash A/B & Anti-Brick (`FW` — Jalon `Alpha`)
 - `[V]` **001** `[FW][Alpha]` Partitionnement Flash QSPI 4 Mo (et support profil 16 Mo) en deux slots applicatifs symétriques A/B avec frontières alignées sur 64 Ko.
 - `[V]` **002** `[FW][Alpha]` Remappage matériel d'adresse XIP (`RP2350` QMI ATRAN + table de partitions bootrom) permettant d'exécuter indifféremment le Slot A ou le Slot B à la même adresse virtuelle.
-- `[ ]` **003** `[FW][Alpha]` Isolation et verrouillage en écriture du *stage-2 bootloader* et de la table de partition depuis les slots applicatifs (avec compatibilité vérifiée `flash_safe_execute`).
+- `[V]` **003** `[FW][Alpha]` Isolation et verrouillage en écriture du *stage-2 bootloader* et de la table de partition depuis les slots applicatifs (avec compatibilité vérifiée `flash_safe_execute`).
 - `[V]` **004** `[FW][Alpha]` Journal dual-secteur (2 × 4 Ko) avec alternance de séquence et CRC-32 pour rendre la bascule A/B atomique face aux coupures d'alimentation.
 - `[V]` **005** `[FW][Alpha]` *Watchdog auto-rollback* matériel : retour automatique sur le slot sain précédent si le nouveau slot échoue à confirmer l'initialisation locale (`CYW43439` + USB/HID prêts) dans la fenêtre de boot.
 - `[V]` **006** `[FW][Alpha]` Exposition de la version firmware, du slot actif (`A`/`B`) et du niveau de protocole (`ABI`) réels après un *rollback* pour adaptation côté hôte.
