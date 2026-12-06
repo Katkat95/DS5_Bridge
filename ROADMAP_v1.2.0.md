@@ -244,9 +244,9 @@
 - `[V]` **129** `[AUDIO][Beta]` Exposition d'indicateurs temps réel de santé audio (format actif, `CurrentPadding`, discontinuités, état de session) vers le Companion.
 - `[V]` **130** `[AUDIO][Beta]` Réinitialisation automatique des états de filtres (`HapticsDspPipeline.Reset()`) lors d'une discontinuité de trames signalée par WASAPI (`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`).
 - `[ ]` **131** `[AUDIO][RC]` Campagne d'endurance audio de 4 heures sur banc physique avec bascules répétées casque USB / DAC / HDMI / Bluetooth.
-- `[ ]` **132** `[AUDIO][RC]` Vérification d'absence totale de fuite de handles OS et d'objets COM après 100 cycles de réattachement périphérique in-process.
+- `[V]` **132** `[AUDIO][RC]` Vérification d'absence totale de fuite de handles OS et d'objets COM après 100 cycles de réattachement périphérique in-process.
 - `[ ]` **133** `[AUDIO][RC]` Validation du comportement sous forte charge GPU/CPU en jeu réel sans craquement ni décrochage de la boucle audio.
-- `[ ]` **134** `[AUDIO][RC]` Contrôle de la consommation CPU moyenne et crête de `AudioHelper.exe` en veille comme en charge maximale.
+- `[V]` **134** `[AUDIO][RC]` Contrôle de la consommation CPU moyenne et crête de `AudioHelper.exe` en veille comme en charge maximale.
 - `[ ]` **135** `[AUDIO][RC]` Audit final des journaux d'erreur WASAPI pour garantir l'absence de boucle de reconnexion infinie sur périphérique débranché.
 
 ---
@@ -279,7 +279,7 @@
 - `[ ]` **156** `[AUDIO][RC]` Évaluation perceptive sur scénarios variés (FPS, course, action-RPG, cinématiques) pour valider l'absence de fatigue ou de saturation.
 - `[ ]` **157** `[AUDIO][RC]` Vérification de la neutralité temporelle des transitions de profil en pleine action.
 - `[ ]` **158** `[AUDIO][RC]` Contrôle de non-dérive des états internes des filtres IIR sur sessions continues de plusieurs heures.
-- `[ ]` **159** `[AUDIO][RC]` Validation du comportement de repli lorsque des paramètres de preset hors plage sont soumis (`AudioHelper.Tests`).
+- `[V]` **159** `[AUDIO][RC]` Validation du comportement de repli lorsque des paramètres de preset hors plage sont soumis (`AudioHelper.Tests`).
 - `[ ]` **160** `[AUDIO][RC]` Audit final de la chaîne DSP VCM par rapport aux objectifs de latence globale définis pour `v1.2.0`.
 
 ---
