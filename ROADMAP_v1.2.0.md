@@ -320,7 +320,7 @@
 - `[ ]` **187** `[COMP][RC]` Filtre d'anonymisation automatique purgeant les chemins utilisateurs Windows, noms de machine (`os.hostname()`), adresses MAC complètes et identifiants personnels du bundle.
 - `[ ]` **188** `[COMP][RC]` Gestion propre des événements d'arrêt et fermeture de session Windows (`session-end` / récepteur système dédié malgré le retrait de `mainWindow` en tray `182`) avec sauvegarde immédiate des états et extinction propre des processus enfants.
 - `[E]` **189** `[COMP][RC]` Démarrage minimisé fiable avec Windows (option utilisateur) sans fenêtre blanche flash ni ralentissement de l'ouverture de session *(déjà en `v1.1.0` : `main.ts` `--start-in-tray`)*.
-- `[ ]` **190** `[COMP][RC]` Vérification de cohérence et nettoyage automatique des fichiers `.tmp` / temporaires orphelins au démarrage du Companion.
+- `[V]` **190** `[COMP][RC]` Vérification de cohérence et nettoyage automatique des fichiers `.tmp` / temporaires orphelins au démarrage du Companion.
 - `[E]` **191** `[COMP][RC]` Contrôle automatique de conformité des licences et mentions `AGPL-3.0-only` dans les artefacts distribués *(déjà en `v1.1.0` : `release.yml`, `create-release-candidate.ps1`)*.
 - `[E]` **192** `[COMP][RC]` Pipeline CI vérifiant la compilation reproductible des trois composants (Firmware RP2350, `AudioHelper.exe`, `Companion`) *(déjà en `v1.1.0` : `build.yml`, `companion.yml`, `release.yml`)*.
 - `[ ]` **193** `[COMP][RC]` Gate CI contrôlant automatiquement les budgets binaires (taille slot Flash A/B, empreinte mémoire `010`, `040`) face aux seuils de `v1.2.0`.
