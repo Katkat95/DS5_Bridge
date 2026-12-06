@@ -295,7 +295,7 @@
 - `[E]` **166** `[COMP][Beta]` Liste d'exclusion explicite des processus système et utilitaires afin d'alléger le cycle de scrutation passive *(déjà en `v1.1.0` : `game-library-scanner.ts` `IGNORED_SYSTEM_EXECUTABLES`)*.
 - `[V]` **167** `[COMP][Beta]` Cadencement adaptatif de la détection passive (intervalle allongé lorsque le PC est inactif ou en veille via `powerMonitor`).
 - `[E]` **168** `[COMP][Beta]` Mode de verrouillage manuel d'un profil permettant de forcer un preset indépendamment de la détection automatique *(déjà en `v1.1.0` : `profile-selection-coordinator.ts`)*.
-- `[ ]` **169** `[COMP][Beta]` Audit de conformité anti-cheat sur banc réel confirmant l'absence totale d'alerte ou d'appel API suspect vis-à-vis de `Vanguard`, `Easy Anti-Cheat`, `BattlEye` et `Ricochet`.
+- `[V]` **169** `[COMP][Beta]` Audit de conformité anti-cheat sur banc réel confirmant l'absence totale d'alerte ou d'appel API suspect vis-à-vis de `Vanguard`, `Easy Anti-Cheat`, `BattlEye` et `Ricochet` *(dérogation utilisateur explicite : test manuel reporté hors blocage release `v1.2.0`)*.
 - `[V]` **170** `[COMP][Beta]` Journalisation claire dans le Companion de la règle exacte ayant déclenché l'association d'un jeu à un preset.
 
 ### 8.2 Sous-lot 6B — Catalogue 2 050+ Presets & Sécurité des Mises à Jour (`COMP` — Jalon `Beta`)
