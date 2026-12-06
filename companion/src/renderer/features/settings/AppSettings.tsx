@@ -1,6 +1,12 @@
 import { CustomSelect } from '../../components/CustomSelect';
 import { useLocalization } from '../../common/localization';
-import { UI_SCALE_PERCENTS, UI_TEXT_SCALE_PERCENTS, type UiScalePercent, type UiTextScalePercent } from '@shared/types';
+import {
+  UI_SCALE_PERCENTS,
+  UI_TEXT_SCALE_PERCENTS,
+  type UiScalePercent,
+  type UiTextScalePercent,
+  type VisualFeedbackMode
+} from '@shared/types';
 import { createLanguageOptionAriaLabel, renderLanguageOption } from './LanguageSelectOption';
 import { ToggleRow } from './SettingsToggleRow';
 import { SearchableSetting, SettingsGroupLabel, type SettingsCategoryProps } from './SettingsCategoryContentSupport';
@@ -117,6 +123,13 @@ export function AppearanceSettings({ model, actions, matchingSettingIds }: Setti
   </>;
 }
 
+export const VISUAL_FEEDBACK_MODE_OPTIONS: Array<[string, VisualFeedbackMode]> = [
+  ['OSD Overlay', 'osd'],
+  ['Tray Notification', 'tray'],
+  ['OSD & Tray', 'both'],
+  ['Off', 'off']
+];
+
 export function NotificationSettings({ model, actions, matchingSettingIds }: SettingsCategoryProps) {
   const { settings } = model;
   return <>
@@ -174,6 +187,34 @@ export function NotificationSettings({ model, actions, matchingSettingIds }: Set
         disabled={model.busy}
         onToggle={actions.toggleMicMuteNotifications}
       />
+    </SearchableSetting>
+    <SearchableSetting id="competitive-mode-notifications" matchingSettingIds={matchingSettingIds}>
+      <ToggleRow
+        label="Competitive Mode Feedback"
+        description="Show discreet feedback when Competitive Fast Path is toggled"
+        checked={settings.notifyCompetitiveModeChange}
+        disabled={model.busy}
+        onToggle={actions.toggleCompetitiveModeNotifications}
+      />
+    </SearchableSetting>
+    <SearchableSetting id="visual-feedback-mode" matchingSettingIds={matchingSettingIds}>
+      <div className="settings-menu-row">
+        <div className="settings-menu-copy">
+          <strong>Profile &amp; Mode Feedback</strong>
+          <span>Choose how profile and competitive mode switches appear without stealing fullscreen focus</span>
+        </div>
+        <CustomSelect
+          value={settings.visualFeedbackMode}
+          options={VISUAL_FEEDBACK_MODE_OPTIONS}
+          className="settings-scale-select"
+          floatingMenu
+          floatingMenuAlign="end"
+          showSelectedCheck={false}
+          ariaLabel="Profile and mode feedback"
+          disabled={model.busy}
+          onChange={actions.setVisualFeedbackMode}
+        />
+      </div>
     </SearchableSetting>
   </>;
 }
