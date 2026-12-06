@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -9,9 +10,15 @@ const companionRoot = path.resolve(scriptDir, '..');
 const presetsSourcePath = path.join(companionRoot, 'src', 'shared', 'game-presets.ts');
 const packageJsonPath = path.join(companionRoot, 'package.json');
 const outputDir = path.join(companionRoot, 'release-assets', 'presets');
+const nodeRequire = createRequire(import.meta.url);
 
-function loadPresetsModule() {
-  const sourceText = fs.readFileSync(presetsSourcePath, 'utf8');
+function loadTsModule(filePath, cache = new Map()) {
+  const resolvedPath = path.resolve(filePath);
+  if (cache.has(resolvedPath)) {
+    return cache.get(resolvedPath).exports;
+  }
+
+  const sourceText = fs.readFileSync(resolvedPath, 'utf8');
   const transpiled = ts.transpileModule(sourceText, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -19,10 +26,32 @@ function loadPresetsModule() {
       esModuleInterop: true
     }
   });
+
   const mod = { exports: {} };
-  const fn = new Function('exports', 'module', transpiled.outputText);
-  fn(mod.exports, mod);
+  cache.set(resolvedPath, mod);
+
+  const localRequire = (specifier) => {
+    if (specifier.startsWith('./') || specifier.startsWith('../')) {
+      const base = path.resolve(path.dirname(resolvedPath), specifier);
+      for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          if (candidate.endsWith('.ts') || candidate.endsWith('.tsx')) {
+            return loadTsModule(candidate, cache);
+          }
+          return nodeRequire(candidate);
+        }
+      }
+    }
+    return nodeRequire(specifier);
+  };
+
+  const fn = new Function('exports', 'require', 'module', '__filename', '__dirname', transpiled.outputText);
+  fn(mod.exports, localRequire, mod, resolvedPath, path.dirname(resolvedPath));
   return mod.exports;
+}
+
+function loadPresetsModule() {
+  return loadTsModule(presetsSourcePath);
 }
 
 function main() {
