@@ -336,6 +336,19 @@ describe('companion protocol', () => {
     });
   });
 
+  it('parses device identity from older protocol minors when allowOlderMinor is set', () => {
+    const report = baseReport(REPORT_ID.DEVICE_IDENTITY);
+    report[6] = 24;
+    report[7] = 2;
+    report[56] = 0x12;
+
+    expect(() => parseDeviceIdentityReport(report)).toThrow(/Expected companion protocol/);
+    expect(parseDeviceIdentityReport(report, { allowOlderMinor: true })).toMatchObject({
+      bridgeId: '1200000000000000',
+      protocolVersion: '1.24'
+    });
+  });
+
   it('encodes host persona command values', () => {
     expect(hostPersonaModeValue('dualsense')).toBe(0);
     expect(hostPersonaModeValue('xbox')).toBe(1);

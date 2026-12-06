@@ -1448,10 +1448,15 @@ export function parseFirmwareLogReport(report: ArrayLike<number>): FirmwareLogPa
 }
 
 export function parseDeviceIdentityReport(
-  report: ArrayLike<number>
+  report: ArrayLike<number>,
+  options: { allowOlderMinor?: boolean } = {}
 ): CompanionDeviceIdentityPayload {
   assertReport(report, REPORT_ID.DEVICE_IDENTITY);
-  assertVersion(report);
+  if (options.allowOlderMinor) {
+    assertCurrentOrOlderVersion(report);
+  } else {
+    assertVersion(report);
+  }
 
   const flags = report[8];
   const address = readAscii(report, 10, 18);

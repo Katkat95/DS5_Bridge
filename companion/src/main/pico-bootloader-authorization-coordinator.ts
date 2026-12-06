@@ -68,7 +68,8 @@ export class PicoBootloaderAuthorizationCoordinator {
 
   private async enterAuthenticated(): Promise<void> {
     const identity = parseDeviceIdentityReport(
-      await this.ports.readFeatureReport(REPORT_ID.DEVICE_IDENTITY, REPORT_LENGTH)
+      await this.ports.readFeatureReport(REPORT_ID.DEVICE_IDENTITY, REPORT_LENGTH),
+      { allowOlderMinor: true }
     );
     if (!identity.bridgeId) throw new Error('The Pico did not provide its unique hardware ID.');
     const bridgeUniqueId = identity.bridgeId;
