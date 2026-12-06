@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
+import type { BridgeBoardTarget } from '../shared/protocol';
 import { checkSufficientFreeSpace, MIN_REQUIRED_FREE_BYTES } from './profile-io-service';
 
-export type BridgeBoardTarget = 'pico2_w' | 'waveshare_rp2350b_plus_w';
+export type { BridgeBoardTarget } from '../shared/protocol';
 
 export const RELEASE_CHECK_TIMEOUT_MS = 5000;
 
@@ -43,6 +44,35 @@ function compareSemver(a: string, b: string): number {
   return 0;
 }
 
+export function parseSha256SumsText(manifestText: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const rawLine of manifestText.split(/\r?\n/)) {
+    if (!rawLine.trim()) continue;
+    const match = /^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(rawLine);
+    if (!match) continue;
+    const sha256 = match[1].toLowerCase();
+    const filename = match[2].trim();
+    if (!filename || filename.includes('/') || filename.includes('\\')) continue;
+    map.set(filename, sha256);
+  }
+  return map;
+}
+
+export function selectBoardFirmwareAsset(
+  assets: readonly GitHubReleaseAsset[],
+  board?: BridgeBoardTarget | null
+): GitHubReleaseAsset | null {
+  if (board === 'waveshare-16mb') {
+    return assets.find((a) => /^DS5-Bridge-Firmware-Waveshare-v.*\.uf2$/i.test(a.name)) ?? null;
+  }
+  if (board === 'pico2w-4mb') {
+    return assets.find(
+      (a) => /^DS5-Bridge-Firmware-v.*\.uf2$/i.test(a.name) && !/waveshare/i.test(a.name)
+    ) ?? null;
+  }
+  return null;
+}
+
 /**
  * Checks GitHub Releases with a 5 s timeout when allowOnlineCheck is true and
  * strictlyOfflineMode is false. Respects offline-first governance by never making
@@ -50,7 +80,7 @@ function compareSemver(a: string, b: string): number {
  */
 export async function checkLatestGitHubRelease(options: {
   currentVersion: string;
-  board?: BridgeBoardTarget;
+  board?: BridgeBoardTarget | null;
   repo?: string;
   allowOnlineCheck?: boolean;
   strictlyOfflineMode?: boolean;
@@ -104,8 +134,26 @@ export async function checkLatestGitHubRelease(options: {
     const isNewer = compareSemver(latestVersion, options.currentVersion) > 0;
     const isIgnored = options.ignoredVersion ? latestVersion === options.ignoredVersion : false;
     const assets = Array.isArray(data.assets) ? data.assets : [];
-    const uf2Asset = assets.find((a) => a.name.endsWith('.uf2')) ?? null;
+    const uf2Asset = selectBoardFirmwareAsset(assets, options.board);
     const zipOrExe = assets.find((a) => /\.(zip|exe)$/i.test(a.name)) ?? null;
+
+    let sha256Expected: string | null = null;
+    if (uf2Asset) {
+      const checksumAsset = assets.find((a) => a.name === 'SHA256SUMS.txt') ?? null;
+      if (checksumAsset) {
+        try {
+          const checksumResp = await fetchFn(checksumAsset.browser_download_url, {
+            signal: AbortSignal.timeout(RELEASE_CHECK_TIMEOUT_MS)
+          });
+          if (checksumResp.ok) {
+            const checksums = parseSha256SumsText(await checksumResp.text());
+            sha256Expected = checksums.get(uf2Asset.name) ?? null;
+          }
+        } catch {
+          sha256Expected = null;
+        }
+      }
+    }
 
     return {
       latestVersion,
@@ -117,7 +165,7 @@ export async function checkLatestGitHubRelease(options: {
       companionInstallerUrl: zipOrExe?.browser_download_url ?? null,
       firmwareUf2Url: uf2Asset?.browser_download_url ?? null,
       firmwareAssetName: uf2Asset?.name ?? null,
-      sha256Expected: null
+      sha256Expected
     };
   } catch {
     return {

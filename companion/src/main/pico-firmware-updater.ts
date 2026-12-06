@@ -1,8 +1,15 @@
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import type { BridgeBoardTarget } from '../shared/protocol';
 import type { PicoFirmwareActionResult } from '../shared/types';
+import { verifyBufferSha256 } from './github-release-checker';
 import { PICO_UNIVERSAL_FLASH_NUKE_SHA256 } from './pico-universal-flash-nuke-hash';
+
+export const FIRMWARE_SLOT_BUDGET_BYTES: Record<BridgeBoardTarget, number> = {
+  'pico2w-4mb': 2031616,
+  'waveshare-16mb': 8323072
+};
 
 export const PICO_UNIVERSAL_FLASH_NUKE_FILE = 'pico-universal-flash-nuke.uf2';
 export const PICO_UNIVERSAL_FLASH_NUKE_SHA256_FILE = `${PICO_UNIVERSAL_FLASH_NUKE_FILE}.sha256`;
@@ -221,6 +228,70 @@ export async function flashPicoFirmwareUf2(
     sourcePath,
     targetPath,
     message: `Copied ${path.basename(sourcePath)} to ${drive.root}. The Pico should reboot automatically.`
+  };
+}
+
+const UF2_MAGIC_START0 = 0x0a324655;
+const UF2_BLOCK_BYTES = 512;
+
+function measureFirmwareImageBytes(bytes: Buffer): number {
+  if (bytes.byteLength >= UF2_BLOCK_BYTES && bytes.readUInt32LE(0) === UF2_MAGIC_START0) {
+    let payloadBytes = 0;
+    for (let offset = 0; offset + UF2_BLOCK_BYTES <= bytes.byteLength; offset += UF2_BLOCK_BYTES) {
+      if (bytes.readUInt32LE(offset) !== UF2_MAGIC_START0) {
+        return bytes.byteLength;
+      }
+      payloadBytes += bytes.readUInt32LE(offset + 16);
+    }
+    return payloadBytes;
+  }
+  return bytes.byteLength;
+}
+
+export async function flashVerifiedFirmwareUf2Bytes(
+  bytes: Buffer,
+  assetName: string,
+  expectedSha256: string | null | undefined,
+  boardTarget: BridgeBoardTarget | null | undefined,
+  options: PicoFirmwareUpdateOptions
+): Promise<PicoFirmwareActionResult> {
+  if (!boardTarget || !(boardTarget in FIRMWARE_SLOT_BUDGET_BYTES)) {
+    throw new Error('Cannot determine target board (pico2w-4mb vs waveshare-16mb). Use manual UF2 flash instead.');
+  }
+
+  const fileName = path.basename(assetName);
+  if (path.extname(fileName).toLowerCase() !== '.uf2') {
+    throw new Error('Choose a .uf2 firmware file.');
+  }
+
+  const normalizedExpected = typeof expectedSha256 === 'string' ? expectedSha256.trim().toLowerCase() : '';
+  if (!/^[a-f0-9]{64}$/.test(normalizedExpected)) {
+    throw new Error('Firmware SHA-256 checksum is missing or invalid.');
+  }
+  if (!verifyBufferSha256(bytes, normalizedExpected)) {
+    throw new Error('Firmware UF2 failed SHA-256 verification.');
+  }
+
+  if (bytes.byteLength === 0) {
+    throw new Error('Firmware UF2 is empty.');
+  }
+  const slotBudget = FIRMWARE_SLOT_BUDGET_BYTES[boardTarget];
+  const imageBytes = measureFirmwareImageBytes(bytes);
+  if (imageBytes > slotBudget) {
+    throw new Error(
+      `Firmware image (${imageBytes} B) exceeds the ${boardTarget} flash slot budget (${slotBudget} B).`
+    );
+  }
+
+  const drive = await ensurePicoBootloaderDrive(options);
+  const targetPath = await writeWithRetries(() => copyUf2BytesToDrive(fileName, bytes, drive));
+  return {
+    ok: true,
+    action: 'flash',
+    driveRoot: drive.root,
+    sourcePath: fileName,
+    targetPath,
+    message: `Copied ${fileName} to ${drive.root}. The Pico should reboot automatically.`
   };
 }
 

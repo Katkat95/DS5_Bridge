@@ -14,10 +14,12 @@ vi.mock('./pico-universal-flash-nuke-hash', () => ({
 }));
 
 import {
+  FIRMWARE_SLOT_BUDGET_BYTES,
   PICO_UNIVERSAL_FLASH_NUKE_FILE,
   PICO_UNIVERSAL_FLASH_NUKE_SHA256_FILE,
   findPicoBootloaderDrive,
   flashPicoFirmwareUf2,
+  flashVerifiedFirmwareUf2Bytes,
   mountPicoBootloaderDrive,
   nukePicoFlash
 } from './pico-firmware-updater';
@@ -167,5 +169,93 @@ describe('Pico firmware updater', () => {
       driveRoots: [tempDir()],
       enterBootloader: async () => undefined
     })).rejects.toThrow('Pico flash nuke UF2 is missing');
+  });
+
+  it('refuses verified firmware flash when boardTarget is null', async () => {
+    const bytes = Buffer.from('firmware-uf2');
+    let enterBootloaderCalled = false;
+
+    await expect(flashVerifiedFirmwareUf2Bytes(
+      bytes,
+      'DS5-Bridge-Firmware-v1.3.0.uf2',
+      sha256(bytes),
+      null,
+      {
+        driveRoots: [tempDir()],
+        enterBootloader: async () => {
+          enterBootloaderCalled = true;
+        }
+      }
+    )).rejects.toThrow('Cannot determine target board');
+    expect(enterBootloaderCalled).toBe(false);
+  });
+
+  it('refuses verified firmware flash when SHA-256 is missing or mismatches', async () => {
+    const bytes = Buffer.from('firmware-uf2');
+    let enterBootloaderCalled = false;
+    const options = {
+      driveRoots: [tempDir()],
+      enterBootloader: async () => {
+        enterBootloaderCalled = true;
+      }
+    };
+
+    await expect(flashVerifiedFirmwareUf2Bytes(
+      bytes,
+      'DS5-Bridge-Firmware-v1.3.0.uf2',
+      null,
+      'pico2w-4mb',
+      options
+    )).rejects.toThrow('SHA-256 checksum is missing or invalid');
+
+    await expect(flashVerifiedFirmwareUf2Bytes(
+      bytes,
+      'DS5-Bridge-Firmware-v1.3.0.uf2',
+      sha256(Buffer.from('other-bytes')),
+      'pico2w-4mb',
+      options
+    )).rejects.toThrow('failed SHA-256 verification');
+    expect(enterBootloaderCalled).toBe(false);
+  });
+
+  it('refuses verified firmware flash when image exceeds the board slot budget', async () => {
+    const oversized = Buffer.alloc(FIRMWARE_SLOT_BUDGET_BYTES['pico2w-4mb'] + 1, 0xaa);
+    let enterBootloaderCalled = false;
+
+    await expect(flashVerifiedFirmwareUf2Bytes(
+      oversized,
+      'DS5-Bridge-Firmware-v1.3.0.uf2',
+      sha256(oversized),
+      'pico2w-4mb',
+      {
+        driveRoots: [tempDir()],
+        enterBootloader: async () => {
+          enterBootloaderCalled = true;
+        }
+      }
+    )).rejects.toThrow('exceeds the pico2w-4mb flash slot budget');
+    expect(enterBootloaderCalled).toBe(false);
+  });
+
+  it('writes verified firmware UF2 bytes to the BOOTSEL drive when all checks pass', async () => {
+    const picoDrive = tempDir();
+    writeBootloaderInfo(picoDrive);
+    const bytes = Buffer.from('verified-uf2-payload');
+
+    const result = await flashVerifiedFirmwareUf2Bytes(
+      bytes,
+      'DS5-Bridge-Firmware-Waveshare-v1.3.0.uf2',
+      sha256(bytes),
+      'waveshare-16mb',
+      {
+        driveRoots: [picoDrive],
+        enterBootloader: async () => undefined
+      }
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.action).toBe('flash');
+    expect(result.targetPath).toBe(path.join(path.resolve(picoDrive), 'DS5-Bridge-Firmware-Waveshare-v1.3.0.uf2'));
+    expect(readFileSync(result.targetPath!)).toEqual(bytes);
   });
 });
