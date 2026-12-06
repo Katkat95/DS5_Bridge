@@ -212,6 +212,24 @@ cd companion
 npm run dev
 ```
 
+## Game Presets Catalog Signing (Ed25519)
+
+Remote game preset catalog updates (`companion/release-assets/presets/presets-manifest.json`) are verified by `PresetCatalogUpdater` in `companion/src/main/preset-catalog-updater.ts` using the embedded Ed25519 SPKI public key (`EMBEDDED_CATALOG_PUBLIC_KEY_PEM`) and SHA-256 hash check (`requireManifestSignature` defaults to `true`).
+
+### Off-Repo Key Storage and Backup
+
+- **Never** commit, log, or store any Ed25519 private key inside the repository.
+- Keep `PRESETS_SIGNING_PRIVATE_KEY_PEM` (PKCS#8 PEM) only in GitHub repository secrets (used by `.github/workflows/update-game-presets.yml`) and in an encrypted off-repo backup (password manager or offline encrypted vault).
+- When running `npm run presets:export` locally without `PRESETS_SIGNING_PRIVATE_KEY_PEM` set, `companion/scripts/export-presets-release.mjs` writes `presets-manifest.json` without `signatureEd25519`. Released Companion builds will reject unsigned manifests.
+
+### Rotation and Signature Continuity
+
+- `EMBEDDED_CATALOG_PUBLIC_KEY_PEM` currently holds a single public key. Replacing `PRESETS_SIGNING_PRIVATE_KEY_PEM` without updating shipped clients causes existing Companion installations to reject new remote manifests (`Preset catalog signature verification (Ed25519) failed`).
+- To rotate the signing key cleanly:
+  1. Ship a Companion release whose `preset-catalog-updater.ts` accepts the new public key (or both the old and new public keys during a transition window).
+  2. Update `PRESETS_SIGNING_PRIVATE_KEY_PEM` in GitHub Actions Secrets after that release is available.
+  3. Re-run `npm run presets:export` (or trigger `Update Game Presets Catalog`) to publish a manifest signed with the new key.
+
 ## Project Layout
 
 | Path | Purpose |
