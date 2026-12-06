@@ -1645,9 +1645,9 @@ void assert_companion_device_management_contract(std::filesystem::path const &ro
     const auto protocol_ts = read_text(root / "companion" / "src" / "shared" / "protocol.ts");
 
     if (
-        companion_cpp.find("constexpr uint8_t kProtocolMinor = 24;")
+        companion_cpp.find("constexpr uint8_t kProtocolMinor = 25;")
             == std::string::npos
-        || protocol_ts.find("export const PROTOCOL_MINOR = 24;")
+        || protocol_ts.find("export const PROTOCOL_MINOR = 25;")
             == std::string::npos
         || companion_cpp.find("constexpr uint8_t kAudioHapticsSessionProtocolMinor = 23;")
             == std::string::npos

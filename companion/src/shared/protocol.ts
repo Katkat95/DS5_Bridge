@@ -6,10 +6,11 @@ export const REPORT_LENGTH = 64;
 export const PAYLOAD_LENGTH = 63;
 export const MAGIC = 'DS5B';
 export const PROTOCOL_MAJOR = 1;
-export const PROTOCOL_MINOR = 24;
+export const PROTOCOL_MINOR = 25;
 // Firmware from this minor authenticates bootloader entry; older firmware still
 // takes the plain ENTER_BOOTLOADER command so it can be updated.
 export const BOOTLOADER_AUTHORIZATION_PROTOCOL_MINOR = 24;
+export const BOARD_TARGET_PROTOCOL_MINOR = 25;
 
 export const REPORT_ID = {
   STATUS: 0x01,
@@ -547,8 +548,11 @@ export interface BridgeStatusPayload {
   };
   hostPersonaMode: HostPersonaMode;
   supportedHostPersonaModes: HostPersonaMode[];
+  boardTarget: BridgeBoardTarget | null;
   protocolVersion: string;
 }
+
+export type BridgeBoardTarget = 'pico2w-4mb' | 'waveshare-16mb';
 
 export interface BridgeRadioTelemetryPayload {
   controllerConnected: boolean;
@@ -1099,6 +1103,20 @@ function supportedHostPersonaModes(mask: number): HostPersonaMode[] {
   return modes.length === 0 ? ['dualsense'] : modes;
 }
 
+function parseBoardTarget(protocolMinor: number, raw: number): BridgeBoardTarget | null {
+  if (protocolMinor < BOARD_TARGET_PROTOCOL_MINOR) {
+    return null;
+  }
+  switch (raw) {
+    case 1:
+      return 'pico2w-4mb';
+    case 2:
+      return 'waveshare-16mb';
+    default:
+      return null;
+  }
+}
+
 export function parseStatusReport(
   report: ArrayLike<number>,
   options: { allowOlderMinor?: boolean } = {}
@@ -1185,6 +1203,7 @@ export function parseStatusReport(
     },
     hostPersonaMode: hostPersonaMode(report[48]),
     supportedHostPersonaModes: supportedHostPersonaModes(report[49]),
+    boardTarget: parseBoardTarget(report[6], report[58]),
     protocolVersion: `${report[5]}.${report[6]}`
   };
 }

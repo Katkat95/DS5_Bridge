@@ -198,6 +198,29 @@ describe('companion protocol', () => {
     expect(status.supportedHostPersonaModes).toEqual(['dualsense-edge']);
   });
 
+  it('parses boardTarget from status report[58] and returns null for unknown or legacy minor < 25', () => {
+    const picoReport = baseReport(REPORT_ID.STATUS);
+    picoReport[58] = 1;
+    expect(parseStatusReport(picoReport).boardTarget).toBe('pico2w-4mb');
+
+    const waveshareReport = baseReport(REPORT_ID.STATUS);
+    waveshareReport[58] = 2;
+    expect(parseStatusReport(waveshareReport).boardTarget).toBe('waveshare-16mb');
+
+    const zeroReport = baseReport(REPORT_ID.STATUS);
+    zeroReport[58] = 0;
+    expect(parseStatusReport(zeroReport).boardTarget).toBeNull();
+
+    const unknownReport = baseReport(REPORT_ID.STATUS);
+    unknownReport[58] = 99;
+    expect(parseStatusReport(unknownReport).boardTarget).toBeNull();
+
+    const legacyReport = baseReport(REPORT_ID.STATUS);
+    legacyReport[6] = 24;
+    legacyReport[58] = 1;
+    expect(parseStatusReport(legacyReport, { allowOlderMinor: true }).boardTarget).toBeNull();
+  });
+
   it('parses retained firmware log bytes', () => {
     const report = baseReport(REPORT_ID.FIRMWARE_LOG);
     report[7] = 0x01;

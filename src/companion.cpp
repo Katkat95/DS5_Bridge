@@ -60,8 +60,8 @@ namespace {
 
 constexpr uint8_t kMagic[] = {'D', 'S', '5', 'B'};
 constexpr uint8_t kProtocolMajor = 1;
-constexpr uint8_t kProtocolMinor = 24;
-static_assert(kProtocolMinor == ds5::wake_on_lan::kProtocolMinor);
+constexpr uint8_t kProtocolMinor = 25;
+static_assert(kProtocolMinor >= ds5::wake_on_lan::kProtocolMinor);
 static_assert(COMPANION_REPORT_WAKE_ON_LAN == ds5::wake_on_lan::kStatusReportId);
 constexpr uint8_t kProtocolMinSupportedMinor = 7;
 static_assert(DS5_FIRMWARE_VERSION_MAJOR <= 255);
@@ -1903,6 +1903,11 @@ uint16_t build_status(uint8_t *buffer, uint16_t reqlen) {
         ds5::firmware_abi::encode_status_identity_fields(abi, buffer);
     }
     buffer[56] = bt_speaker_output_gain();
+#if defined(DS5_WAVESHARE_RP2350B_PLUS_W_BUILD) && DS5_WAVESHARE_RP2350B_PLUS_W_BUILD
+    buffer[57] = 2; // waveshare-16mb
+#else
+    buffer[57] = 1; // pico2w-4mb
+#endif
     buffer[58] = lightbar_override_enabled ? 1 : 0;
     buffer[59] = mute_button_mode;
     buffer[60] = mute_keyboard_usage;
