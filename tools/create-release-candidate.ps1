@@ -75,7 +75,7 @@ function Write-SourceNotice([string] $Path) {
   $dirty = if ([string]::IsNullOrWhiteSpace((Get-GitValue 'status --porcelain' ''))) { 'no' } else { 'yes' }
   @(
     'DS5 Bridge source code:',
-    'https://github.com/SundayMoments/DS5_Bridge',
+    'https://github.com/Katkat95/DS5_Bridge',
     '',
     "This binary release corresponds to commit: $commit",
     "Working tree dirty at build time: $dirty",
@@ -90,7 +90,7 @@ function Get-SourceMetadata {
   $commit = Get-GitValue 'rev-parse HEAD'
   $dirty = -not [string]::IsNullOrWhiteSpace((Get-GitValue 'status --porcelain' ''))
   return [ordered]@{
-    sourceUrl = 'https://github.com/SundayMoments/DS5_Bridge'
+    sourceUrl = 'https://github.com/Katkat95/DS5_Bridge'
     sourceCommit = $commit
     dirty = $dirty
   }
