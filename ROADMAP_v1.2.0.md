@@ -318,7 +318,7 @@
 - `[ ]` **185** `[COMP][RC]` Affichage clair dans l'interface de l'état de santé matériel RP2350 (slot actif `A`/`B`, motif du dernier boot, alerte thermique/*brownout*, qualité lien BT/USB).
 - `[ ]` **186** `[COMP][RC]` Générateur de bundle diagnostic anonymisé (`.zip`) regroupant logs, compteurs IPC/audio et état firmware pour le support.
 - `[ ]` **187** `[COMP][RC]` Filtre d'anonymisation automatique purgeant les chemins utilisateurs Windows, noms de machine (`os.hostname()`), adresses MAC complètes et identifiants personnels du bundle.
-- `[ ]` **188** `[COMP][RC]` Gestion propre des événements d'arrêt et fermeture de session Windows (`session-end` / récepteur système dédié malgré le retrait de `mainWindow` en tray `182`) avec sauvegarde immédiate des états et extinction propre des processus enfants.
+- `[V]` **188** `[COMP][RC]` Gestion propre des événements d'arrêt et fermeture de session Windows (`session-end` / récepteur système dédié malgré le retrait de `mainWindow` en tray `182`) avec sauvegarde immédiate des états et extinction propre des processus enfants.
 - `[E]` **189** `[COMP][RC]` Démarrage minimisé fiable avec Windows (option utilisateur) sans fenêtre blanche flash ni ralentissement de l'ouverture de session *(déjà en `v1.1.0` : `main.ts` `--start-in-tray`)*.
 - `[V]` **190** `[COMP][RC]` Vérification de cohérence et nettoyage automatique des fichiers `.tmp` / temporaires orphelins au démarrage du Companion.
 - `[E]` **191** `[COMP][RC]` Contrôle automatique de conformité des licences et mentions `AGPL-3.0-only` dans les artefacts distribués *(déjà en `v1.1.0` : `release.yml`, `create-release-candidate.ps1`)*.
