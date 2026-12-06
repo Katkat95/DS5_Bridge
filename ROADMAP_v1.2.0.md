@@ -140,7 +140,7 @@
 - `[V]` **047** `[RADIO][Beta]` Réveil propre sur événement `USB Resume` avec réinitialisation explicite des pointeurs d'anneaux et synchronisation d'état vers l'hôte.
 - `[V]` **048** `[RADIO][Beta]` Protection contre la saturation de la file de sortie USB HID (vieillissement/drop borné) lorsque l'hôte cesse temporairement d'interroger l'endpoint (`polling stall`).
 - `[V]` **049** `[RADIO][Beta]` Isolation des tampons pour les requêtes de contrôle USB `GET_REPORT` / `SET_REPORT` simultanées au flux interruptif haute fréquence.
-- `[ ]` **050** `[RADIO][Beta]` Vérification de cohérence des descripteurs USB et chaînes d'identification sur réveils répétés de veille PC (`S3` / `Modern Standby`).
+- `[V]` **050** `[RADIO][Beta]` Vérification de cohérence des descripteurs USB et chaînes d'identification sur réveils répétés de veille PC (`S3` / `Modern Standby`).
 
 ### 4.2 Sous-lot 2B — Appairage Bluetooth, L2CAP & Résilience 2,4 GHz (`RADIO` — Jalon `Beta`)
 - `[E]` **051** `[RADIO][Beta]` Détection d'échec d'authentification Bluetooth lié à une clé de liaison (`Link Key`) obsolète lorsque la manette a été ré-appairée sur PS5/PC entre-temps *(déjà en `v1.1.0` : `bt.cpp` `AUTHENTICATION_PIN_OR_KEY_MISSING`)*.
@@ -150,7 +150,7 @@
 - `[V]` **055** `[RADIO][Beta]` Surveillance basse fréquence / hors trafic critique de la carte des canaux `AFH` (si exposée par le firmware `CYW43439`) et détection de dégradation sur la bande 2,4 GHz.
 - `[V]` **056** `[RADIO][Beta]` Adaptation dynamique de la cadence des rapports de sortie non critiques lorsque les indicateurs locaux de perte/retransmission Bluetooth (`l2cap_send` / `Link Quality`) dépassent un seuil d'alerte.
 - `[V]` **057** `[RADIO][Beta]` Surveillance de canal `L2CAP` bloqué et purge des tampons de réassemblage lorsqu'une trame fragmentée reste incomplète.
-- `[ ]` **058** `[RADIO][Beta]` Validation systématique de longueur exacte (`78 o`) et du `CRC-32` des trames Bluetooth DualSense (`0x31`) entrantes avant application (après vérification sur révisions DualSense/Edge).
+- `[V]` **058** `[RADIO][Beta]` Validation systématique de longueur exacte (`78 o`) et du `CRC-32` des trames Bluetooth DualSense (`0x31`) entrantes avant application (après vérification sur révisions DualSense/Edge).
 - `[E]` **059** `[RADIO][Beta]` *Pacing* bidirectionnel des paquets `ACL` afin d'empêcher les trames de sortie haptique/LED d'étouffer les rapports d'entrée 500–1000 Hz *(déjà en `v1.1.0` : `bt_output_send_dispatcher.h`, `output_scheduler.cpp`)*.
 - `[V]` **060** `[RADIO][Beta]` Suivi applicatif des crédits de paquets en vol (`in-flight ACL credits`, marge réservée au canal contrôle) pour prévenir l'épuisement des tampons internes de `BTstack` / `CYW43439`.
 - `[E]` **061** `[RADIO][Beta]` Gestion propre de l'ouverture/fermeture des canaux `L2CAP` contrôle (`PSM 0x0011`) et interruption (`PSM 0x0013`) en cas de déconnexion asymétrique *(déjà en `v1.1.0` : `bt.cpp`)*.
@@ -197,7 +197,7 @@
 - `[V]` **092** `[RADIO][Beta]` Priorisation des changements d'état de gâchettes sur les animations LED cosmétiques en cas de congestion radio (`output_scheduler.cpp`).
 - `[V]` **093** `[RADIO][Beta]` Profils de gâchettes par défaut sécurisés et réinitialisation immédiate à résistance nulle via `CommandResetAdaptiveTriggers` lors de la fermeture d'un jeu détectée par `Companion`.
 - `[V]` **094** `[RADIO][Beta]` Protection contre les oscillations rapides de consigne de gâchette induites par des seuils de télémétrie bruités.
-- `[ ]` **095** `[RADIO][Beta]` Lecture diagnostique non bloquante des octets d'état mécanique rapportés des gâchettes (après vérification sur révisions DualSense/Edge).
+- `[V]` **095** `[RADIO][Beta]` Lecture diagnostique non bloquante des octets d'état mécanique rapportés des gâchettes (après vérification sur révisions DualSense/Edge).
 
 ### 5.3 Sous-lot 3C — Mode Compétitif & Chemin Rapide (`FW` — Jalon `Beta` / `RC`)
 - `[V]` **096** `[FW][Beta]` Mode compétitif `Zero-DSP / Direct-Register Fast-Path` court-circuitant tout traitement secondaire (`chords`, deadzones, gestes) sur la chaîne d'entrée.
