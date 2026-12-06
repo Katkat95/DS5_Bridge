@@ -142,6 +142,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ---
 
-[Unreleased]: https://github.com/Katkat95/DS5_Bridge/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Katkat95/DS5_Bridge/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Katkat95/DS5_Bridge/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Katkat95/DS5_Bridge/releases/tag/v1.0.0
