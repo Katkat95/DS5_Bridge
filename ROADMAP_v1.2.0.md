@@ -323,7 +323,7 @@
 - `[V]` **190** `[COMP][RC]` Vérification de cohérence et nettoyage automatique des fichiers `.tmp` / temporaires orphelins au démarrage du Companion.
 - `[E]` **191** `[COMP][RC]` Contrôle automatique de conformité des licences et mentions `AGPL-3.0-only` dans les artefacts distribués *(déjà en `v1.1.0` : `release.yml`, `create-release-candidate.ps1`)*.
 - `[E]` **192** `[COMP][RC]` Pipeline CI vérifiant la compilation reproductible des trois composants (Firmware RP2350, `AudioHelper.exe`, `Companion`) *(déjà en `v1.1.0` : `build.yml`, `companion.yml`, `release.yml`)*.
-- `[ ]` **193** `[COMP][RC]` Gate CI contrôlant automatiquement les budgets binaires (taille slot Flash A/B, empreinte mémoire `010`, `040`) face aux seuils de `v1.2.0`.
+- `[V]` **193** `[COMP][RC]` Gate CI contrôlant automatiquement les budgets binaires (taille slot Flash A/B, empreinte mémoire `010`, `040`) face aux seuils de `v1.2.0`.
 - `[ ]` **194** `[COMP][RC]` Génération et vérification automatisée des empreintes `SHA-256` de tous les binaires, archives et installateurs de release.
 - `[ ]` **195** `[COMP][RC]` Revue croisée finale des 4 contrats inter-agents (`Boot/Rollback`, `Lien/Haptique`, `Profil/Audio`, `IPC/UI`) par le `Lead-Integrator`.
 - `[ ]` **196** `[COMP][RC]` Campagne finale d'injection de pannes de bout en bout sur banc matériel réel (coupure USB/alimentaire en flash, arrêt brutal `AudioHelper`, JSON corrompu, perte BT en jeu).
