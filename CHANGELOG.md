@@ -12,18 +12,26 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## English
 
-### [Unreleased]
+### [1.2.1] - 2026-12-07
 
 #### Added
 - **One-Click Firmware Update & Explicit Board Target**
   - Firmware companion protocol `1.25` exposes the compiled hardware target (`boardTarget`: `pico2w-4mb` vs `waveshare-16mb`) in `build_status`, alongside `activeSlot` (`A` / `B`) and A/B `rollbackState` parsing in `parseStatusReport` and `BridgeDiagnostics.activeSlot`.
   - Release asset selection in `github-release-checker.ts` now requires an explicit `boardTarget` (`DS5-Bridge-Firmware-v*.uf2` vs `DS5-Bridge-Firmware-Waveshare-v*.uf2`) and verifies `SHA256SUMS.txt` checksums.
   - `flashVerifiedFirmwareUf2Bytes` enforces anti-guessing (`boardTarget !== null`), strict `SHA-256` verification, and per-board flash slot budgets (`2031616` B / `8323072` B) before entering `BOOTSEL`.
-  - Opt-in one-click update flow (`bridge:checkFirmwareRelease`, `bridge:updatePicoFirmwareOneClick`), post-flash HID reconnect & A/B rollback verification (`waitForPostFlashReconnect`), and `Check & Update` UI with manual `Flash` fallback in `SystemSettings.tsx`.
+  - Opt-in one-click update flow (`bridge:checkFirmwareRelease`, `bridge:updatePicoFirmwareOneClick` in `pico-one-click-update.ts`), post-flash HID reconnect & A/B rollback verification (`waitForPostFlashReconnect`), and `Check & Update` UI with manual `Flash` fallback in `SystemSettings.tsx`.
+- **Game Profiles & Preset Catalog**
+  - Added a one-click switch to native DualSense mode in game profiles.
+  - Promoted calibrated DualSense presets via PCGamingWiki, signed exported preset manifests with Ed25519, and synced new calibrated game profiles.
+  - Clarified and localized preset catalog update error messages.
   - Documented off-repo management, backup, and rotation continuity for the Ed25519 preset catalog signing key (`PRESETS_SIGNING_PRIVATE_KEY_PEM`) in `docs/development.md`.
 
 #### Changed
 - Updated GitHub Actions workflows (`.github/workflows/update-game-presets.yml`, `.github/workflows/release.yml`) to Node.js 24-compatible action versions (`actions/checkout@v5`, `actions/setup-node@v5`, `carlosperate/arm-none-eabi-gcc-action@v1`).
+
+#### Fixed
+- **Bootloader Mount Compatibility**: Allowed `parseDeviceIdentityReport` (`allowOlderMinor`) during bootloader authorization so `Mount` works on `1.24` and earlier firmware protocols when updating to `1.25`.
+- **Build & CI Portability**: Used `path.win32` for Windows paths on POSIX CI runners and supported relative TypeScript imports in `export-presets-release.mjs`.
 
 ### [1.2.0] - 2026-12-06
 
@@ -91,18 +99,26 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## Français
 
-### [Unreleased]
+### [1.2.1] - 2026-12-07
 
 #### Ajouté
 - **Mise à jour firmware 1-clic et cible matérielle explicite**
   - Le protocole Companion `1.25` expose la cible matérielle compilée (`boardTarget` : `pico2w-4mb` vs `waveshare-16mb`) dans `build_status`, ainsi que le décodage de `activeSlot` (`A` / `B`) et de l'état A/B `rollbackState` dans `parseStatusReport` et `BridgeDiagnostics.activeSlot`.
   - La sélection d'asset dans `github-release-checker.ts` exige désormais un `boardTarget` explicite (`DS5-Bridge-Firmware-v*.uf2` vs `DS5-Bridge-Firmware-Waveshare-v*.uf2`) et vérifie les empreintes via `SHA256SUMS.txt`.
   - `flashVerifiedFirmwareUf2Bytes` impose le garde-fou anti-devinette (`boardTarget !== null`), la vérification stricte `SHA-256` et le contrôle du budget slot par carte (`2031616` o / `8323072` o) avant le passage en `BOOTSEL`.
-  - Flux de mise à jour 1-clic opt-in (`bridge:checkFirmwareRelease`, `bridge:updatePicoFirmwareOneClick`), suivi de reconnexion HID et détection de rollback post-flash (`waitForPostFlashReconnect`), et bouton `Check & Update` avec repli manuel `Flash` dans `SystemSettings.tsx`.
+  - Flux de mise à jour 1-clic opt-in (`bridge:checkFirmwareRelease`, `bridge:updatePicoFirmwareOneClick` dans `pico-one-click-update.ts`), suivi de reconnexion HID et détection de rollback post-flash (`waitForPostFlashReconnect`), et bouton `Check & Update` avec repli manuel `Flash` dans `SystemSettings.tsx`.
+- **Profils de jeu et catalogue de préréglages**
+  - Ajout d'un bouton de passage en 1 clic vers le mode DualSense natif dans les profils de jeu.
+  - Promotion des préréglages DualSense calibrés via PCGamingWiki, signature Ed25519 du manifeste exporté et synchronisation de nouveaux profils de jeux.
+  - Clarification et traduction des messages d'erreur lors de la mise à jour du catalogue de préréglages.
   - Documentation de la gestion hors dépôt, sauvegarde et rotation de la clé de signature Ed25519 du catalogue de préréglages (`PRESETS_SIGNING_PRIVATE_KEY_PEM`) dans `docs/development.md`.
 
 #### Modifié
 - Mise à jour des workflows GitHub Actions (`.github/workflows/update-game-presets.yml`, `.github/workflows/release.yml`) vers des versions compatibles Node.js 24 (`actions/checkout@v5`, `actions/setup-node@v5`, `carlosperate/arm-none-eabi-gcc-action@v1`).
+
+#### Corrigé
+- **Compatibilité de montage du chargeur d'amorçage** : autorisation des versions de protocole `1.24` et antérieures dans `parseDeviceIdentityReport` (`allowOlderMinor`) afin de permettre `Monter` et la mise à jour vers `1.25`.
+- **Portabilité build et CI** : utilisation de `path.win32` pour les chemins Windows sur runners POSIX et prise en charge des imports TypeScript relatifs dans `export-presets-release.mjs`.
 
 ### [1.2.0] - 2026-12-06
 
