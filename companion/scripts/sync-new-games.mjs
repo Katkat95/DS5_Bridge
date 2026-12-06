@@ -82,26 +82,115 @@ function sleep(ms) {
 async function fetchPCGamingWikiDualSenseAppIds() {
   const nativeAppIds = new Set();
   try {
-    const url =
-      'https://www.pcgamingwiki.com/w/api.php?action=cargoquery' +
-      '&tables=Infobox_game,Input' +
-      '&join_on=Infobox_game._pageID=Input._pageID' +
-      '&fields=Infobox_game.Steam_AppID,Input.DualSense_adaptive_triggers,Input.DualSense_haptic_feedback' +
-      '&where=Input.DualSense_adaptive_triggers=%22true%22%20OR%20Input.DualSense_haptic_feedback=%22true%22' +
-      '&limit=500&format=json';
-    const data = await fetchJson(url);
-    for (const row of data?.cargoquery ?? []) {
-      const rawIds = String(row?.title?.['Steam AppID'] ?? row?.title?.Steam_AppID ?? '');
-      for (const id of rawIds.split(/[,\s]+/)) {
-        if (/^\d+$/.test(id.trim())) {
-          nativeAppIds.add(id.trim());
+    const limit = 500;
+    for (let offset = 0; offset < 5000; offset += limit) {
+      const url =
+        'https://www.pcgamingwiki.com/w/api.php?action=cargoquery' +
+        '&tables=Infobox_game,Input' +
+        '&join_on=Infobox_game._pageID=Input._pageID' +
+        '&fields=Infobox_game.Steam_AppID,Input.DualSense_adaptive_triggers,Input.DualSense_haptic_feedback' +
+        '&where=Input.DualSense_adaptive_triggers=%22true%22%20OR%20Input.DualSense_haptic_feedback=%22true%22' +
+        `&limit=${limit}&offset=${offset}&format=json`;
+      const data = await fetchJson(url);
+      if (data?.error) {
+        console.warn('PCGamingWiki Cargo API error (falling back to wiki list):', data.error.info || data.error.code);
+        break;
+      }
+      const rows = data?.cargoquery ?? [];
+      for (const row of rows) {
+        const rawIds = String(row?.title?.['Steam AppID'] ?? row?.title?.Steam_AppID ?? '');
+        for (const id of rawIds.split(/[,\s]+/)) {
+          if (/^\d+$/.test(id.trim())) {
+            nativeAppIds.add(id.trim());
+          }
         }
       }
+      if (rows.length < limit) break;
     }
   } catch (err) {
     console.warn('PCGamingWiki DualSense query failed (continuing with Steam metadata only):', err.message);
   }
   return nativeAppIds;
+}
+
+async function fetchPCGamingWikiDualSenseTitles() {
+  const nativeTitles = new Set();
+  try {
+    const url =
+      'https://www.pcgamingwiki.com/w/api.php?action=parse' +
+      '&page=List_of_games_that_support_Dualsense_haptic_feedback' +
+      '&prop=text&format=json';
+    const data = await fetchJson(url);
+    if (data?.error) {
+      console.warn('PCGamingWiki parse API error:', data.error.info || data.error.code);
+      return nativeTitles;
+    }
+    const html = data?.parse?.text?.['*'] || '';
+    for (const row of html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) || []) {
+      const m = row.match(/<td><a [^>]*title="([^"]+)"[^>]*>([^<]+)<\/a><\/td>/);
+      if (m) {
+        const norm = normalizeTitle(m[2]);
+        if (norm) nativeTitles.add(norm);
+      }
+    }
+  } catch (err) {
+    console.warn('PCGamingWiki DualSense list fetch failed:', err.message);
+  }
+  return nativeTitles;
+}
+
+function promoteExistingCalibratedPresets(src, nativeAppIds, nativeTitles = new Set()) {
+  if (nativeAppIds.size === 0 && nativeTitles.size === 0) {
+    return { src, promoted: [] };
+  }
+
+  const catalogStartMarker = 'export const GAME_PRESET_CATALOG: readonly GamePresetDefinition[] = [';
+  const catalogEndMarker = '\n];\n\nexport const GAME_PROFILE_TEMPLATES:';
+  const startIdx = src.indexOf(catalogStartMarker);
+  const endIdx = src.indexOf(catalogEndMarker);
+  if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+    return { src, promoted: [] };
+  }
+
+  const header = src.slice(0, startIdx);
+  const catalogBody = src.slice(startIdx, endIdx);
+  const footer = src.slice(endIdx);
+  const promoted = [];
+
+  const updatedBody = catalogBody.replace(/  \{\n[\s\S]*?\n  \}/g, (block) => {
+    const tierMatch = block.match(/supportTier:\s*'([^']+)'/);
+    const appIdMatch = block.match(/steamAppId:\s*'(\d+)'/);
+    if (!tierMatch || tierMatch[1] !== 'calibrated' || !appIdMatch) {
+      return block;
+    }
+
+    const appId = appIdMatch[1];
+    const presetIdMatch = block.match(/presetId:\s*'([^']+)'/);
+    const nameMatch = block.match(/name:\s*(?:'([^']+)'|"([^"]+)")/);
+    const name = nameMatch?.[1] ?? nameMatch?.[2] ?? '';
+    const isNative = nativeAppIds.has(appId) || (name && nativeTitles.has(normalizeTitle(name)));
+    if (!isNative) {
+      return block;
+    }
+
+    promoted.push({
+      presetId: presetIdMatch?.[1] ?? appId,
+      name: name || appId,
+      steamAppId: appId
+    });
+
+    return block
+      .replace(/supportTier:\s*'calibrated'/, "supportTier: 'native'")
+      .replace(/speakerVolumePercent:\s*\d+/, 'speakerVolumePercent: 85')
+      .replace(/quietMode:\s*(?:true|false)/, 'quietMode: false')
+      .replace(/triggerEffectIntensityPercent:\s*\d+/, 'triggerEffectIntensityPercent: 100')
+      .replace(/hostPersonaMode:\s*(?:'[^']*'|null)/, "hostPersonaMode: 'dualsense'");
+  });
+
+  return {
+    src: header + updatedBody + footer,
+    promoted
+  };
 }
 
 async function fetchCandidateAppIds() {
@@ -178,13 +267,21 @@ async function main() {
   const existingNames = new Set([...src.matchAll(/name:\s*(?:'([^']+)'|"([^"]+)")/g)].map((m) => normalizeTitle(m[1] || m[2])));
   const existingAppIds = new Set([...src.matchAll(/steamAppId:\s*'([^']+)'/g)].map((m) => m[1]));
 
-  const [nativeAppIds, candidateAppIds] = await Promise.all([
+  const [nativeAppIds, nativeTitles, candidateAppIds] = await Promise.all([
     fetchPCGamingWikiDualSenseAppIds(),
+    fetchPCGamingWikiDualSenseTitles(),
     fetchCandidateAppIds()
   ]);
 
+  const promotionResult = promoteExistingCalibratedPresets(src, nativeAppIds, nativeTitles);
+  src = promotionResult.src;
+  const promoted = promotionResult.promoted;
+  if (promoted.length > 0) {
+    console.log(`Promoted ${promoted.length} existing calibrated presets to native: ${promoted.map((p) => `${p.name} (${p.steamAppId})`).join(', ')}`);
+  }
+
   const newAppIds = candidateAppIds.filter((id) => !existingAppIds.has(id));
-  console.log(`PCGamingWiki native DualSense AppIDs: ${nativeAppIds.size}`);
+  console.log(`PCGamingWiki native DualSense AppIDs: ${nativeAppIds.size}, titles: ${nativeTitles.size}`);
   console.log(`New candidate AppIDs not yet in catalog: ${newAppIds.length}`);
 
   const added = [];
@@ -218,7 +315,7 @@ async function main() {
       }
 
       const pubDev = `${(d.publishers ?? []).join(' ')} ${(d.developers ?? []).join(' ')}`;
-      const isNative = nativeAppIds.has(appId);
+      const isNative = nativeAppIds.has(appId) || nativeTitles.has(norm);
       const isXbox = !isNative && XBOX_PUBLISHERS_RE.test(pubDev);
       const cal = classifyFromSteamDetails(d, isNative);
 
@@ -251,17 +348,19 @@ async function main() {
     }
   }
 
-  if (added.length === 0) {
-    console.log('No new controller-supported games to add.');
+  if (added.length === 0 && promoted.length === 0) {
+    console.log('No new controller-supported games to add and no calibrated presets to promote.');
     return;
   }
 
-  const marker = '\n];\n\nexport const GAME_PROFILE_TEMPLATES:';
-  const idx = src.indexOf(marker);
-  if (idx === -1) throw new Error('GAME_PROFILE_TEMPLATES marker not found');
+  if (added.length > 0) {
+    const marker = '\n];\n\nexport const GAME_PROFILE_TEMPLATES:';
+    const idx = src.indexOf(marker);
+    if (idx === -1) throw new Error('GAME_PROFILE_TEMPLATES marker not found');
 
-  const insertedBlock = ',\n' + added.map(formatPreset).join(',\n');
-  src = src.slice(0, idx) + insertedBlock + src.slice(idx);
+    const insertedBlock = ',\n' + added.map(formatPreset).join(',\n');
+    src = src.slice(0, idx) + insertedBlock + src.slice(idx);
+  }
 
   const todayVersion = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
   src = src.replace(
@@ -270,7 +369,7 @@ async function main() {
   );
 
   fs.writeFileSync(presetsPath, src, 'utf8');
-  console.log(`Added ${added.length} new games (catalog v${todayVersion}).`);
+  console.log(`Updated catalog v${todayVersion}: added ${added.length}, promoted ${promoted.length}.`);
 }
 
 main().catch((err) => {

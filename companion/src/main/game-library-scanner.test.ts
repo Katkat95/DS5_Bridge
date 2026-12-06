@@ -7,7 +7,8 @@ import {
   GAME_PROFILE_TEMPLATES,
   createGameProfileFromPreset,
   matchGamePresetByAppId,
-  matchGamePresetByExecutable
+  matchGamePresetByExecutable,
+  matchGamePresetById
 } from '../shared/game-presets';
 import {
   detectNewUserExecutable,
@@ -52,12 +53,26 @@ describe('game-presets', () => {
     expect(matchGamePresetByExecutable('helldivers2.exe')?.steamAppId).toBe('553850');
     expect(matchGamePresetByExecutable('ForzaHorizon5.exe')?.steamAppId).toBe('1551360');
 
-    const profile = createGameProfileFromPreset(GAME_PRESET_CATALOG[0]!, { autoDetected: true });
-    expect(profile.autoDetected).toBe(true);
-    expect(profile.hostPersonaMode).toBeNull();
-    expect(profile.supportTier).toBe('calibrated');
-    expect(profile.executableName).toBe('CrimsonDesert.exe');
-    expect(profile.executableAliases).toContain('CrimsonDesert-Win64-Shipping.exe');
+    const calibratedPreset = matchGamePresetById('elden-ring')!;
+    const calibratedProfile = createGameProfileFromPreset(calibratedPreset, { autoDetected: true });
+    expect(calibratedProfile.autoDetected).toBe(true);
+    expect(calibratedProfile.hostPersonaMode).toBeNull();
+    expect(calibratedProfile.supportTier).toBe('calibrated');
+    expect(calibratedProfile.quietMode).toBe(true);
+    expect(calibratedProfile.speakerVolumePercent).toBe(0);
+    expect(calibratedProfile.triggerEffectIntensityPercent).toBe(0);
+    expect(calibratedProfile.executableName).toBe('eldenring.exe');
+
+    const nativePreset = matchGamePresetById('crimson-desert')!;
+    const nativeProfile = createGameProfileFromPreset(nativePreset, { autoDetected: true });
+    expect(nativeProfile.autoDetected).toBe(true);
+    expect(nativeProfile.hostPersonaMode).toBe('dualsense');
+    expect(nativeProfile.supportTier).toBe('native');
+    expect(nativeProfile.quietMode).toBe(false);
+    expect(nativeProfile.speakerVolumePercent).toBe(85);
+    expect(nativeProfile.triggerEffectIntensityPercent).toBe(100);
+    expect(nativeProfile.executableName).toBe('CrimsonDesert.exe');
+    expect(nativeProfile.executableAliases).toContain('CrimsonDesert-Win64-Shipping.exe');
   });
 });
 
@@ -173,7 +188,7 @@ describe('game-library-scanner', () => {
   it('persists and normalizes gameProfiles across SettingsStore restarts and restoreDefaults', () => {
     const userDataPath = createTempDir();
     const store = new SettingsStore(userDataPath);
-    const profile = createGameProfileFromPreset(GAME_PRESET_CATALOG[0]!, { autoDetected: true });
+    const profile = createGameProfileFromPreset(matchGamePresetById('crimson-desert')!, { autoDetected: true });
 
     const updated = store.update({
       gameProfiles: [profile],
@@ -185,6 +200,7 @@ describe('game-library-scanner', () => {
 
     const reloaded = new SettingsStore(userDataPath).get();
     expect(reloaded.gameProfiles[0]?.name).toBe('Crimson Desert');
+    expect(reloaded.gameProfiles[0]?.supportTier).toBe('native');
 
     const restored = store.restoreDefaults();
     expect(restored.gameProfiles).toHaveLength(1);

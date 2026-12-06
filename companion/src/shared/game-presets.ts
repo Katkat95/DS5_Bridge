@@ -28,24 +28,6 @@ export const GAME_PRESET_CATALOG: readonly GamePresetDefinition[] = [
   // Catégorie B — Action-RPG & Souls-like (Calibré : 1000 Hz, réactif, audio coupé)
   // =========================================================================
   {
-    presetId: 'crimson-desert',
-    name: 'Crimson Desert',
-    category: 'game',
-    supportTier: 'calibrated',
-    steamAppId: '3321460',
-    executables: ['CrimsonDesert.exe', 'CrimsonDesert-Win64-Shipping.exe'],
-    lightbarColor: '#d91c38',
-    lightbarBrightnessPercent: 85,
-    speakerVolumePercent: 0,
-    quietMode: true,
-    hapticsGainPercent: 115,
-    triggerEffectIntensityPercent: 0,
-    leftStickRadialDeadzonePercent: 5,
-    rightStickRadialDeadzonePercent: 5,
-    pollingRateMode: '1000',
-    hostPersonaMode: null
-  },
-  {
     presetId: 'elden-ring',
     name: 'Elden Ring',
     category: 'game',
@@ -557,6 +539,24 @@ export const GAME_PRESET_CATALOG: readonly GamePresetDefinition[] = [
   // =========================================================================
   // Catégorie A — Tiers avec support DualSense natif complet
   // =========================================================================
+  {
+    presetId: 'crimson-desert',
+    name: 'Crimson Desert',
+    category: 'game',
+    supportTier: 'native',
+    steamAppId: '3321460',
+    executables: ['CrimsonDesert.exe', 'CrimsonDesert-Win64-Shipping.exe'],
+    lightbarColor: '#d91c38',
+    lightbarBrightnessPercent: 85,
+    speakerVolumePercent: 85,
+    quietMode: false,
+    hapticsGainPercent: 115,
+    triggerEffectIntensityPercent: 100,
+    leftStickRadialDeadzonePercent: 5,
+    rightStickRadialDeadzonePercent: 5,
+    pollingRateMode: '1000',
+    hostPersonaMode: 'dualsense'
+  },
   {
     presetId: 'ff7-remake',
     name: 'Final Fantasy VII Remake Intergrade',
