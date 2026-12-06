@@ -25,10 +25,15 @@ class BtInputSequenceFilter {
 public:
     void reset() noexcept;
     SequenceDecision evaluate(uint8_t seq) noexcept;
+    SequenceDecision evaluate_bt_31(uint8_t bt_tag_byte, uint8_t payload_seq_byte) noexcept;
     InputSequenceStats stats() const noexcept { return stats_; }
 
 private:
     InputSequenceStats stats_{};
+    uint8_t last_bt_tag_seq_ = 0u;
+    bool bt_tag_active_ = false;
+    bool payload_seq_active_ = false;
+    uint8_t static_frames_ = 0u;
 };
 
 } // namespace ds5::bt

@@ -666,7 +666,7 @@ void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
         return;
     }
 
-    if (bt_input_sequence_filter.evaluate((data + 3)[6]) != ds5::bt::SequenceDecision::Accept) {
+    if (bt_input_sequence_filter.evaluate_bt_31(data[2], (data + 3)[6]) != ds5::bt::SequenceDecision::Accept) {
         return;
     }
 
