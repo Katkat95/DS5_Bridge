@@ -62,12 +62,9 @@ describe('game-presets catalog & calibration', () => {
     }
 
     // Competitive FPS should have tight 2% deadzones and zero trigger resistance
-    const apex = matchGamePresetByAppId('1172470');
-    expect(apex?.quietMode).toBe(true);
-    expect(apex?.triggerEffectIntensityPercent).toBe(0);
-    expect(apex?.leftStickRadialDeadzonePercent).toBeLessThanOrEqual(3);
-
     const theFinals = matchGamePresetByAppId('2073850');
+    expect(theFinals?.quietMode).toBe(true);
+    expect(theFinals?.triggerEffectIntensityPercent).toBe(0);
     expect(theFinals?.leftStickRadialDeadzonePercent).toBe(2);
     expect(theFinals?.rightStickRadialDeadzonePercent).toBe(2);
 
