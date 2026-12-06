@@ -20,6 +20,7 @@ import type {
   MuteButtonMode,
   MuteKeyboardBehavior,
   PollingRateMode,
+  BridgeRadioTelemetryPayload,
   ResetEvidencePayload,
   StickInputPreviewPayload,
   TriggerTestMode
@@ -282,6 +283,12 @@ export interface BridgeDiagnostics {
   gamePresetMatchLogs?: GamePresetMatchLogEntry[];
   protocolCompatibility?: ProtocolCompatibilityState | null;
   ipcHealth?: IpcHealthCounters;
+  activeSlot?: 'A' | 'B' | null;
+  radioTelemetry?: BridgeRadioTelemetryPayload | null;
+  powerAlert?: {
+    thermalAlert: boolean;
+    brownoutAlert: boolean;
+  } | null;
 }
 
 export interface ProtocolCompatibilityState {

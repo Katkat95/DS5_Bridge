@@ -7,6 +7,7 @@ import {
   IconUsb
 } from '@tabler/icons-react';
 import { SearchableSetting, type SettingsCategoryProps } from './SettingsCategoryContentSupport';
+import { HardwareHealthRow } from './HardwareHealthRow';
 import { LastRestartRow } from './LastRestartRow';
 
 export const SENSE_BRIDGE_GITHUB_URL = 'https://github.com/Katkat95';
@@ -47,6 +48,9 @@ export function FirmwareSettings({ model, actions, matchingSettingIds }: Setting
           </div>
         </div>
       </div>
+    </SearchableSetting>
+    <SearchableSetting id="hardware-health" matchingSettingIds={matchingSettingIds}>
+      <HardwareHealthRow health={model.bridgeHealth} />
     </SearchableSetting>
     {model.bridgeHealth.resetEvidence ? (
       <SearchableSetting id="last-restart" matchingSettingIds={matchingSettingIds}>

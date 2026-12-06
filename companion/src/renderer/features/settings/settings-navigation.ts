@@ -73,6 +73,7 @@ export type SettingsSearchEntryId =
   | 'remote-wake'
   | 'wake-on-lan'
   | 'pico-tools'
+  | 'hardware-health'
   | 'last-restart'
   | 'version'
   | 'github'
@@ -115,6 +116,7 @@ const SEARCH_ENTRIES: ReadonlyArray<Omit<SettingsSearchResult, 'categoryLabel'>>
   { id: 'remote-wake', label: 'Wake PC via USB', category: 'pc-wake', keywords: 'usb remote wake sleep windows controller reconnect' },
   { id: 'wake-on-lan', label: 'Wake-on-LAN', category: 'pc-wake', keywords: 'wifi wi-fi network ethernet magic packet lan sleep shutdown router' },
   { id: 'pico-tools', label: 'Bridge Firmware', category: 'maintenance', keywords: 'pico bridge firmware update recovery erase mount flash nuke uf2' },
+  { id: 'hardware-health', label: 'RP2350 Hardware Health', category: 'maintenance', keywords: 'rp2350 slot active thermal brownout link quality bt usb' },
   { id: 'last-restart', label: 'Last Restart', category: 'maintenance', keywords: 'reset crash freeze watchdog reboot diagnostics bug report' },
   { id: 'version', label: 'Version', category: 'about', keywords: 'app firmware number release update' },
   { id: 'github', label: 'GitHub', category: 'about', keywords: 'katkat95 profile developer source' },

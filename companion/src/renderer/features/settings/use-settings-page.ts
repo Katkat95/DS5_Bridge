@@ -168,7 +168,13 @@ export function useSettingsPage(runtime: AppRuntime, { notifications }: Settings
     bridgeHealth: {
       firmwareVersion: snapshot.status?.firmwareVersion ?? null,
       firmwareUpdateRequired: snapshot.state === 'incompatible',
-      resetEvidence: connected ? snapshot.diagnostics.resetEvidence : null
+      resetEvidence: connected ? snapshot.diagnostics.resetEvidence : null,
+      activeSlot: connected ? (snapshot.diagnostics.activeSlot ?? null) : null,
+      protocolCompatibility: connected ? (snapshot.diagnostics.protocolCompatibility ?? null) : null,
+      radioTelemetry: connected ? (snapshot.diagnostics.radioTelemetry ?? null) : null,
+      ipcHealth: snapshot.diagnostics.ipcHealth ?? null,
+      powerAlert: connected ? (snapshot.diagnostics.powerAlert ?? null) : null,
+      lastError: snapshot.diagnostics.lastError ?? null
     }
   } : null;
 
