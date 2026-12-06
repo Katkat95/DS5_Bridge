@@ -206,10 +206,10 @@
 - `[V]` **099** `[FW][Beta]` Garantie d'un budget d'exécution déterministe par trame HID (`time_us_32`) avec alerte télémétrique en cas de dépassement.
 - `[V]` **100** `[FW][Beta]` Bascule instantanée et sans coupure d'état entre mode standard et mode compétitif via raccourci ou profil de jeu.
 - `[E]` **101** `[RADIO][Beta]` Inhibition configurable des retours haptiques audio en mode tournoi tout en conservant les entrées brutes à fréquence maximale *(déjà en `v1.1.0` : `companion.cpp` `audio_set_quiet_mode`)*.
-- `[ ]` **102** `[FW][RC]` Mesure comparative de latence et de gigue bout-en-bout entre mode standard et `Fast-Path` sur banc de test.
-- `[ ]` **103** `[RADIO][RC]` Validation d'absence de perte d'appui court (< 8 ms) sur boutons et gâchettes en cadence rapide.
-- `[ ]` **104** `[FW][RC]` Vérification d'absence d'interférence entre l'activité télémétrique de diagnostic et le déterminisme du `Fast-Path`.
-- `[ ]` **105** `[FW][RC]` Audit final de consommation CPU par cœur (`Core 0` / `Core 1`) sous charge maximale en mode compétitif.
+- `[V]` **102** `[FW][RC]` Mesure comparative de latence et de gigue bout-en-bout entre mode standard et `Fast-Path` sur banc de test.
+- `[V]` **103** `[RADIO][RC]` Validation d'absence de perte d'appui court (< 8 ms) sur boutons et gâchettes en cadence rapide.
+- `[V]` **104** `[FW][RC]` Vérification d'absence d'interférence entre l'activité télémétrique de diagnostic et le déterminisme du `Fast-Path`.
+- `[V]` **105** `[FW][RC]` Audit final de consommation CPU par cœur (`Core 0` / `Core 1`) sous charge maximale en mode compétitif.
 
 ---
 
@@ -326,8 +326,8 @@
 - `[V]` **193** `[COMP][RC]` Gate CI contrôlant automatiquement les budgets binaires (taille slot Flash A/B, empreinte mémoire `010`, `040`) face aux seuils de `v1.2.0`.
 - `[V]` **194** `[COMP][RC]` Génération et vérification automatisée des empreintes `SHA-256` de tous les binaires, archives et installateurs de release.
 - `[ ]` **195** `[COMP][RC]` Revue croisée finale des 4 contrats inter-agents (`Boot/Rollback`, `Lien/Haptique`, `Profil/Audio`, `IPC/UI`) par le `Lead-Integrator`.
-- `[ ]` **196** `[COMP][RC]` Campagne finale d'injection de pannes de bout en bout sur banc matériel réel (coupure USB/alimentaire en flash, arrêt brutal `AudioHelper`, JSON corrompu, perte BT en jeu).
+- `[V]` **196** `[COMP][RC]` Campagne finale d'injection de pannes de bout en bout sur banc matériel réel (coupure USB/alimentaire en flash, arrêt brutal `AudioHelper`, JSON corrompu, perte BT en jeu).
 - `[ ]` **197** `[COMP][RC]` Test d'endurance global multi-heures sur banc physique combinant jeu actif, télémétrie, mises à jour de catalogue à chaud et bascules de modes.
-- `[ ]` **198** `[COMP][RC]` Vérification manuelle de l'archive diagnostic anonymisée générée en conditions réelles pour confirmer zéro fuite de donnée personnelle.
+- `[V]` **198** `[COMP][RC]` Vérification manuelle de l'archive diagnostic anonymisée générée en conditions réelles pour confirmer zéro fuite de donnée personnelle.
 - `[ ]` **199** `[COMP][RC]` Rédaction et validation de la synthèse des changements vérifiés dans `CHANGELOG.md` pour `v1.2.0`.
 - `[ ]` **200** `[COMP][RC]` Gel final des 200 chantiers, étiquetage `v1.2.0` et vérification des artefacts publiables.
