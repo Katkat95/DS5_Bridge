@@ -284,6 +284,7 @@ jobs:
 
   metadata:
     name: Upload release metadata
+    needs: [firmware, companion]
     runs-on: ubuntu-latest
 
     steps:
@@ -292,6 +293,11 @@ jobs:
         with:
           ref: ${{ env.RELEASE_TAG }}
           submodules: recursive
+
+      - name: Set up Node.js for SHA-256 checksums
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
 
       - name: Stage release metadata
         shell: pwsh
@@ -352,8 +358,21 @@ jobs:
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $artifactDir 'manifest.json') -Encoding UTF8
 
-      - name: Upload metadata to release
+      - name: Download release binaries and verify SHA-256 checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$RELEASE_TAG" artifacts/LICENSE.txt artifacts/NOTICE.txt artifacts/SOURCE.txt artifacts/manifest.json --clobber
+          gh release download "$RELEASE_TAG" \
+            --dir artifacts \
+            --pattern "*.uf2" \
+            --pattern "*.exe" \
+            --pattern "*.zip" \
+            --clobber
+          node companion/scripts/release-checksums.mjs generate --dir artifacts
+          node companion/scripts/release-checksums.mjs verify --dir artifacts
+
+      - name: Upload metadata and SHA256SUMS.txt to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" artifacts/LICENSE.txt artifacts/NOTICE.txt artifacts/SOURCE.txt artifacts/manifest.json artifacts/SHA256SUMS.txt --clobber
