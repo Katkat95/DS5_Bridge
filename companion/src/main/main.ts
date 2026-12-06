@@ -16,6 +16,7 @@ import {
 } from './pico-firmware-updater';
 import { DEFAULT_SETTINGS, SettingsStore } from './settings-store';
 import { AppPathsProvider } from './app-paths-provider';
+import { SessionEndCoordinator } from './session-end-coordinator';
 import { cleanupOrphanTempFilesAsync } from './startup-temp-cleanup';
 import {
   clampWindowBoundsToWorkArea,
@@ -74,10 +75,13 @@ const ALLOW_PARALLEL_AUTOMATION_INSTANCE = process.env.DS5_BRIDGE_ALLOW_PARALLEL
 // electron.exe, so they leave Windows integration alone.
 const WINDOWS_REGISTRATION_ENABLED = !ALLOW_PARALLEL_AUTOMATION_INSTANCE;
 let mainWindow: BrowserWindow | null = null;
+let sessionEndReceiverWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let trayDefaultIcon: Electron.NativeImage | null = null;
 let lastTrayMenuKey: string | null = null;
 let bridgeService: BridgeService | null = null;
+let mainLogger: RotatingLocalLogger | null = null;
+let shutdownCoordinator: SessionEndCoordinator | null = null;
 let isQuitting = false;
 let shutdownComplete = false;
 // Ported from Kitsune Input: a tray start creates no window, and a window
@@ -561,6 +565,87 @@ function clearMainWindowRetireTimer(): void {
     clearTimeout(mainWindowRetireTimer);
     mainWindowRetireTimer = null;
   }
+}
+
+function ensureSessionEndReceiverWindow(): void {
+  if (process.platform !== 'win32') {
+    return;
+  }
+  if (sessionEndReceiverWindow && !sessionEndReceiverWindow.isDestroyed()) {
+    return;
+  }
+  const receiver = new BrowserWindow({
+    show: false,
+    width: 0,
+    height: 0,
+    skipTaskbar: true,
+    focusable: false,
+    frame: false,
+    transparent: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  });
+  receiver.on('session-end', () => {
+    triggerGracefulShutdown('session-end', true);
+  });
+  receiver.on('closed', () => {
+    if (sessionEndReceiverWindow === receiver) {
+      sessionEndReceiverWindow = null;
+    }
+  });
+  void receiver.loadURL('about:blank').catch(() => {
+    // Blank document only anchors the Windows WM_ENDSESSION receiver HWND.
+  });
+  sessionEndReceiverWindow = receiver;
+}
+
+function getShutdownCoordinator(): SessionEndCoordinator {
+  if (!shutdownCoordinator) {
+    shutdownCoordinator = new SessionEndCoordinator({
+      flushStateSync: () => {
+        appSettingsStore?.flushSync();
+      },
+      stopServices: async () => {
+        const service = bridgeService;
+        bridgeService = null;
+        await service?.stop();
+      },
+      cleanupReceivers: () => {
+        if (sessionEndReceiverWindow && !sessionEndReceiverWindow.isDestroyed()) {
+          sessionEndReceiverWindow.destroy();
+        }
+        sessionEndReceiverWindow = null;
+        tray?.destroy();
+        tray = null;
+      },
+      onComplete: (forceExit) => {
+        shutdownComplete = true;
+        if (forceExit) {
+          app.exit(0);
+        } else {
+          app.quit();
+        }
+      },
+      onLog: (level, message) => {
+        mainLogger?.append(level, message);
+      }
+    });
+  }
+  return shutdownCoordinator;
+}
+
+function triggerGracefulShutdown(
+  reason: 'before-quit' | 'session-end' | 'power-shutdown',
+  forceExit: boolean
+): void {
+  if (shutdownComplete) {
+    return;
+  }
+  isQuitting = true;
+  clearMainWindowRetireTimer();
+  void getShutdownCoordinator().beginShutdown(reason, { forceExit });
 }
 
 function scheduleMainWindowRetirement(delayMs = MAIN_WINDOW_RETIRE_AFTER_HIDDEN_MS): void {
@@ -1536,6 +1621,7 @@ app.whenReady().then(async () => {
     app.setPath('userData', appPaths.dataDir);
   }
   const appLogger = new RotatingLocalLogger(appPaths.logsDir);
+  mainLogger = appLogger;
   if (appPaths.runningFromTempArchive) {
     appLogger.append('WARN', 'Launched from an unextracted archive/temp folder; extract the ZIP before running.');
     if (WINDOWS_REGISTRATION_ENABLED) {
@@ -1573,8 +1659,10 @@ app.whenReady().then(async () => {
   if (!shouldStartInTray()) {
     showWindowCentered();
   }
+  ensureSessionEndReceiverWindow();
   powerMonitor.on('suspend', () => bridgeService?.pausePollingFor(3000));
   powerMonitor.on('lock-screen', () => bridgeService?.pausePollingFor(1500));
+  powerMonitor.on('shutdown', () => triggerGracefulShutdown('power-shutdown', true));
   powerMonitor.on('resume', () => scheduleMainWindowScaleRestore(true));
   powerMonitor.on('unlock-screen', () => scheduleMainWindowScaleRestore(true));
   screen.on('display-metrics-changed', () => scheduleMainWindowScaleRestore(true));
@@ -1612,15 +1700,5 @@ app.on('before-quit', (event) => {
     return;
   }
   event.preventDefault();
-  isQuitting = true;
-  const service = bridgeService;
-  bridgeService = null;
-  void (async () => {
-    try {
-      await service?.stop();
-    } finally {
-      shutdownComplete = true;
-      app.quit();
-    }
-  })();
+  triggerGracefulShutdown('before-quit', false);
 });

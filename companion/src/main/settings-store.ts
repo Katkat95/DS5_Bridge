@@ -1593,6 +1593,10 @@ export class SettingsStore {
     return `Custom Profile ${index}`;
   }
 
+  flushSync(): void {
+    this.write();
+  }
+
   private write(): void {
     this.settings = withTrustedBridgeWorkspaces(saveSelectedBridgeWorkspace(this.settings));
     const text = `${JSON.stringify({
