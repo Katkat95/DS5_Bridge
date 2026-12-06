@@ -648,7 +648,8 @@ void on_bt_data(CHANNEL_TYPE channel, uint8_t *data, uint16_t len) {
         return;
     }
 
-    const auto validation = ds5::hid_validation::validate_bt_input_report(
+    const auto validation = ds5::hid_validation::validate_bt_input_report_crc32(
+        data[0],
         data + 1,
         static_cast<uint16_t>(len - 1)
     );
@@ -1120,7 +1121,7 @@ int main() {
     board_init();
     ds5::stack_guard::arm_core0_stack_guard();
     ds5::brownout::brownout_guard_init();
-    (void)ds5::mpu_xn::arm_core0_sram_data_xn();
+    // (void)ds5::mpu_xn::arm_core0_sram_data_xn();
     ds5::flash_slot::flash_slot_remap_init();
     watchdog_enable(4000, true);
     ds5::ab_rollback::ab_auto_rollback_boot_eval();

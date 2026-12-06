@@ -1,5 +1,7 @@
 #include "hid_report_validator.h"
 
+#include "wake_on_lan_crc32.h"
+
 namespace ds5::hid_validation {
 namespace {
 
@@ -193,6 +195,36 @@ HidReportValidationResult validate_bt_input_report(
         default:
             return HidReportValidationResult::InvalidReportId;
     }
+}
+
+HidReportValidationResult validate_bt_input_report_crc32(
+    uint8_t hid_header,
+    const uint8_t *buffer,
+    uint16_t len
+) {
+    const HidReportValidationResult base = validate_bt_input_report(buffer, len);
+    if (base != HidReportValidationResult::Valid) {
+        return base;
+    }
+
+    if (buffer[0] != 0x31u) {
+        return HidReportValidationResult::Valid;
+    }
+
+    if (hid_header != 0xA1u || len != 78u) {
+        return HidReportValidationResult::InvalidCrc32;
+    }
+
+    const uint32_t seed = ds5::wake_on_lan::crc32_seeded(&hid_header, 1u, 0u);
+    const uint32_t computed = ds5::wake_on_lan::crc32_seeded(buffer, 74u, seed);
+    const uint32_t expected =
+        static_cast<uint32_t>(buffer[74]) |
+        (static_cast<uint32_t>(buffer[75]) << 8) |
+        (static_cast<uint32_t>(buffer[76]) << 16) |
+        (static_cast<uint32_t>(buffer[77]) << 24);
+    return computed == expected
+        ? HidReportValidationResult::Valid
+        : HidReportValidationResult::InvalidCrc32;
 }
 
 void note_rejected_incoming(HidReportValidationResult result, uint8_t report_id, uint16_t len) {

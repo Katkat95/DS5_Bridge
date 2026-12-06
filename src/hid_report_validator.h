@@ -20,6 +20,7 @@ enum class HidReportValidationResult : uint8_t {
     UnsupportedType = 3,
     InvalidReportId = 4,
     InvalidLength = 5,
+    InvalidCrc32 = 6,
 };
 
 struct HidReportValidationStats {
@@ -47,6 +48,12 @@ HidReportValidationResult validate_hid_set_report(
 );
 
 HidReportValidationResult validate_bt_input_report(
+    const uint8_t *buffer,
+    uint16_t len
+);
+
+HidReportValidationResult validate_bt_input_report_crc32(
+    uint8_t hid_header,
     const uint8_t *buffer,
     uint16_t len
 );
