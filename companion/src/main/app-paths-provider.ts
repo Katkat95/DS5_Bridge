@@ -44,9 +44,14 @@ function defaultCanWriteDir(dirPath: string): boolean {
   }
 }
 
+function pathImplFor(samplePath: string): typeof path {
+  return /^[A-Za-z]:[\\/]|^\\\\/.test(samplePath) ? path.win32 : path;
+}
+
 export function isTempArchivePath(targetPath: string, tempDir = os.tmpdir()): boolean {
-  const normalizedTarget = path.resolve(targetPath).toLowerCase();
-  const normalizedTemp = path.resolve(tempDir).toLowerCase();
+  const p = pathImplFor(targetPath);
+  const normalizedTarget = p.resolve(targetPath).toLowerCase();
+  const normalizedTemp = p.resolve(tempDir).toLowerCase();
   if (normalizedTarget.startsWith(normalizedTemp)) {
     return true;
   }
@@ -82,23 +87,24 @@ export class AppPathsProvider {
 
   constructor(options: AppPathsResolutionOptions = {}) {
     const execPath = options.execPath ?? process.execPath;
-    const appDir = path.dirname(path.resolve(execPath));
+    const p = pathImplFor(execPath);
+    const appDir = p.dirname(p.resolve(execPath));
     const appName = options.appName ?? DEFAULT_APP_NAME;
     const exists = options.existsSync ?? fs.existsSync;
     const canWrite = options.canWriteDir ?? defaultCanWriteDir;
     const tempDir = options.tempDir ?? os.tmpdir();
 
-    const portableFlagPath = path.join(appDir, PORTABLE_FLAG_FILE);
-    const portableDataDirPath = path.join(appDir, PORTABLE_DATA_DIR);
+    const portableFlagPath = p.join(appDir, PORTABLE_FLAG_FILE);
+    const portableDataDirPath = p.join(appDir, PORTABLE_DATA_DIR);
     const isPortable = exists(portableFlagPath) || exists(portableDataDirPath);
 
     const standardBase = options.appDataPath
       ?? process.env.APPDATA
-      ?? path.join(os.homedir(), 'AppData', 'Roaming');
+      ?? p.join(os.homedir(), 'AppData', 'Roaming');
 
     const dataDir = isPortable
       ? portableDataDirPath
-      : path.join(standardBase, appName);
+      : p.join(standardBase, appName);
 
     const runningFromTempArchive = isTempArchivePath(appDir, tempDir);
     const writeAccessOk = !runningFromTempArchive && canWrite(dataDir);
@@ -107,11 +113,11 @@ export class AppPathsProvider {
       mode: isPortable ? 'portable' : 'standard',
       appDir,
       dataDir,
-      settingsFile: path.join(dataDir, 'settings.json'),
-      backupsDir: path.join(dataDir, 'backups'),
-      thumbnailsDir: path.join(dataDir, 'thumbnails'),
-      logsDir: path.join(dataDir, 'logs'),
-      presetsCacheDir: path.join(dataDir, 'presets-cache'),
+      settingsFile: p.join(dataDir, 'settings.json'),
+      backupsDir: p.join(dataDir, 'backups'),
+      thumbnailsDir: p.join(dataDir, 'thumbnails'),
+      logsDir: p.join(dataDir, 'logs'),
+      presetsCacheDir: p.join(dataDir, 'presets-cache'),
       portableFlagPath,
       portableDataDirPath,
       runningFromTempArchive,
