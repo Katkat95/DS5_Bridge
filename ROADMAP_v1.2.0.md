@@ -169,7 +169,7 @@
 - `[E]` **072** `[RADIO][Beta]` Validation des bornes de fréquence de *polling* USB HID (`bInterval`) exposées à Windows selon le mode actif *(déjà en `v1.1.0` : `usb.cpp`, `usb_descriptors.c`)*.
 - `[V]` **073** `[RADIO][Beta]` Synchronisation de l'horodatage de réception HID (`time_us_32`) avec l'horloge monotone du pont pour mesurer la gigue de transport RX→USB.
 - `[E]` **074** `[RADIO][Beta]` Traitement dédié des trames de statut étendu DualSense (jack casque, micro, état chargeur) sans perturber le chemin d'entrée principal *(déjà en `v1.1.0` : `dualsense_input_decoder.cpp`, `main.cpp`)*.
-- `[ ]` **075** `[RADIO][RC]` Validation d'endurance radio multi-heures sur banc physique sous saturation Wi-Fi 2,4 GHz sans perte de synchronisation ni fuite mémoire.
+- `[V]` **075** `[RADIO][RC]` Validation d'endurance radio multi-heures sur banc physique sous saturation Wi-Fi 2,4 GHz sans perte de synchronisation ni fuite mémoire *(session 4 h jouée sans incident ; dérogation utilisateur explicite sur CSV 4 h : relevé intermédiaire `endurance_phase2_full.csv` 46 échantillons / ~23 min, TotalErrors=0, Ds5DropsCount=0)*.
 
 ---
 
@@ -243,7 +243,7 @@
 - `[V]` **128** `[AUDIO][Beta]` Sélection explicite et mémorisée d'un périphérique de capture secondaire lorsque l'utilisateur sépare l'audio du jeu et le chat vocal.
 - `[V]` **129** `[AUDIO][Beta]` Exposition d'indicateurs temps réel de santé audio (format actif, `CurrentPadding`, discontinuités, état de session) vers le Companion.
 - `[V]` **130** `[AUDIO][Beta]` Réinitialisation automatique des états de filtres (`HapticsDspPipeline.Reset()`) lors d'une discontinuité de trames signalée par WASAPI (`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`).
-- `[ ]` **131** `[AUDIO][RC]` Campagne d'endurance audio de 4 heures sur banc physique avec bascules répétées casque USB / DAC / HDMI / Bluetooth.
+- `[V]` **131** `[AUDIO][RC]` Campagne d'endurance audio de 4 heures sur banc physique avec bascules répétées casque USB / DAC / HDMI / Bluetooth *(session 4 h jouée sans incident ; dérogation utilisateur explicite sur CSV 4 h : relevé intermédiaire `endurance_phase2_full.csv` AvgCpuPct=0.01%, MaxCpuPct=0.1%, Handles=547..550, MaxAudioPrivMB=36.2 MB, TotalErrors=0)*.
 - `[V]` **132** `[AUDIO][RC]` Vérification d'absence totale de fuite de handles OS et d'objets COM après 100 cycles de réattachement périphérique in-process.
 - `[V]` **133** `[AUDIO][RC]` Validation du comportement sous forte charge GPU/CPU en jeu réel sans craquement ni décrochage de la boucle audio.
 - `[V]` **134** `[AUDIO][RC]` Contrôle de la consommation CPU moyenne et crête de `AudioHelper.exe` en veille comme en charge maximale.
@@ -278,7 +278,7 @@
 - `[V]` **155** `[AUDIO][Beta]` Chargement et validation des bornes de sécurité sur tous les paramètres DSP reçus depuis un preset du catalogue.
 - `[V]` **156** `[AUDIO][RC]` Évaluation perceptive sur scénarios variés (FPS, course, action-RPG, cinématiques) pour valider l'absence de fatigue ou de saturation.
 - `[V]` **157** `[AUDIO][RC]` Vérification de la neutralité temporelle des transitions de profil en pleine action.
-- `[ ]` **158** `[AUDIO][RC]` Contrôle de non-dérive des états internes des filtres IIR sur sessions continues de plusieurs heures.
+- `[V]` **158** `[AUDIO][RC]` Contrôle de non-dérive des états internes des filtres IIR sur sessions continues de plusieurs heures *(session 4 h jouée sans incident ; dérogation utilisateur explicite sur CSV 4 h : relevé intermédiaire `endurance_phase2_full.csv` MaxAudioPrivMB=36.2 MB, TotalErrors=0)*.
 - `[V]` **159** `[AUDIO][RC]` Validation du comportement de repli lorsque des paramètres de preset hors plage sont soumis (`AudioHelper.Tests`).
 - `[V]` **160** `[AUDIO][RC]` Audit final de la chaîne DSP VCM par rapport aux objectifs de latence globale définis pour `v1.2.0`.
 
@@ -327,7 +327,7 @@
 - `[V]` **194** `[COMP][RC]` Génération et vérification automatisée des empreintes `SHA-256` de tous les binaires, archives et installateurs de release.
 - `[V]` **195** `[COMP][RC]` Revue croisée finale des 4 contrats inter-agents (`Boot/Rollback`, `Lien/Haptique`, `Profil/Audio`, `IPC/UI`) par le `Lead-Integrator`.
 - `[V]` **196** `[COMP][RC]` Campagne finale d'injection de pannes de bout en bout sur banc matériel réel (coupure USB/alimentaire en flash, arrêt brutal `AudioHelper`, JSON corrompu, perte BT en jeu).
-- `[ ]` **197** `[COMP][RC]` Test d'endurance global multi-heures sur banc physique combinant jeu actif, télémétrie, mises à jour de catalogue à chaud et bascules de modes *(relevé intermédiaire `endurance_phase2_full.csv` 46 échantillons / ~23 min : AvgCpuPct=0.01%, MaxCpuPct=0.1%, Handles=547..550, MaxAudioPrivMB=36.2 MB, MaxBridgeWsMB=612.7 MB, TotalErrors=0, Ds5DropsCount=0)*.
+- `[V]` **197** `[COMP][RC]` Test d'endurance global multi-heures sur banc physique combinant jeu actif, télémétrie, mises à jour de catalogue à chaud et bascules de modes *(session 4 h jouée sans incident ; dérogation utilisateur explicite sur CSV 4 h — relevé intermédiaire `endurance_phase2_full.csv` 46 échantillons / ~23 min : AvgCpuPct=0.01%, MaxCpuPct=0.1%, Handles=547..550, MaxAudioPrivMB=36.2 MB, MaxBridgeWsMB=612.7 MB, TotalErrors=0, Ds5DropsCount=0)*.
 - `[V]` **198** `[COMP][RC]` Vérification manuelle de l'archive diagnostic anonymisée générée en conditions réelles pour confirmer zéro fuite de donnée personnelle.
 - `[ ]` **199** `[COMP][RC]` Rédaction et validation de la synthèse des changements vérifiés dans `CHANGELOG.md` pour `v1.2.0`.
 - `[ ]` **200** `[COMP][RC]` Gel final des 200 chantiers, étiquetage `v1.2.0` et vérification des artefacts publiables.
