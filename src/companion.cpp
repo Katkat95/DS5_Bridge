@@ -28,6 +28,7 @@
 #include "controller_output_state.h"
 #include "profile_switch_gesture.h"
 #include "hid_frame_budget.h"
+#include "trigger_mechanical_telemetry.h"
 #include "profile_session_isolation.h"
 #include "radial_deadzone.h"
 #include "micro_drift_guard.h"
@@ -414,6 +415,7 @@ ds5::profile_switch::ProfileSwitchGesture profile_switch_gesture;
 bool competitive_fast_path_enabled = false;
 bool competitive_shortcut_last_pressed = false;
 ds5::hid_budget::HidFrameBudgetMonitor hid_frame_budget_monitor;
+ds5::trigger_telemetry::TriggerMechanicalMonitor trigger_mechanical_monitor;
 ds5::session::ProfileSessionIsolator profile_session_isolator;
 ds5::mute_volume::MuteVolumeGesture mute_volume_gesture;
 uint8_t trigger_effect_intensity_percent = 100;
@@ -2000,6 +2002,14 @@ uint16_t build_radio_telemetry(uint8_t *buffer, uint16_t reqlen) {
     buffer[34] = hid_budget.overrun_alert ? 1 : 0;
     write_u32(buffer + 35, hid_budget.max_duration_us);
     write_u32(buffer + 39, hid_budget.overrun_count);
+    if (!bt_is_controller_connected()) {
+        trigger_mechanical_monitor.reset();
+    }
+    const auto trigger_mech = trigger_mechanical_monitor.snapshot();
+    buffer[43] = trigger_mech.valid ? 1 : 0;
+    buffer[44] = trigger_mech.raw_byte_41;
+    buffer[45] = trigger_mech.raw_byte_42;
+    buffer[46] = trigger_mech.raw_byte_47;
     return COMPANION_PAYLOAD_SIZE;
 }
 
@@ -3671,6 +3681,8 @@ void companion_process_controller_report(uint8_t *report, uint16_t len) {
     if (report == nullptr || len <= 9) {
         return;
     }
+
+    trigger_mechanical_monitor.update_from_report(report, len);
 
     if (!competitive_fast_path_enabled) {
         button_debouncer.filter_dualsense_report(report, len, time_us_32());

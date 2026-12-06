@@ -431,6 +431,12 @@ add_executable(hid_frame_budget_test
 target_include_directories(hid_frame_budget_test PRIVATE ../../src)
 add_test(NAME hid_frame_budget_test COMMAND hid_frame_budget_test)
 
+add_executable(trigger_mechanical_telemetry_test
+    trigger_mechanical_telemetry_test.cpp
+)
+target_include_directories(trigger_mechanical_telemetry_test PRIVATE ../../src)
+add_test(NAME trigger_mechanical_telemetry_test COMMAND trigger_mechanical_telemetry_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)
