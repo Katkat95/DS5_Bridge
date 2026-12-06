@@ -16,6 +16,7 @@ import {
 } from './pico-firmware-updater';
 import { DEFAULT_SETTINGS, SettingsStore } from './settings-store';
 import { AppPathsProvider } from './app-paths-provider';
+import { cleanupOrphanTempFilesAsync } from './startup-temp-cleanup';
 import {
   clampWindowBoundsToWorkArea,
   fitMainWindowToWorkArea,
@@ -1547,6 +1548,18 @@ app.whenReady().then(async () => {
   }
   const settingsStore = new SettingsStore(app.getPath('userData'));
   appSettingsStore = settingsStore;
+  void cleanupOrphanTempFilesAsync({ rootDir: app.getPath('userData') })
+    .then((cleanup) => {
+      if (cleanup.removedFiles.length > 0) {
+        appLogger.append('INFO', `Removed ${cleanup.removedFiles.length} orphan temp file(s) at startup.`);
+      }
+      for (const err of cleanup.errors) {
+        appLogger.append('WARN', `Startup temp cleanup skipped "${err.path}": ${err.message}`);
+      }
+    })
+    .catch(() => {
+      // Best-effort non-blocking startup cleanup.
+    });
   applyLaunchAtStartup(settingsStore.get().launchAtStartupEnabled);
   bridgeService = new BridgeService(
     settingsStore,
