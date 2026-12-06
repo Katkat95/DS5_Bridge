@@ -313,8 +313,8 @@
 ### 8.3 Sous-lot 6C — Ergonomie Companion, Confidentialité & Release (`COMP` — Jalon `RC`)
 - `[E]` **181** `[COMP][RC]` Agrégation et *throttling* de la télémétrie haute fréquence côté processus principal Electron avant envoi vers le moteur de rendu React *(déjà en `v1.1.0` : `bridge-service.ts`)*.
 - `[E]` **182** `[COMP][RC]` Mécanisme de *backpressure* UI suspendant les rafraîchissements graphiques non essentiels lorsque la fenêtre Companion est minimisée ou dans le *tray* *(déjà en `v1.1.0` : `main.ts` `MAIN_WINDOW_RETIRE_AFTER_HIDDEN_MS`)*.
-- `[ ]` **183** `[COMP][RC]` Raccourcis clavier globaux configurables avec détection de conflits et gestion des collisions plein écran.
-- `[ ]` **184** `[COMP][RC]` Retour visuel discret lors d'un changement de profil ou de mode compétitif (notification tray / OSD non intrusif sans vol de focus plein écran).
+- `[V]` **183** `[COMP][RC]` Raccourcis clavier globaux configurables avec détection de conflits et gestion des collisions plein écran.
+- `[V]` **184** `[COMP][RC]` Retour visuel discret lors d'un changement de profil ou de mode compétitif (notification tray / OSD non intrusif sans vol de focus plein écran).
 - `[V]` **185** `[COMP][RC]` Affichage clair dans l'interface de l'état de santé matériel RP2350 (slot actif `A`/`B`, motif du dernier boot, alerte thermique/*brownout*, qualité lien BT/USB).
 - `[V]` **186** `[COMP][RC]` Générateur de bundle diagnostic anonymisé (`.zip`) regroupant logs, compteurs IPC/audio et état firmware pour le support.
 - `[V]` **187** `[COMP][RC]` Filtre d'anonymisation automatique purgeant les chemins utilisateurs Windows, noms de machine (`os.hostname()`), adresses MAC complètes et identifiants personnels du bundle.
