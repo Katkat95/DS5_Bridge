@@ -60,11 +60,11 @@ function makeSafeExecutable(name, appId) {
 const EXCLUDED_TITLE_RE = /\b(soundtrack|ost|artbook|art book|digital deluxe|season pass|upgrade|dlc|demo|playtest|dedicated server|sdk|tool|benchmark|wallpaper|vrchat|steamvr|ovr |3dmark|lossless scaling|rpg maker)\b/i;
 const XBOX_PUBLISHERS_RE = /\b(xbox game studios|microsoft|bethesda|id software|arkane|machinegames|obsidian|playground games|turn 10|343 industries|the coalition|ninja theory|rare|mojang|compulsion games|inxile|double fine|undead labs)\b/i;
 
-async function fetchJson(url) {
+async function fetchJson(url, fetchImpl = fetch) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
+    const res = await fetchImpl(url, {
       headers: { 'User-Agent': 'DS5-Bridge-Preset-Sync/1.0' },
       signal: controller.signal
     });
@@ -75,11 +75,20 @@ async function fetchJson(url) {
   }
 }
 
+function decodeHtmlEntities(text) {
+  return String(text)
+    .replace(/&amp;/g, '&')
+    .replace(/&#0*39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchPCGamingWikiDualSenseAppIds() {
+async function fetchPCGamingWikiDualSenseAppIds(fetchImpl = fetch) {
   const nativeAppIds = new Set();
   try {
     const limit = 500;
@@ -91,7 +100,7 @@ async function fetchPCGamingWikiDualSenseAppIds() {
         '&fields=Infobox_game.Steam_AppID,Input.DualSense_adaptive_triggers,Input.DualSense_haptic_feedback' +
         '&where=Input.DualSense_adaptive_triggers=%22true%22%20OR%20Input.DualSense_haptic_feedback=%22true%22' +
         `&limit=${limit}&offset=${offset}&format=json`;
-      const data = await fetchJson(url);
+      const data = await fetchJson(url, fetchImpl);
       if (data?.error) {
         console.warn('PCGamingWiki Cargo API error (falling back to wiki list):', data.error.info || data.error.code);
         break;
@@ -113,23 +122,23 @@ async function fetchPCGamingWikiDualSenseAppIds() {
   return nativeAppIds;
 }
 
-async function fetchPCGamingWikiDualSenseTitles() {
+async function fetchPCGamingWikiDualSenseTitles(fetchImpl = fetch) {
   const nativeTitles = new Set();
   try {
     const url =
       'https://www.pcgamingwiki.com/w/api.php?action=parse' +
       '&page=List_of_games_that_support_Dualsense_haptic_feedback' +
       '&prop=text&format=json';
-    const data = await fetchJson(url);
+    const data = await fetchJson(url, fetchImpl);
     if (data?.error) {
       console.warn('PCGamingWiki parse API error:', data.error.info || data.error.code);
       return nativeTitles;
     }
     const html = data?.parse?.text?.['*'] || '';
     for (const row of html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) || []) {
-      const m = row.match(/<td><a [^>]*title="([^"]+)"[^>]*>([^<]+)<\/a><\/td>/);
+      const m = row.match(/<td[^>]*>\s*<a [^>]*title="([^"]+)"[^>]*>([^<]+)<\/a>\s*<\/td>/);
       if (m) {
-        const norm = normalizeTitle(m[2]);
+        const norm = normalizeTitle(decodeHtmlEntities(m[2]));
         if (norm) nativeTitles.add(norm);
       }
     }
@@ -145,9 +154,9 @@ function promoteExistingCalibratedPresets(src, nativeAppIds, nativeTitles = new 
   }
 
   const catalogStartMarker = 'export const GAME_PRESET_CATALOG: readonly GamePresetDefinition[] = [';
-  const catalogEndMarker = '\n];\n\nexport const GAME_PROFILE_TEMPLATES:';
+  const catalogEndMarkerMatch = src.match(/\r?\n\];\r?\n\r?\nexport const GAME_PROFILE_TEMPLATES:/);
   const startIdx = src.indexOf(catalogStartMarker);
-  const endIdx = src.indexOf(catalogEndMarker);
+  const endIdx = catalogEndMarkerMatch ? catalogEndMarkerMatch.index : -1;
   if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
     return { src, promoted: [] };
   }
@@ -157,7 +166,7 @@ function promoteExistingCalibratedPresets(src, nativeAppIds, nativeTitles = new 
   const footer = src.slice(endIdx);
   const promoted = [];
 
-  const updatedBody = catalogBody.replace(/  \{\n[\s\S]*?\n  \}/g, (block) => {
+  const updatedBody = catalogBody.replace(/  \{\r?\n[\s\S]*?\r?\n  \}/g, (block) => {
     const tierMatch = block.match(/supportTier:\s*'([^']+)'/);
     const appIdMatch = block.match(/steamAppId:\s*'(\d+)'/);
     if (!tierMatch || tierMatch[1] !== 'calibrated' || !appIdMatch) {
@@ -372,7 +381,21 @@ async function main() {
   console.log(`Updated catalog v${todayVersion}: added ${added.length}, promoted ${promoted.length}.`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+export {
+  decodeHtmlEntities,
+  fetchPCGamingWikiDualSenseAppIds,
+  fetchPCGamingWikiDualSenseTitles,
+  normalizeTitle,
+  promoteExistingCalibratedPresets
+};
+
+const isDirectExecution = Boolean(
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+);
+
+if (isDirectExecution) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
