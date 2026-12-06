@@ -343,6 +343,12 @@ const api = {
     ipcRenderer.invoke('bridge:clearFirmwareLogDirectory')
   ),
   getDiagnostics: (): Promise<BridgeDiagnostics> => ipcRenderer.invoke('bridge:getDiagnostics'),
+  exportDiagnosticBundle: (): Promise<{
+    canceled: boolean;
+    outputPath?: string;
+    bytesWritten?: number;
+    entries?: string[];
+  }> => ipcRenderer.invoke('bridge:exportDiagnosticBundle'),
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:getVersion'),
   minimizeWindow: (): Promise<void> => ipcRenderer.invoke('window:minimize'),
   toggleMaximizeWindow: (): Promise<void> => ipcRenderer.invoke('window:toggleMaximize'),

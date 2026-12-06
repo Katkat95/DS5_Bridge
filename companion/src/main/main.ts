@@ -16,6 +16,7 @@ import {
 } from './pico-firmware-updater';
 import { DEFAULT_SETTINGS, SettingsStore } from './settings-store';
 import { AppPathsProvider } from './app-paths-provider';
+import { writeDiagnosticBundleZipSync } from './diagnostic-bundle';
 import { SessionEndCoordinator } from './session-end-coordinator';
 import { cleanupOrphanTempFilesAsync } from './startup-temp-cleanup';
 import {
@@ -1585,6 +1586,30 @@ function registerIpc(service: BridgeService): void {
   });
   ipcMain.handle('bridge:clearFirmwareLogDirectory', () => service.setFirmwareLogDirectory(null));
   ipcMain.handle('bridge:getDiagnostics', () => service.getSnapshot().diagnostics);
+  ipcMain.handle('bridge:exportDiagnosticBundle', async () => {
+    const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    const defaultName = `ds5-bridge-diagnostics-${new Date().toISOString().replace(/[:.]/g, '-')}.zip`;
+    const dialogResult = parent
+      ? await dialog.showSaveDialog(parent, {
+          title: 'Export Anonymized Diagnostic Bundle',
+          defaultPath: defaultName,
+          filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
+        })
+      : await dialog.showSaveDialog({
+          title: 'Export Anonymized Diagnostic Bundle',
+          defaultPath: defaultName,
+          filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
+        });
+    if (dialogResult.canceled || !dialogResult.filePath) {
+      return { canceled: true as const };
+    }
+    const result = writeDiagnosticBundleZipSync(dialogResult.filePath, {
+      appVersion: app.getVersion(),
+      snapshot: service.getSnapshot(),
+      recentLogs: mainLogger?.getLines() ?? []
+    });
+    return { canceled: false as const, ...result };
+  });
   ipcMain.handle('app:getVersion', () => app.getVersion());
   ipcMain.handle('window:minimize', () => mainWindow?.minimize());
   ipcMain.handle('window:toggleMaximize', () => {
