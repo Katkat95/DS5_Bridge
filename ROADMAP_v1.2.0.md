@@ -316,8 +316,8 @@
 - `[ ]` **183** `[COMP][RC]` Raccourcis clavier globaux configurables avec détection de conflits et gestion des collisions plein écran.
 - `[ ]` **184** `[COMP][RC]` Retour visuel discret lors d'un changement de profil ou de mode compétitif (notification tray / OSD non intrusif sans vol de focus plein écran).
 - `[ ]` **185** `[COMP][RC]` Affichage clair dans l'interface de l'état de santé matériel RP2350 (slot actif `A`/`B`, motif du dernier boot, alerte thermique/*brownout*, qualité lien BT/USB).
-- `[ ]` **186** `[COMP][RC]` Générateur de bundle diagnostic anonymisé (`.zip`) regroupant logs, compteurs IPC/audio et état firmware pour le support.
-- `[ ]` **187** `[COMP][RC]` Filtre d'anonymisation automatique purgeant les chemins utilisateurs Windows, noms de machine (`os.hostname()`), adresses MAC complètes et identifiants personnels du bundle.
+- `[V]` **186** `[COMP][RC]` Générateur de bundle diagnostic anonymisé (`.zip`) regroupant logs, compteurs IPC/audio et état firmware pour le support.
+- `[V]` **187** `[COMP][RC]` Filtre d'anonymisation automatique purgeant les chemins utilisateurs Windows, noms de machine (`os.hostname()`), adresses MAC complètes et identifiants personnels du bundle.
 - `[V]` **188** `[COMP][RC]` Gestion propre des événements d'arrêt et fermeture de session Windows (`session-end` / récepteur système dédié malgré le retrait de `mainWindow` en tray `182`) avec sauvegarde immédiate des états et extinction propre des processus enfants.
 - `[E]` **189** `[COMP][RC]` Démarrage minimisé fiable avec Windows (option utilisateur) sans fenêtre blanche flash ni ralentissement de l'ouverture de session *(déjà en `v1.1.0` : `main.ts` `--start-in-tray`)*.
 - `[V]` **190** `[COMP][RC]` Vérification de cohérence et nettoyage automatique des fichiers `.tmp` / temporaires orphelins au démarrage du Companion.
