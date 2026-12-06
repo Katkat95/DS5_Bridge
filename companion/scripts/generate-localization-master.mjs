@@ -70,7 +70,18 @@ const seededMessages = [
   'Haptics test could not start while switching controller modes. Wait for the controller to reconnect, then try again.',
   'Haptics test failed. Close any games using the controller and try again. If it still fails, reconnect the controller.',
   'The controller audio endpoint is unavailable. Close any games using the controller and try again.',
-  'The controller audio device is disabled in Windows. Enable it under Sound settings > More sound settings, then try again.'
+  'The controller audio device is disabled in Windows. Enable it under Sound settings > More sound settings, then try again.',
+  // Preset catalog updater errors; main produces these and GameProfilesPage displays them.
+  'Preset catalog signature verification (Ed25519) failed. Please update the application to the latest version and try again.',
+  'Preset catalog integrity check (SHA-256) failed. Check your internet connection and try again.',
+  'The remote preset catalog contained no valid entries. Please try again later.',
+  'The remote preset catalog archive is incomplete (expected {{0}}, got {{1}}). Check your internet connection and try again.',
+  'The remote preset catalog manifest is invalid. Please update the application or try again later.',
+  'The selected local preset catalog manifest is invalid.',
+  'Could not download the preset catalog (HTTP {{0}}). Check your internet connection and try again.',
+  'Preset catalog download timed out. Check your internet connection and try again.',
+  'Could not download the preset catalog. Check your internet connection and try again.',
+  'Preset catalog download exceeded the maximum allowed size ({{0}} bytes).'
 ];
 
 function normalize(value) {

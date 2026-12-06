@@ -484,8 +484,10 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
             <span className={`game-profile-badge ${catalogStatus.source}`}>
               {catalogSourceLabel(catalogStatus.source)}
             </span>
-            {catalogUpdateMessage ? (
-              <span className="game-profiles-catalog-feedback">{catalogUpdateMessage}</span>
+            {catalogUpdateMessage ?? catalogStatus.lastError ? (
+              <span className="game-profiles-catalog-feedback">
+                {catalogUpdateMessage ?? catalogStatus.lastError}
+              </span>
             ) : null}
           </div>
           <div className="game-profiles-catalog-actions">

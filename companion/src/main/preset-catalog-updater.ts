@@ -568,21 +568,25 @@ export class PresetCatalogUpdater {
     etag: string | null
   ): void {
     if (this.requireManifestSignature && !verifyManifestSignature(manifest, this.publicKeyPem)) {
-      throw new Error('Presets manifest Ed25519 signature verification failed.');
+      throw new Error(
+        'Preset catalog signature verification (Ed25519) failed. Please update the application to the latest version and try again.'
+      );
     }
 
     const actualHash = crypto.createHash('sha256').update(catalogText, 'utf8').digest('hex');
     if (actualHash !== manifest.sha256) {
-      throw new Error('Remote presets catalog SHA-256 verification failed.');
+      throw new Error(
+        'Preset catalog integrity check (SHA-256) failed. Check your internet connection and try again.'
+      );
     }
 
     const validatedPresets = this.parseAndValidateCatalog(catalogText);
     if (!validatedPresets || validatedPresets.length === 0) {
-      throw new Error('Remote presets catalog contained no valid entries.');
+      throw new Error('The remote preset catalog contained no valid entries. Please try again later.');
     }
     if (validatedPresets.length !== manifest.presetCount) {
       throw new Error(
-        `Remote presets catalog archive is incomplete (expected ${manifest.presetCount}, got ${validatedPresets.length}).`
+        `The remote preset catalog archive is incomplete (expected ${manifest.presetCount}, got ${validatedPresets.length}). Check your internet connection and try again.`
       );
     }
 
@@ -611,9 +615,15 @@ export class PresetCatalogUpdater {
   applyLocalCatalogUpdate(manifestText: string, catalogText: string): PresetCatalogStatus {
     this.lastError = null;
     try {
-      const manifest = validateRemoteManifest(JSON.parse(manifestText));
+      let parsedManifest: unknown;
+      try {
+        parsedManifest = JSON.parse(manifestText);
+      } catch {
+        throw new Error('The selected local preset catalog manifest is invalid.');
+      }
+      const manifest = validateRemoteManifest(parsedManifest);
       if (!manifest) {
-        throw new Error('Invalid local presets manifest format.');
+        throw new Error('The selected local preset catalog manifest is invalid.');
       }
       this.verifyAndApplyCatalog(manifest, catalogText, null);
     } catch (error) {
@@ -647,12 +657,24 @@ export class PresetCatalogUpdater {
         }
       } else {
         const manifestText = await this.readResponseTextWithLimit(manifestResp);
-        const manifest = validateRemoteManifest(JSON.parse(manifestText));
+        let parsedManifest: unknown;
+        try {
+          parsedManifest = JSON.parse(manifestText);
+        } catch {
+          throw new Error(
+            'The remote preset catalog manifest is invalid. Please update the application or try again later.'
+          );
+        }
+        const manifest = validateRemoteManifest(parsedManifest);
         if (!manifest) {
-          throw new Error('Invalid remote presets manifest format.');
+          throw new Error(
+            'The remote preset catalog manifest is invalid. Please update the application or try again later.'
+          );
         }
         if (this.requireManifestSignature && !verifyManifestSignature(manifest, this.publicKeyPem)) {
-          throw new Error('Presets manifest Ed25519 signature verification failed.');
+          throw new Error(
+            'Preset catalog signature verification (Ed25519) failed. Please update the application to the latest version and try again.'
+          );
         }
 
         const isSameVersion = compareCatalogVersions(manifest.catalogVersion, this.activeVersion) <= 0;
@@ -679,7 +701,12 @@ export class PresetCatalogUpdater {
   }
 
   private parseAndValidateCatalog(rawText: string): GamePresetDefinition[] | null {
-    const parsed = JSON.parse(rawText);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      return null;
+    }
     const list = Array.isArray(parsed)
       ? parsed
       : (parsed && typeof parsed === 'object' && Array.isArray((parsed as { presets?: unknown }).presets)
@@ -707,14 +734,19 @@ export class PresetCatalogUpdater {
         signal: controller.signal
       });
       if (!response.ok && response.status !== 304) {
-        throw new Error(`HTTP ${response.status} while fetching ${url}`);
+        throw new Error(
+          `Could not download the preset catalog (HTTP ${response.status}). Check your internet connection and try again.`
+        );
       }
       return response;
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new Error(`Request timed out after ${this.timeoutMs} ms`);
+        throw new Error('Preset catalog download timed out. Check your internet connection and try again.');
       }
-      throw error;
+      if (error instanceof Error && error.message.startsWith('Could not download the preset catalog (HTTP ')) {
+        throw error;
+      }
+      throw new Error('Could not download the preset catalog. Check your internet connection and try again.');
     } finally {
       clearTimeout(timer);
     }
@@ -725,12 +757,17 @@ export class PresetCatalogUpdater {
     if (contentLengthHeader) {
       const declaredBytes = Number.parseInt(contentLengthHeader, 10);
       if (Number.isFinite(declaredBytes) && declaredBytes > this.maxBytes) {
-        throw new Error(`Remote payload exceeds maximum size of ${this.maxBytes} bytes`);
+        throw new Error(`Preset catalog download exceeded the maximum allowed size (${this.maxBytes} bytes).`);
       }
     }
-    const buffer = Buffer.from(await response.arrayBuffer());
+    let buffer: Buffer;
+    try {
+      buffer = Buffer.from(await response.arrayBuffer());
+    } catch {
+      throw new Error('Could not download the preset catalog. Check your internet connection and try again.');
+    }
     if (buffer.byteLength > this.maxBytes) {
-      throw new Error(`Remote payload exceeds maximum size of ${this.maxBytes} bytes`);
+      throw new Error(`Preset catalog download exceeded the maximum allowed size (${this.maxBytes} bytes).`);
     }
     return buffer.toString('utf8');
   }

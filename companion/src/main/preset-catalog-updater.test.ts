@@ -210,6 +210,7 @@ describe('preset-catalog-updater', () => {
     expect(status.source).toBe('embedded');
     expect(status.activeVersion).toBe(EMBEDDED_CATALOG_VERSION);
     expect(status.lastError).toContain('SHA-256');
+    expect(status.lastError).toContain('internet connection');
     expect(matchGamePresetByAppId('987654321')).toBeUndefined();
   });
 
@@ -433,6 +434,7 @@ describe('preset-catalog-updater', () => {
     const rejectedRemote = await updater.checkForUpdates();
     expect(unsignedFetch).toHaveBeenCalledTimes(1);
     expect(rejectedRemote.lastError).toContain('Ed25519');
+    expect(rejectedRemote.lastError).toContain('update the application');
     expect(rejectedRemote.source).toBe('embedded');
 
     // 2. Local update with tampered signature must be rejected
@@ -441,6 +443,7 @@ describe('preset-catalog-updater', () => {
       catalogJson
     );
     expect(tamperedLocal.lastError).toContain('Ed25519');
+    expect(tamperedLocal.lastError).toContain('update the application');
     expect(matchGamePresetByAppId('555666777')).toBeUndefined();
 
     // 3. Local update with valid Ed25519 + SHA-256 must succeed
@@ -607,5 +610,44 @@ describe('preset-catalog-updater', () => {
     expect(afterSession.upgradedCount).toBe(1);
     expect(afterSession.profiles[0]?.presetId).toBe('session-game-native');
     expect(afterSession.profiles[0]?.quietMode).toBe(false);
+  });
+
+  it('normalizes HTTP, network, and invalid manifest errors into actionable user messages', async () => {
+    const cacheDir = createTempDir();
+
+    const httpUpdater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      fetchImpl: async () => new Response('Service Unavailable', { status: 503 })
+    });
+    httpUpdater.initialize();
+    const httpStatus = await httpUpdater.checkForUpdates();
+    expect(httpStatus.lastError).toBe(
+      'Could not download the preset catalog (HTTP 503). Check your internet connection and try again.'
+    );
+
+    const networkUpdater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed');
+      }
+    });
+    networkUpdater.initialize();
+    const networkStatus = await networkUpdater.checkForUpdates();
+    expect(networkStatus.lastError).toBe(
+      'Could not download the preset catalog. Check your internet connection and try again.'
+    );
+
+    const badJsonUpdater = new PresetCatalogUpdater({
+      cacheDir,
+      manifestUrl: 'https://example.com/presets-manifest.json',
+      fetchImpl: async () => new Response('{not-json', { status: 200 })
+    });
+    badJsonUpdater.initialize();
+    const badJsonStatus = await badJsonUpdater.checkForUpdates();
+    expect(badJsonStatus.lastError).toBe(
+      'The remote preset catalog manifest is invalid. Please update the application or try again later.'
+    );
   });
 });

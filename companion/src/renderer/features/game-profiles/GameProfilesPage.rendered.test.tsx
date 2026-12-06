@@ -2,6 +2,8 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createGameProfileFromPreset, getActiveGamePresetCatalog, matchGamePresetById } from '@shared/game-presets';
 import type { GameProfile } from '@shared/types';
+import { loadLocaleCatalog } from '../../common/localization';
+import { UI_LOCALE_STORAGE_KEY } from '../../composition/RendererLocalization';
 import {
   buttonByText,
   click,
@@ -118,5 +120,39 @@ describe('GameProfilesPage v1.1.0 features', () => {
     await click(testBtn);
 
     expect(bridge.fn('testProfileFeedback')).toHaveBeenCalledWith(180, 90);
+  });
+
+  it('renders localized French guidance for Ed25519 signature verification errors', async () => {
+    window.localStorage.setItem(UI_LOCALE_STORAGE_KEY, 'fr');
+    await loadLocaleCatalog('fr');
+    try {
+      const profiles = sampleProfiles();
+      installBridgeMock(fixtureSnapshot({
+        settings: {
+          gameInitialScanDone: true,
+          gameProfiles: profiles,
+          uiLocale: 'fr'
+        },
+        presetCatalogStatus: {
+          activeVersion: '2026.01.01',
+          presetCount: profiles.length,
+          source: 'embedded',
+          autoCheckEnabled: true,
+          checking: false,
+          lastCheckedAt: '2026-12-06T00:00:00.000Z',
+          lastError: 'Preset catalog signature verification (Ed25519) failed. Please update the application to the latest version and try again.',
+          availableVersion: null
+        }
+      }));
+      const host = await renderApp();
+      const page = await openPage(host, 'games');
+
+      const feedback = page.querySelector('.game-profiles-catalog-feedback');
+      expect(feedback?.textContent).toBe(
+        'La vérification de la signature (Ed25519) du catalogue de préréglages a échoué. Veuillez mettre à jour l’application vers la dernière version et réessayer.'
+      );
+    } finally {
+      window.localStorage.removeItem(UI_LOCALE_STORAGE_KEY);
+    }
   });
 });
