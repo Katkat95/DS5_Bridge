@@ -182,12 +182,13 @@ void ab_auto_rollback_confirm_if_ready(bool cyw43_ready, bool usb_hid_ready) {
         if (!engine.confirm_local_health(journal, g_runtime.running_slot, cyw43_ready, usb_hid_ready)) {
             return;
         }
-        try_explicit_buy_if_tbyb();
         g_runtime.journal_state = JournalState::Confirmed;
         g_runtime.boot_attempts = 0u;
         g_runtime.trial_active = false;
     }
 
+    // Confirm RP2350 Bootrom TBYB even when flashed via BOOTSEL UF2 without a TrialPending journal entry.
+    try_explicit_buy_if_tbyb();
     g_runtime.confirmed_this_boot = true;
 }
 
