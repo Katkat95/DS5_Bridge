@@ -12,6 +12,11 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## English
 
+### [1.2.2] - 2026-12-07
+
+#### Fixed
+- **RP2350 TBYB Boot Confirmation**: Called `try_explicit_buy_if_tbyb()` in `ab_auto_rollback_confirm_if_ready()` even when `AbBootJournal` is not in `TrialPending`, preventing the RP2350 Bootrom watchdog from automatically rolling back BOOTSEL UF2 / one-click firmware updates to Slot A.
+
 ### [1.2.1] - 2026-12-07
 
 #### Added
@@ -98,6 +103,11 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 ---
 
 ## Français
+
+### [1.2.2] - 2026-12-07
+
+#### Corrigé
+- **Confirmation de démarrage TBYB sur RP2350** : appel de `try_explicit_buy_if_tbyb()` dans `ab_auto_rollback_confirm_if_ready()` même lorsque `AbBootJournal` n'est pas en `TrialPending`, évitant que le watchdog du Bootrom RP2350 n'annule automatiquement les mises à jour UF2 BOOTSEL / 1-clic vers l'Emplacement A.
 
 ### [1.2.1] - 2026-12-07
 

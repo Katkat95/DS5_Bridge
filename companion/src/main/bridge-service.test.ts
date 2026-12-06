@@ -917,14 +917,14 @@ describe('BridgeService', () => {
     expect(snapshot.diagnostics.lastError).toBeNull();
     expect(snapshot.diagnostics.firmwareUpdateAvailable).toEqual({
       currentVersion: '0.9.0',
-      availableVersion: '1.2.1'
+      availableVersion: '1.2.2'
     });
   });
 
   it('does not surface an available update for the bundled bridge firmware', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();
-    device.status = statusReport({ firmwareMajor: 1, firmwareMinor: 2, firmwarePatch: 1 });
+    device.status = statusReport({ firmwareMajor: 1, firmwareMinor: 2, firmwarePatch: 2 });
     hidMock.state.devicesList = [companionDeviceInfo()];
     hidMock.state.openDevices.set('companion-path', device);
 
@@ -932,7 +932,7 @@ describe('BridgeService', () => {
 
     const snapshot = service.getSnapshot();
     expect(snapshot.state).toBe('connected');
-    expect(snapshot.status?.firmwareVersion).toBe('1.2.1');
+    expect(snapshot.status?.firmwareVersion).toBe('1.2.2');
     expect(snapshot.diagnostics.firmwareUpdateAvailable).toBeNull();
   });
 
