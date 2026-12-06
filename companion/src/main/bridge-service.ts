@@ -98,9 +98,20 @@ import type {
   GameProfile,
   GameLibraryScanResult,
   GamePresetMatchLogEntry,
+  GlobalShortcutActionId,
+  GlobalShortcutFullscreenPolicy,
+  GlobalShortcutStatus,
+  OsdFeedbackEvent,
   PresetCatalogStatus,
-  ProtocolCompatibilityState
+  ProtocolCompatibilityState,
+  VisualFeedbackMode
 } from '../shared/types';
+import {
+  normalizeAccelerator,
+  normalizeGlobalShortcutFullscreenPolicy,
+  normalizeGlobalShortcuts
+} from './global-shortcuts';
+import { normalizeVisualFeedbackMode } from './osd-feedback';
 import { formatGamePresetMatchLogLine } from '../shared/game-detection-rules';
 import { ProfileSelectionCoordinator } from '../shared/profile-selection-coordinator';
 import type { RotatingLocalLogger } from './rotating-logger';
@@ -1402,6 +1413,7 @@ export class BridgeService extends EventEmitter {
   private readonly presetCatalogUpdater: PresetCatalogUpdater;
   private baselineUserProcesses: Set<string> | null = null;
   private learnedGameExecutable: string | null = null;
+  private competitiveFastPathActive = false;
   private shortcutFeaturePollRetryAt = 0;
   private resetEvidence: ResetEvidencePayload | null = null;
   private shortcutActionQueue: Promise<void> = Promise.resolve();
@@ -3934,6 +3946,14 @@ export class BridgeService extends EventEmitter {
           body: 'Restored default controller profile'
         } satisfies BridgeToast);
       }
+      if (hadApplied && current.notifyGameProfileChange) {
+        this.emit('osdFeedback', {
+          kind: 'profile-change',
+          title: 'Game Profile',
+          subtitle: 'Default profile',
+          accent: 'default'
+        } satisfies OsdFeedbackEvent);
+      }
       this.emitSnapshot();
       return this.getSnapshot();
     }
@@ -3971,6 +3991,14 @@ export class BridgeService extends EventEmitter {
         title: 'DS5 Bridge',
         body: `Game profile active: ${profile.name}`
       } satisfies BridgeToast);
+    }
+    if (current.notifyGameProfileChange) {
+      this.emit('osdFeedback', {
+        kind: 'profile-change',
+        title: 'Game Profile',
+        subtitle: profile.name,
+        accent: profile.competitiveFastPath ? 'competitive' : 'default'
+      } satisfies OsdFeedbackEvent);
     }
     this.emitSnapshot();
     return this.getSnapshot();
@@ -4013,6 +4041,7 @@ export class BridgeService extends EventEmitter {
         expectSettingsRevisionChange: false,
         throwOnCommandError: false
       });
+      this.competitiveFastPathActive = Boolean(profile.competitiveFastPath);
       const currentPersonaMode = this.currentHostPersonaMode();
       if (profile.hostPersonaMode && profile.hostPersonaMode !== currentPersonaMode) {
         if (this.baseHostPersonaModeBeforeGame === null) {
@@ -4169,6 +4198,117 @@ export class BridgeService extends EventEmitter {
     this.snapshot.settings = this.settingsStore.update({ notifyMicMute: enabled });
     this.emitSnapshot();
     return this.getSnapshot();
+  }
+
+  async setNotifyCompetitiveModeChange(enabled: boolean): Promise<BridgeSnapshot> {
+    this.snapshot.settings = this.settingsStore.update({ notifyCompetitiveModeChange: enabled });
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
+  async setVisualFeedbackMode(mode: VisualFeedbackMode): Promise<BridgeSnapshot> {
+    this.snapshot.settings = this.settingsStore.update({
+      visualFeedbackMode: normalizeVisualFeedbackMode(mode)
+    });
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
+  async setGlobalShortcutsEnabled(enabled: boolean): Promise<BridgeSnapshot> {
+    this.snapshot.settings = this.settingsStore.update({ globalShortcutsEnabled: Boolean(enabled) });
+    this.emit('globalShortcutsChanged', this.snapshot.settings);
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
+  async setGlobalShortcutFullscreenPolicy(policy: GlobalShortcutFullscreenPolicy): Promise<BridgeSnapshot> {
+    this.snapshot.settings = this.settingsStore.update({
+      globalShortcutFullscreenPolicy: normalizeGlobalShortcutFullscreenPolicy(policy)
+    });
+    this.emit('globalShortcutsChanged', this.snapshot.settings);
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
+  async setGlobalShortcutBinding(
+    action: GlobalShortcutActionId,
+    accelerator: string | null,
+    enabled?: boolean
+  ): Promise<BridgeSnapshot> {
+    const current = normalizeGlobalShortcuts(this.settingsStore.get().globalShortcuts);
+    const normalizedAccelerator = normalizeAccelerator(accelerator);
+    const next = current.map((binding) => {
+      if (binding.action !== action) return binding;
+      const nextEnabled = enabled !== undefined
+        ? Boolean(enabled) && normalizedAccelerator !== null
+        : normalizedAccelerator !== null;
+      return {
+        action,
+        accelerator: normalizedAccelerator,
+        enabled: nextEnabled
+      };
+    });
+    this.snapshot.settings = this.settingsStore.update({ globalShortcuts: next });
+    this.emit('globalShortcutsChanged', this.snapshot.settings);
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
+  setGlobalShortcutStatus(status: GlobalShortcutStatus): void {
+    this.snapshot.globalShortcutStatus = status;
+    this.emitSnapshot();
+  }
+
+  async toggleCompetitiveFastPath(): Promise<BridgeSnapshot> {
+    const current = this.settingsStore.get();
+    const activeProfile = current.activeGameProfileId
+      ? current.gameProfiles.find((p) => p.id === current.activeGameProfileId) ?? null
+      : null;
+
+    let nextEnabled: boolean;
+    if (activeProfile) {
+      nextEnabled = !activeProfile.competitiveFastPath;
+      const updatedProfiles = current.gameProfiles.map((p) => (
+        p.id === activeProfile.id ? { ...p, competitiveFastPath: nextEnabled } : p
+      ));
+      this.snapshot.settings = this.settingsStore.update({ gameProfiles: updatedProfiles });
+    } else {
+      nextEnabled = !this.competitiveFastPathActive;
+    }
+    this.competitiveFastPathActive = nextEnabled;
+
+    if (this.snapshot.state === 'connected') {
+      await this.sendCommand(COMMAND_ID.SET_COMPETITIVE_FAST_PATH, nextEnabled ? 1 : 0, {
+        expectSettingsRevisionChange: false,
+        throwOnCommandError: false
+      });
+    }
+
+    if (current.notifyCompetitiveModeChange) {
+      this.emit('osdFeedback', {
+        kind: 'competitive-mode',
+        title: 'Competitive Mode',
+        subtitle: nextEnabled ? 'Fast Path Enabled' : 'Fast Path Disabled',
+        accent: nextEnabled ? 'competitive' : 'default'
+      } satisfies OsdFeedbackEvent);
+    }
+
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
+  async cycleGameProfile(): Promise<BridgeSnapshot> {
+    const current = this.settingsStore.get();
+    if (current.gameProfiles.length === 0) {
+      return this.getSnapshot();
+    }
+    const currentIndex = current.activeGameProfileId
+      ? current.gameProfiles.findIndex((p) => p.id === current.activeGameProfileId)
+      : -1;
+    const nextProfileId = currentIndex + 1 < current.gameProfiles.length
+      ? current.gameProfiles[currentIndex + 1]!.id
+      : null;
+    return this.applyGameProfile(nextProfileId, 'manual');
   }
 
   /** For a mute change made on the controller, by its button or a chord. */
@@ -4388,6 +4528,20 @@ export class BridgeService extends EventEmitter {
     return this.getSnapshot();
   }
 
+  private emitControllerProfileOsdFeedback(): void {
+    if (!this.snapshot.settings.notifyGameProfileChange) return;
+    const selectedProfile = this.snapshot.settings.controllerProfiles.find(
+      (profile) => profile.id === this.snapshot.settings.selectedControllerProfileId
+    );
+    if (!selectedProfile) return;
+    this.emit('osdFeedback', {
+      kind: 'profile-change',
+      title: 'Controller Profile',
+      subtitle: selectedProfile.name,
+      accent: 'default'
+    } satisfies OsdFeedbackEvent);
+  }
+
   async applyPreset(presetId: BridgePresetId): Promise<BridgeSnapshot> {
     const normalizedPresetId = normalizeBridgePresetId(presetId);
     this.snapshot.settings = this.settingsStore.applyPreset(
@@ -4397,6 +4551,7 @@ export class BridgeService extends EventEmitter {
     if (this.snapshot.state === 'connected') {
       await this.applyCurrentSettings(this.snapshot.settings, false);
     }
+    this.emitControllerProfileOsdFeedback();
     this.emitSnapshot();
     return this.getSnapshot();
   }
@@ -4419,6 +4574,7 @@ export class BridgeService extends EventEmitter {
     if (this.snapshot.state === 'connected') {
       await this.applyCurrentSettings(this.snapshot.settings, false);
     }
+    this.emitControllerProfileOsdFeedback();
     this.emitSnapshot();
     return this.getSnapshot();
   }
@@ -4446,6 +4602,7 @@ export class BridgeService extends EventEmitter {
     if (this.snapshot.state === 'connected') {
       await this.applyCurrentSettings(this.snapshot.settings, false);
     }
+    this.emitControllerProfileOsdFeedback();
     this.emitSnapshot();
     return this.getSnapshot();
   }

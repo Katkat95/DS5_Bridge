@@ -1,4 +1,12 @@
-import type { CompanionSettings, UiScalePercent, UiTextScalePercent } from '@shared/types';
+import type {
+  CompanionSettings,
+  GlobalShortcutActionId,
+  GlobalShortcutFullscreenPolicy,
+  GlobalShortcutStatus,
+  UiScalePercent,
+  UiTextScalePercent,
+  VisualFeedbackMode
+} from '@shared/types';
 import type { WakeOnLanApi } from '@shared/wake-on-lan-types';
 import type { ResetEvidencePayload } from '@shared/protocol';
 import type { SettingsFocusTarget } from './settings-navigation';
@@ -28,7 +36,13 @@ export interface SettingsPageModel {
     | 'notifyHardwareProfileChange'
     | 'notifyGameProfileChange'
     | 'notifyMicMute'
+    | 'notifyCompetitiveModeChange'
+    | 'visualFeedbackMode'
+    | 'globalShortcutsEnabled'
+    | 'globalShortcutFullscreenPolicy'
+    | 'globalShortcuts'
   >;
+  readonly globalShortcutStatus?: GlobalShortcutStatus | null;
   /** The selected bridge is connected and can store settings. */
   readonly connected: boolean;
   /** Another app-wide action is running. */
@@ -86,6 +100,11 @@ export interface SettingsPageActions {
   toggleHardwareProfileNotifications(): void;
   toggleGameProfileNotifications(): void;
   toggleMicMuteNotifications(): void;
+  toggleCompetitiveModeNotifications(): void;
+  setVisualFeedbackMode(mode: VisualFeedbackMode): void;
+  toggleGlobalShortcutsEnabled(): void;
+  setGlobalShortcutFullscreenPolicy(policy: GlobalShortcutFullscreenPolicy): void;
+  setGlobalShortcutBinding(action: GlobalShortcutActionId, accelerator: string | null, enabled?: boolean): void;
   setIdleDisconnectTimeout(minutes: number): void;
   toggleIdleDisconnect(): void;
   toggleUsbSuspendDisconnect(): void;

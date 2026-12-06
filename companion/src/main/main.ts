@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, powerMonitor, safeStorage, screen, shell } from 'electron';
+import { app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, shell } from 'electron';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,12 +52,17 @@ import type { BridgeToast } from './bridge-service';
 import type {
   AudioHapticsSession,
   BridgeSnapshot,
+  GlobalShortcutActionId,
+  GlobalShortcutFullscreenPolicy,
   PicoFirmwareAction,
   PicoFirmwareActionResult,
   UiLocalePreference,
   UiScalePercent,
-  UiTextScalePercent
+  UiTextScalePercent,
+  VisualFeedbackMode
 } from '../shared/types';
+import { GlobalShortcutCoordinator } from './global-shortcuts';
+import { OsdFeedbackCoordinator, dispatchVisualFeedback } from './osd-feedback';
 
 const APP_NAME = 'DS5 Bridge';
 const WINDOWS_APP_USER_MODEL_ID = 'io.github.sundaymoments.ds5bridge';
@@ -81,6 +86,9 @@ let tray: Tray | null = null;
 let trayDefaultIcon: Electron.NativeImage | null = null;
 let lastTrayMenuKey: string | null = null;
 let bridgeService: BridgeService | null = null;
+let globalShortcutCoordinator: GlobalShortcutCoordinator | null = null;
+let osdFeedbackCoordinator: OsdFeedbackCoordinator | null = null;
+let lastShortcutFullscreenState: boolean | null = null;
 let mainLogger: RotatingLocalLogger | null = null;
 let shutdownCoordinator: SessionEndCoordinator | null = null;
 let isQuitting = false;
@@ -646,6 +654,8 @@ function triggerGracefulShutdown(
   }
   isQuitting = true;
   clearMainWindowRetireTimer();
+  globalShortcutCoordinator?.dispose();
+  osdFeedbackCoordinator?.dispose();
   void getShutdownCoordinator().beginShutdown(reason, { forceExit });
 }
 
@@ -976,13 +986,13 @@ function ensureWindowsNotificationShortcut(): void {
   }
 }
 
-function showBridgeNotification(toast: BridgeToast): void {
+function showBridgeNotification(toast: BridgeToast, silent = false): void {
   if (Notification.isSupported()) {
     const notification = new Notification({
       title: toast.title,
       body: toast.body,
       icon: createRuntimeIcon(),
-      silent: false
+      silent
     });
     notification.once('failed', (_event, error) => {
       console.warn('Windows notification failed:', error);
@@ -1522,6 +1532,22 @@ function registerIpc(service: BridgeService): void {
   ipcMain.handle('bridge:setNotifyMicMute', (_event, value: boolean) => (
     service.setNotifyMicMute(Boolean(value))
   ));
+  ipcMain.handle('bridge:setNotifyCompetitiveModeChange', (_event, value: boolean) => (
+    service.setNotifyCompetitiveModeChange(Boolean(value))
+  ));
+  ipcMain.handle('bridge:setVisualFeedbackMode', (_event, value: VisualFeedbackMode) => (
+    service.setVisualFeedbackMode(value)
+  ));
+  ipcMain.handle('bridge:setGlobalShortcutsEnabled', (_event, value: boolean) => (
+    service.setGlobalShortcutsEnabled(Boolean(value))
+  ));
+  ipcMain.handle('bridge:setGlobalShortcutFullscreenPolicy', (_event, value: GlobalShortcutFullscreenPolicy) => (
+    service.setGlobalShortcutFullscreenPolicy(value)
+  ));
+  ipcMain.handle('bridge:setGlobalShortcutBinding', (_event, action: GlobalShortcutActionId, accelerator: string | null, enabled?: boolean) => (
+    service.setGlobalShortcutBinding(action, accelerator, enabled)
+  ));
+  ipcMain.handle('bridge:toggleCompetitiveFastPath', () => service.toggleCompetitiveFastPath());
   ipcMain.handle('bridge:testNotification', () => service.testNotification());
   ipcMain.handle('bridge:testHaptics', () => service.testHaptics());
   ipcMain.handle('bridge:testProfileFeedback', (_event, hapticsGainPercent: number, triggerIntensityPercent: number) => (
@@ -1697,17 +1723,79 @@ app.whenReady().then(async () => {
   updateTrayPresentation(bridgeService.getSnapshot());
   tray.on('click', showWindowCentered);
 
+  const isFullscreenCollision = (): boolean => (
+    Boolean(bridgeService?.getSnapshot().settings.activeGameProfileId)
+    || Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen())
+  );
+
+  osdFeedbackCoordinator = new OsdFeedbackCoordinator({
+    createWindow: (options) => new BrowserWindow(options),
+    getWorkArea: () => screen.getPrimaryDisplay().workArea
+  });
+
+  globalShortcutCoordinator = new GlobalShortcutCoordinator({
+    register: (accelerator, callback) => globalShortcut.register(accelerator, callback),
+    unregisterAll: () => globalShortcut.unregisterAll(),
+    isFullscreenForeground: isFullscreenCollision,
+    onAction: (action) => {
+      if (!bridgeService) return;
+      switch (action) {
+        case 'toggle-competitive-mode':
+          void bridgeService.toggleCompetitiveFastPath();
+          break;
+        case 'cycle-game-profile':
+          void bridgeService.cycleGameProfile();
+          break;
+        case 'toggle-mic-mute':
+          void bridgeService.setMicMute(!bridgeService.getSnapshot().settings.micMuted);
+          break;
+        case 'toggle-window':
+          if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+            mainWindow.hide();
+          } else {
+            showWindowCentered();
+          }
+          break;
+      }
+    },
+    onStatusChange: (status) => {
+      bridgeService?.setGlobalShortcutStatus(status);
+    }
+  });
+
   bridgeService.on('snapshot', (snapshot) => {
     updateTrayPresentation(snapshot);
+    const fullscreenNow = isFullscreenCollision();
+    if (lastShortcutFullscreenState !== fullscreenNow) {
+      lastShortcutFullscreenState = fullscreenNow;
+      globalShortcutCoordinator?.sync(snapshot.settings);
+    }
     // A hidden renderer would only re-render for nothing; 'show' catches it up.
     if (mainWindow?.isVisible()) {
       sendToMainWindow('bridge:snapshot', snapshot);
     }
   });
+  bridgeService.on('globalShortcutsChanged', (settings) => {
+    lastShortcutFullscreenState = isFullscreenCollision();
+    globalShortcutCoordinator?.sync(settings);
+  });
   bridgeService.on('toast', (toast) => {
     showBridgeNotification(toast);
   });
+  bridgeService.on('osdFeedback', (event) => {
+    if (!bridgeService) return;
+    const mode = bridgeService.getSnapshot().settings.visualFeedbackMode;
+    dispatchVisualFeedback(mode, event, {
+      showOsd: (osdEvent) => osdFeedbackCoordinator?.show(osdEvent),
+      showTrayNotification: (notification) => showBridgeNotification(
+        { title: notification.title, body: notification.body },
+        notification.silent
+      )
+    });
+  });
   bridgeService.start();
+  lastShortcutFullscreenState = isFullscreenCollision();
+  globalShortcutCoordinator.sync(bridgeService.getSnapshot().settings);
 });
 
 app.on('second-instance', (_event, argv) => {

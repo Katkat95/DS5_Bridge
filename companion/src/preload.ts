@@ -19,10 +19,13 @@ import type {
   BridgeSnapshot,
   GameLibraryScanResult,
   GameProfile,
+  GlobalShortcutActionId,
+  GlobalShortcutFullscreenPolicy,
   PicoFirmwareActionResult,
   UiLocalePreference,
   UiScalePercent,
   UiTextScalePercent,
+  VisualFeedbackMode,
   WindowsDeviceCleanupResult
 } from './shared/types';
 import type {
@@ -240,6 +243,28 @@ const api = {
   ),
   setNotifyGameProfileChange: (value: boolean): Promise<BridgeSnapshot> => (
     ipcRenderer.invoke('bridge:setNotifyGameProfileChange', value)
+  ),
+  setNotifyCompetitiveModeChange: (value: boolean): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:setNotifyCompetitiveModeChange', value)
+  ),
+  setVisualFeedbackMode: (value: VisualFeedbackMode): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:setVisualFeedbackMode', value)
+  ),
+  setGlobalShortcutsEnabled: (value: boolean): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:setGlobalShortcutsEnabled', value)
+  ),
+  setGlobalShortcutFullscreenPolicy: (value: GlobalShortcutFullscreenPolicy): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:setGlobalShortcutFullscreenPolicy', value)
+  ),
+  setGlobalShortcutBinding: (
+    action: GlobalShortcutActionId,
+    accelerator: string | null,
+    enabled?: boolean
+  ): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:setGlobalShortcutBinding', action, accelerator, enabled)
+  ),
+  toggleCompetitiveFastPath: (): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:toggleCompetitiveFastPath')
   ),
   setGameAutoDetectEnabled: (value: boolean): Promise<BridgeSnapshot> => (
     ipcRenderer.invoke('bridge:setGameAutoDetectEnabled', value)

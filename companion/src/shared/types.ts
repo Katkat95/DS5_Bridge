@@ -169,6 +169,11 @@ export interface CompanionSettings {
   notifyHardwareProfileChange: boolean;
   notifyGameProfileChange: boolean;
   notifyMicMute: boolean;
+  notifyCompetitiveModeChange: boolean;
+  visualFeedbackMode: VisualFeedbackMode;
+  globalShortcutsEnabled: boolean;
+  globalShortcutFullscreenPolicy: GlobalShortcutFullscreenPolicy;
+  globalShortcuts: GlobalShortcutBinding[];
   gameAutoDetectEnabled: boolean;
   presetCatalogAutoCheckEnabled: boolean;
   gameInitialScanDone: boolean;
@@ -338,8 +343,52 @@ export interface BridgeSnapshot {
   bridgeDevices?: BridgeDeviceCensus | null;
   stickInputPreview?: StickInputPreviewPayload | null;
   presetCatalogStatus?: PresetCatalogStatus | null;
+  globalShortcutStatus?: GlobalShortcutStatus | null;
   /** Set while the user must enter a face-button sequence to allow UF2 mode. */
   bootloaderConfirmation?: BootloaderConfirmationPresentation | null;
+}
+
+export type GlobalShortcutActionId =
+  | 'toggle-competitive-mode'
+  | 'cycle-game-profile'
+  | 'toggle-mic-mute'
+  | 'toggle-window';
+
+export type GlobalShortcutFullscreenPolicy = 'suspend-in-fullscreen' | 'allow-in-fullscreen';
+
+export interface GlobalShortcutBinding {
+  action: GlobalShortcutActionId;
+  accelerator: string | null;
+  enabled: boolean;
+}
+
+export type GlobalShortcutConflictKind =
+  | 'duplicate-action'
+  | 'system-reserved'
+  | 'os-registration-failed';
+
+export interface GlobalShortcutConflict {
+  action: GlobalShortcutActionId;
+  accelerator: string;
+  kind: GlobalShortcutConflictKind;
+  conflictingAction?: GlobalShortcutActionId;
+  message: string;
+}
+
+export interface GlobalShortcutStatus {
+  registeredActions: GlobalShortcutActionId[];
+  conflicts: GlobalShortcutConflict[];
+  suspendedForFullscreen: boolean;
+}
+
+export type VisualFeedbackMode = 'osd' | 'tray' | 'both' | 'off';
+
+export interface OsdFeedbackEvent {
+  kind: 'profile-change' | 'competitive-mode';
+  title: string;
+  subtitle: string;
+  accent?: 'default' | 'competitive';
+  durationMs?: number;
 }
 
 export type BootloaderConfirmationFaceButton = 'triangle' | 'circle' | 'cross' | 'square';

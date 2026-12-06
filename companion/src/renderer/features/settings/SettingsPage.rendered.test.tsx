@@ -45,7 +45,17 @@ function baseModel(overrides: Partial<SettingsPageModel> = {}): SettingsPageMode
       notifyPersonaChange: true,
       notifyHardwareProfileChange: true,
       notifyGameProfileChange: true,
-      notifyMicMute: false
+      notifyMicMute: false,
+      notifyCompetitiveModeChange: true,
+      visualFeedbackMode: 'osd',
+      globalShortcutsEnabled: true,
+      globalShortcutFullscreenPolicy: 'suspend-in-fullscreen',
+      globalShortcuts: [
+        { action: 'toggle-competitive-mode', accelerator: null, enabled: false },
+        { action: 'cycle-game-profile', accelerator: null, enabled: false },
+        { action: 'toggle-mic-mute', accelerator: null, enabled: false },
+        { action: 'toggle-window', accelerator: null, enabled: false }
+      ]
     },
     connected: true,
     busy: false,
@@ -64,7 +74,8 @@ function createActions(): SettingsPageActions & Record<string, ReturnType<typeof
   const names = [
     'setUiScale', 'setTextScale', 'setLocale', 'toggleLaunchAtStartup', 'toggleBatteryTrayIcon',
     'toggleCloseButtonQuits', 'toggleControllerNotifications', 'toggleLowBatteryNotifications',
-    'togglePersonaNotifications', 'toggleHardwareProfileNotifications', 'toggleGameProfileNotifications', 'toggleMicMuteNotifications', 'setIdleDisconnectTimeout',
+    'togglePersonaNotifications', 'toggleHardwareProfileNotifications', 'toggleGameProfileNotifications', 'toggleMicMuteNotifications',
+    'toggleCompetitiveModeNotifications', 'setVisualFeedbackMode', 'toggleGlobalShortcutsEnabled', 'setGlobalShortcutFullscreenPolicy', 'setGlobalShortcutBinding', 'setIdleDisconnectTimeout',
     'toggleIdleDisconnect', 'toggleUsbSuspendDisconnect', 'toggleControllerPowerSaving', 'toggleLed', 'togglePlayerLed',
     'toggleLightbarRestore', 'toggleEdgeProfileSwitching', 'toggleSleepShortcut', 'toggleVolumeShortcut',
     'toggleWakeOnConnect', 'mountPicoBootloader', 'flashPicoFirmware', 'nukePicoFlash', 'openExternal'
@@ -178,7 +189,16 @@ describe('Settings page', () => {
 
     act(() => sectionButton(host, 'Notifications').click());
     expect([...host.querySelectorAll('.settings-page .settings-menu-row strong')].map((element) => element.textContent))
-      .toEqual(['Controller Status', 'Low Battery', 'Host Controller Switch', 'Hardware Profile Switch', 'Game Profile Switch', 'Mic Mute']);
+      .toEqual([
+        'Controller Status',
+        'Low Battery',
+        'Host Controller Switch',
+        'Hardware Profile Switch',
+        'Game Profile Switch',
+        'Mic Mute',
+        'Competitive Mode Feedback',
+        'Profile & Mode Feedback'
+      ]);
 
     act(() => sectionButton(host, 'Appearance').click());
     expect([...host.querySelectorAll('.settings-page [aria-label]')].map((element) => element.getAttribute('aria-label')))

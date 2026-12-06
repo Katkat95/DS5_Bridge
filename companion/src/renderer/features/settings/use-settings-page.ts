@@ -119,6 +119,21 @@ export function useSettingsPage(runtime: AppRuntime, { notifications }: Settings
     toggleMicMuteNotifications: toggle('notify-mic-mute', (settings) => (
       window.bridge.setNotifyMicMute(!settings.notifyMicMute)
     )),
+    toggleCompetitiveModeNotifications: toggle('notify-competitive-mode', (settings) => (
+      window.bridge.setNotifyCompetitiveModeChange(!settings.notifyCompetitiveModeChange)
+    )),
+    setVisualFeedbackMode: (mode) => void runAction('visual-feedback-mode', () => (
+      window.bridge.setVisualFeedbackMode(mode)
+    )),
+    toggleGlobalShortcutsEnabled: toggle('global-shortcuts-enabled', (settings) => (
+      window.bridge.setGlobalShortcutsEnabled(!settings.globalShortcutsEnabled)
+    )),
+    setGlobalShortcutFullscreenPolicy: (policy) => void runAction('global-shortcuts-fullscreen', () => (
+      window.bridge.setGlobalShortcutFullscreenPolicy(policy)
+    )),
+    setGlobalShortcutBinding: (action, accelerator, enabled) => void runAction(`global-shortcut-${action}`, () => (
+      window.bridge.setGlobalShortcutBinding(action, accelerator, enabled)
+    )),
     setIdleDisconnectTimeout: (minutes) => void runAction('idle-timeout', () => window.bridge.setIdleDisconnectTimeoutMinutes(minutes)),
     toggleIdleDisconnect: toggle('idle', (settings) => window.bridge.setIdleDisconnectEnabled(!settings.idleDisconnectEnabled)),
     toggleUsbSuspendDisconnect: toggle('usb-suspend', (settings) => (
@@ -149,6 +164,7 @@ export function useSettingsPage(runtime: AppRuntime, { notifications }: Settings
 
   const model: SettingsPageModel | null = snapshot ? {
     settings: snapshot.settings,
+    globalShortcutStatus: snapshot.globalShortcutStatus ?? null,
     connected,
     busy: pendingAction !== null,
     pendingAction,

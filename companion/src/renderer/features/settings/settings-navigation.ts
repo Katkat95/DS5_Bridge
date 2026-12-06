@@ -61,6 +61,8 @@ export type SettingsSearchEntryId =
   | 'hardware-profile-notifications'
   | 'game-profile-notifications'
   | 'mic-mute-notifications'
+  | 'competitive-mode-notifications'
+  | 'visual-feedback-mode'
   | 'idle-disconnect'
   | 'pc-sleep-disconnect'
   | 'controller-power-saving'
@@ -70,6 +72,7 @@ export type SettingsSearchEntryId =
   | 'edge-profile-switching'
   | 'sleep-shortcut'
   | 'volume-shortcut'
+  | 'global-shortcuts'
   | 'remote-wake'
   | 'wake-on-lan'
   | 'pico-tools'
@@ -104,6 +107,8 @@ const SEARCH_ENTRIES: ReadonlyArray<Omit<SettingsSearchResult, 'categoryLabel'>>
   { id: 'hardware-profile-notifications', label: 'Hardware Profile Switch', category: 'notifications', keywords: 'hardware profile bootsel pc windows steam deck dock' },
   { id: 'game-profile-notifications', label: 'Game Profile Switch', category: 'notifications', keywords: 'game profile auto detect steam executable' },
   { id: 'mic-mute-notifications', label: 'Mic Mute', category: 'notifications', keywords: 'microphone mute button unmute' },
+  { id: 'competitive-mode-notifications', label: 'Competitive Mode Feedback', category: 'notifications', keywords: 'competitive fast path mode osd tray' },
+  { id: 'visual-feedback-mode', label: 'Profile & Mode Feedback', category: 'notifications', keywords: 'osd overlay tray notification fullscreen focus' },
   { id: 'idle-disconnect', label: 'Idle Disconnect', category: 'connection-power', keywords: 'controller timeout sleep minutes' },
   { id: 'pc-sleep-disconnect', label: 'PC Sleep Disconnect', category: 'connection-power', keywords: 'usb suspend windows' },
   { id: 'controller-power-saving', label: 'Controller Power Saving', category: 'connection-power', keywords: 'headphones haptics triggers light bar lightbar' },
@@ -113,6 +118,7 @@ const SEARCH_ENTRIES: ReadonlyArray<Omit<SettingsSearchResult, 'categoryLabel'>>
   { id: 'edge-profile-switching', label: 'Block Edge Profile Switching', category: 'input', keywords: 'dualsense lfn rfn triangle circle cross square face buttons chords onboard profile' },
   { id: 'sleep-shortcut', label: 'Controller Sleep Shortcut', category: 'input', keywords: 'controller sleep shortcut chord triangle' },
   { id: 'volume-shortcut', label: 'Volume Shortcut', category: 'input', keywords: 'controller chord d-pad speaker' },
+  { id: 'global-shortcuts', label: 'Global Keyboard Shortcuts', category: 'input', keywords: 'hotkey keybind keyboard global fullscreen conflict' },
   { id: 'remote-wake', label: 'Wake PC via USB', category: 'pc-wake', keywords: 'usb remote wake sleep windows controller reconnect' },
   { id: 'wake-on-lan', label: 'Wake-on-LAN', category: 'pc-wake', keywords: 'wifi wi-fi network ethernet magic packet lan sleep shutdown router' },
   { id: 'pico-tools', label: 'Bridge Firmware', category: 'maintenance', keywords: 'pico bridge firmware update recovery erase mount flash nuke uf2' },

@@ -47,6 +47,12 @@ import type {
   RemapButtonId
 } from '../shared/protocol';
 import { isUiScalePercent, isUiTextScalePercent } from '../shared/types';
+import {
+  DEFAULT_GLOBAL_SHORTCUTS,
+  normalizeGlobalShortcutFullscreenPolicy,
+  normalizeGlobalShortcuts
+} from './global-shortcuts';
+import { normalizeVisualFeedbackMode } from './osd-feedback';
 import { SYSTEM_UI_LOCALE, normalizeUiLocalePreference } from '../shared/ui-locale-matching';
 export { normalizeUiLocalePreference };
 import type { BridgeWorkspace, CompanionSettings, GameProfile, UiScalePercent, UiTextScalePercent } from '../shared/types';
@@ -228,6 +234,11 @@ export const DEFAULT_SETTINGS: CompanionSettings = {
   notifyHardwareProfileChange: true,
   notifyGameProfileChange: true,
   notifyMicMute: false,
+  notifyCompetitiveModeChange: true,
+  visualFeedbackMode: 'osd',
+  globalShortcutsEnabled: true,
+  globalShortcutFullscreenPolicy: 'suspend-in-fullscreen',
+  globalShortcuts: DEFAULT_GLOBAL_SHORTCUTS.map((binding) => ({ ...binding })),
   gameAutoDetectEnabled: true,
   presetCatalogAutoCheckEnabled: true,
   gameInitialScanDone: false,
@@ -1125,6 +1136,15 @@ function normalizeSettings(
     notifyMicMute: typeof value?.notifyMicMute === 'boolean'
       ? value.notifyMicMute
       : DEFAULT_SETTINGS.notifyMicMute,
+    notifyCompetitiveModeChange: typeof value?.notifyCompetitiveModeChange === 'boolean'
+      ? value.notifyCompetitiveModeChange
+      : DEFAULT_SETTINGS.notifyCompetitiveModeChange,
+    visualFeedbackMode: normalizeVisualFeedbackMode(value?.visualFeedbackMode),
+    globalShortcutsEnabled: typeof value?.globalShortcutsEnabled === 'boolean'
+      ? value.globalShortcutsEnabled
+      : DEFAULT_SETTINGS.globalShortcutsEnabled,
+    globalShortcutFullscreenPolicy: normalizeGlobalShortcutFullscreenPolicy(value?.globalShortcutFullscreenPolicy),
+    globalShortcuts: normalizeGlobalShortcuts(value?.globalShortcuts),
     gameAutoDetectEnabled: typeof value?.gameAutoDetectEnabled === 'boolean'
       ? value.gameAutoDetectEnabled
       : DEFAULT_SETTINGS.gameAutoDetectEnabled,

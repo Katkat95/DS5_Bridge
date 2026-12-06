@@ -2,6 +2,7 @@ import psHomeGlyphUrl from '@product-assets/glyphs/ps5-buttons-outline-white/svg
 import triangleGlyphUrl from '@product-assets/glyphs/ps5-buttons-outline-white/svg/Triangle.svg';
 import dpadUpGlyphUrl from '@product-assets/glyphs/ps5-buttons-outline-white/svg/D-Pad Up.svg';
 import dpadDownGlyphUrl from '@product-assets/glyphs/ps5-buttons-outline-white/svg/D-Pad Down.svg';
+import type { GlobalShortcutActionId, GlobalShortcutFullscreenPolicy } from '@shared/types';
 import { CustomSelect } from '../../components/CustomSelect';
 import { ToggleRow } from './SettingsToggleRow';
 import {
@@ -140,6 +141,36 @@ export function LightsSettings({ model, actions, matchingSettingIds }: SettingsC
   </>;
 }
 
+const GLOBAL_SHORTCUT_LABELS: Record<GlobalShortcutActionId, string> = {
+  'toggle-competitive-mode': 'Toggle Competitive Mode',
+  'cycle-game-profile': 'Cycle Game Profile',
+  'toggle-mic-mute': 'Toggle Mic Mute',
+  'toggle-window': 'Show / Hide Companion'
+};
+
+const FULLSCREEN_POLICY_OPTIONS: Array<[string, GlobalShortcutFullscreenPolicy]> = [
+  ['Suspend in Fullscreen', 'suspend-in-fullscreen'],
+  ['Allow Always', 'allow-in-fullscreen']
+];
+
+function formatKeyboardEventToAccelerator(event: React.KeyboardEvent<HTMLInputElement>): string | null {
+  if (['Control', 'Shift', 'Alt', 'Meta', 'OS'].includes(event.key)) {
+    return null;
+  }
+  const parts: string[] = [];
+  if (event.ctrlKey || event.metaKey) parts.push('CommandOrControl');
+  if (event.altKey) parts.push('Alt');
+  if (event.shiftKey) parts.push('Shift');
+
+  const rawKey = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const isFnKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(rawKey);
+  if (parts.length === 0 && !isFnKey) {
+    return null;
+  }
+  parts.push(rawKey === ' ' ? 'Space' : rawKey);
+  return parts.join('+');
+}
+
 export function ShortcutSettings({ model, actions, matchingSettingIds }: SettingsCategoryProps) {
   const { settings } = model;
   return <>
@@ -196,6 +227,84 @@ export function ShortcutSettings({ model, actions, matchingSettingIds }: Setting
         disabled={!model.connected || model.busy}
         onToggle={actions.toggleEdgeProfileSwitching}
       />
+    </SearchableSetting>
+    <SettingsGroupLabel label="Global Keyboard Shortcuts" ids={['global-shortcuts']} matchingSettingIds={matchingSettingIds} />
+    <SearchableSetting id="global-shortcuts" matchingSettingIds={matchingSettingIds}>
+      <ToggleRow
+        label="Global Keyboard Shortcuts"
+        description="Trigger Companion actions from any desktop window with conflict detection"
+        checked={settings.globalShortcutsEnabled}
+        disabled={model.busy}
+        onToggle={actions.toggleGlobalShortcutsEnabled}
+      />
+      <div className="settings-menu-row">
+        <div className="settings-menu-copy">
+          <strong>Fullscreen Collision Handling</strong>
+          <span>Suspend global hotkeys while a fullscreen game is active to avoid input collisions</span>
+        </div>
+        <CustomSelect
+          value={settings.globalShortcutFullscreenPolicy}
+          options={FULLSCREEN_POLICY_OPTIONS}
+          className="settings-scale-select"
+          floatingMenu
+          floatingMenuAlign="end"
+          showSelectedCheck={false}
+          ariaLabel="Fullscreen collision handling"
+          disabled={model.busy || !settings.globalShortcutsEnabled}
+          onChange={actions.setGlobalShortcutFullscreenPolicy}
+        />
+      </div>
+      {model.globalShortcutStatus?.suspendedForFullscreen ? (
+        <div className="settings-menu-row" role="status">
+          <div className="settings-menu-copy">
+            <strong>Shortcuts Suspended</strong>
+            <span>Global keyboard shortcuts are paused while a fullscreen game is active.</span>
+          </div>
+        </div>
+      ) : null}
+      {settings.globalShortcuts.map((binding) => {
+        const conflict = model.globalShortcutStatus?.conflicts.find((c) => c.action === binding.action);
+        return (
+          <div key={binding.action} className="settings-menu-row">
+            <div className="settings-menu-copy">
+              <strong>{GLOBAL_SHORTCUT_LABELS[binding.action]}</strong>
+              <span>{conflict ? conflict.message : 'Click the field and press a key combination (e.g. Ctrl+Shift+F9)'}</span>
+            </div>
+            <div className="pico-firmware-actions">
+              <input
+                type="text"
+                readOnly
+                value={binding.accelerator ?? ''}
+                placeholder="Not set"
+                aria-label={GLOBAL_SHORTCUT_LABELS[binding.action]}
+                disabled={model.busy || !settings.globalShortcutsEnabled}
+                onKeyDown={(event) => {
+                  if (event.key === 'Backspace' || event.key === 'Delete') {
+                    event.preventDefault();
+                    actions.setGlobalShortcutBinding(binding.action, null, false);
+                    return;
+                  }
+                  const accel = formatKeyboardEventToAccelerator(event);
+                  if (accel) {
+                    event.preventDefault();
+                    actions.setGlobalShortcutBinding(binding.action, accel, true);
+                  }
+                }}
+              />
+              {binding.accelerator ? (
+                <button
+                  type="button"
+                  className="heading-action"
+                  disabled={model.busy}
+                  onClick={() => actions.setGlobalShortcutBinding(binding.action, null, false)}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
     </SearchableSetting>
   </>;
 }
