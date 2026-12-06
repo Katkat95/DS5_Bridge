@@ -157,6 +157,7 @@ export function useSettingsPage(runtime: AppRuntime, { notifications }: Settings
     toggleWakeOnConnect: toggle('wake-on-connect', (settings) => window.bridge.setWakeOnConnectEnabled(!settings.wakeOnConnectEnabled)),
     mountPicoBootloader: () => void runPicoFirmwareAction('pico-firmware-mount', () => window.bridge.mountPicoBootloader()),
     flashPicoFirmware: () => void runPicoFirmwareAction('pico-firmware-flash', () => window.bridge.flashPicoFirmware()),
+    updatePicoFirmwareOneClick: () => void runPicoFirmwareAction('pico-firmware-one-click', () => window.bridge.updatePicoFirmwareOneClick()),
     nukePicoFlash: () => void runPicoFirmwareAction('pico-firmware-nuke', () => window.bridge.nukePicoFlash()),
     openExternal: (url) => void window.bridge.openExternal(url),
     wakeOnLan: window.bridge
@@ -186,6 +187,7 @@ export function useSettingsPage(runtime: AppRuntime, { notifications }: Settings
       firmwareUpdateRequired: snapshot.state === 'incompatible',
       resetEvidence: connected ? snapshot.diagnostics.resetEvidence : null,
       activeSlot: connected ? (snapshot.diagnostics.activeSlot ?? null) : null,
+      boardTarget: connected ? (snapshot.status?.boardTarget ?? null) : null,
       protocolCompatibility: connected ? (snapshot.diagnostics.protocolCompatibility ?? null) : null,
       radioTelemetry: connected ? (snapshot.diagnostics.radioTelemetry ?? null) : null,
       ipcHealth: snapshot.diagnostics.ipcHealth ?? null,

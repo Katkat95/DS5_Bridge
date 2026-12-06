@@ -451,7 +451,7 @@ export interface WindowsDeviceCleanupResult {
   message: string;
 }
 
-export type PicoFirmwareAction = 'mount' | 'flash' | 'nuke';
+export type PicoFirmwareAction = 'mount' | 'flash' | 'nuke' | 'one-click-update';
 
 export interface PicoFirmwareActionResult {
   ok: boolean;
@@ -460,5 +460,9 @@ export interface PicoFirmwareActionResult {
   driveRoot?: string;
   sourcePath?: string;
   targetPath?: string;
+  firmwareVersion?: string | null;
+  boardTarget?: import('./protocol').BridgeBoardTarget | null;
+  activeSlot?: 'A' | 'B' | null;
+  rolledBack?: boolean;
   message: string;
 }

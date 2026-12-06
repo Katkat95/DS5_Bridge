@@ -78,7 +78,7 @@ function createActions(): SettingsPageActions & Record<string, ReturnType<typeof
     'toggleCompetitiveModeNotifications', 'setVisualFeedbackMode', 'toggleGlobalShortcutsEnabled', 'setGlobalShortcutFullscreenPolicy', 'setGlobalShortcutBinding', 'setIdleDisconnectTimeout',
     'toggleIdleDisconnect', 'toggleUsbSuspendDisconnect', 'toggleControllerPowerSaving', 'toggleLed', 'togglePlayerLed',
     'toggleLightbarRestore', 'toggleEdgeProfileSwitching', 'toggleSleepShortcut', 'toggleVolumeShortcut',
-    'toggleWakeOnConnect', 'mountPicoBootloader', 'flashPicoFirmware', 'nukePicoFlash', 'openExternal'
+    'toggleWakeOnConnect', 'mountPicoBootloader', 'flashPicoFirmware', 'updatePicoFirmwareOneClick', 'nukePicoFlash', 'openExternal'
   ];
   const wakeOnLan = {
     getWakeOnLan: vi.fn(async () => ({ supported: false, availableCountries: [], configured: false } as never)),
@@ -211,18 +211,34 @@ describe('Settings page', () => {
   it('runs the Pico firmware tools and shows their results', () => {
     const actions = createActions();
     const host = render(<Harness
-      model={baseModel({ pendingAction: 'pico-firmware-mount', picoFirmware: { message: 'Mounted RP2350', error: 'Drive missing' } })}
+      model={baseModel({
+        pendingAction: 'pico-firmware-mount',
+        picoFirmware: { message: 'Mounted RP2350', error: 'Drive missing' },
+        bridgeHealth: { firmwareVersion: '2.0.0', boardTarget: 'pico2w-4mb', resetEvidence: null }
+      })}
       actions={actions}
     />);
     act(() => sectionButton(host, 'Bridge Firmware').click());
     const buttons = [...host.querySelectorAll<HTMLButtonElement>('.pico-firmware-actions button')];
-    expect(buttons.map((button) => button.textContent)).toEqual(['Nuke', 'Mounting…', 'Flash']);
+    expect(buttons.map((button) => button.textContent)).toEqual(['Check & Update', 'Nuke', 'Mounting…', 'Flash']);
+    expect(buttons[0].disabled).toBe(false);
     buttons.forEach((button) => act(() => button.click()));
+    expect(actions.updatePicoFirmwareOneClick).toHaveBeenCalledOnce();
     expect(actions.nukePicoFlash).toHaveBeenCalledOnce();
     expect(actions.mountPicoBootloader).toHaveBeenCalledOnce();
     expect(actions.flashPicoFirmware).toHaveBeenCalledOnce();
     expect(host.querySelector('.pico-firmware-message.good')?.textContent).toBe('Mounted RP2350');
     expect(host.querySelector('.pico-firmware-message.bad')?.textContent).toBe('Drive missing');
+
+    act(() => root?.unmount());
+    root = null;
+    const unknownTarget = render(<Harness
+      model={baseModel({ bridgeHealth: { firmwareVersion: '2.0.0', boardTarget: null, resetEvidence: null } })}
+      actions={createActions()}
+    />);
+    act(() => sectionButton(unknownTarget, 'Bridge Firmware').click());
+    const unknownButtons = [...unknownTarget.querySelectorAll<HTMLButtonElement>('.pico-firmware-actions button')];
+    expect(unknownButtons[0].disabled).toBe(true);
   });
 
   it('shows the last restart under the firmware tools when the firmware reports it', () => {

@@ -3972,6 +3972,67 @@ describe('BridgeService', () => {
     expect(service.getSnapshot().diagnostics.lastAck?.resultCode).toBe(ACK_RESULT.OK);
   });
 
+  it('verifies post-flash reconnect with expected firmwareVersion, boardTarget, and activeSlot', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    const report = statusReport({ firmwareMajor: 1, firmwareMinor: 3, firmwarePatch: 0 });
+    report[54] = 2; // Slot B
+    report[55] = 0x04; // confirmedThisBoot
+    report[58] = 1; // pico2w-4mb
+    device.status = report;
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    const result = await service.waitForPostFlashReconnect('1.3.0', 'pico2w-4mb', {
+      timeoutMs: 100,
+      pollMs: 5
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.action).toBe('one-click-update');
+    expect(result.firmwareVersion).toBe('1.3.0');
+    expect(result.boardTarget).toBe('pico2w-4mb');
+    expect(result.activeSlot).toBe('B');
+    expect(result.message).toContain('Slot B');
+    expect(service.getSnapshot().diagnostics.activeSlot).toBe('B');
+  });
+
+  it('reports automatic rollback when post-flash reconnect shows priorRollback', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    const report = statusReport({ firmwareMajor: 1, firmwareMinor: 2, firmwarePatch: 0 });
+    report[54] = 1; // Slot A
+    report[55] = 0x01; // priorRollback
+    report[58] = 1; // pico2w-4mb
+    device.status = report;
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    const result = await service.waitForPostFlashReconnect('1.3.0', 'pico2w-4mb', {
+      timeoutMs: 100,
+      pollMs: 5
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.rolledBack).toBe(true);
+    expect(result.firmwareVersion).toBe('1.2.0');
+    expect(result.message).toContain('rolled back');
+  });
+
+  it('reports timeout when bridge does not reconnect after flash', async () => {
+    const service = serviceFixture();
+    hidMock.state.devicesList = [];
+
+    const result = await service.waitForPostFlashReconnect('1.3.0', 'pico2w-4mb', {
+      timeoutMs: 20,
+      pollMs: 5
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.action).toBe('one-click-update');
+    expect(result.message).toContain('did not reconnect');
+  });
+
   it('stores notification preferences without sending firmware commands', async () => {
     const service = serviceFixture();
 

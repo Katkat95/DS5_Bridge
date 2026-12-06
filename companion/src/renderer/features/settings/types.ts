@@ -75,6 +75,7 @@ export interface SettingsPageModel {
     /** Why the bridge last reset; null or missing when its firmware does not report it. */
     readonly resetEvidence: ResetEvidencePayload | null | undefined;
     readonly activeSlot?: 'A' | 'B' | null;
+    readonly boardTarget?: import('@shared/protocol').BridgeBoardTarget | null;
     readonly protocolCompatibility?: import('@shared/types').ProtocolCompatibilityState | null;
     readonly radioTelemetry?: import('@shared/protocol').BridgeRadioTelemetryPayload | null;
     readonly ipcHealth?: import('@shared/types').IpcHealthCounters | null;
@@ -118,6 +119,7 @@ export interface SettingsPageActions {
   toggleWakeOnConnect(): void;
   mountPicoBootloader(): void;
   flashPicoFirmware(): void;
+  updatePicoFirmwareOneClick(): void;
   nukePicoFlash(): void;
   openExternal(url: string): void;
   /** The bridge's Wake-on-LAN calls; each rejects with a message ready to show. */

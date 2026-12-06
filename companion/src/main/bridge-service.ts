@@ -61,6 +61,7 @@ import type {
   AudioDebugEventPayload,
   AudioDebugStatsPayload,
   BridgeAckPayload,
+  BridgeBoardTarget,
   BridgePresetId,
   ChordAssignment,
   ChordFunction,
@@ -90,6 +91,7 @@ import type {
   AudioHapticsSession,
   HostPersonaTransition,
   HidDeviceSummary,
+  PicoFirmwareActionResult,
   UiLocalePreference,
   UiScalePercent,
   UiTextScalePercent,
@@ -3421,6 +3423,87 @@ export class BridgeService extends EventEmitter {
     await coordinator.enter();
   }
 
+  async waitForPostFlashReconnect(
+    expectedVersion: string,
+    expectedBoardTarget: BridgeBoardTarget,
+    options: { timeoutMs?: number; pollMs?: number } = {}
+  ): Promise<PicoFirmwareActionResult> {
+    const timeoutMs = options.timeoutMs ?? 20000;
+    const pollMs = options.pollMs ?? 500;
+    const deadline = Date.now() + timeoutMs;
+
+    while (true) {
+      await this.poll().catch(() => undefined);
+      const snapshot = this.getSnapshot();
+      const status = snapshot.status;
+      if (snapshot.state === 'connected' && status) {
+        const rolledBack = Boolean(
+          status.rollbackState?.priorRollback
+          || (snapshot.diagnostics.resetEvidence?.watchdogReset && status.firmwareVersion !== expectedVersion)
+        );
+        if (rolledBack) {
+          return {
+            ok: false,
+            action: 'one-click-update',
+            firmwareVersion: status.firmwareVersion,
+            boardTarget: status.boardTarget,
+            activeSlot: status.activeSlot ?? null,
+            rolledBack: true,
+            message: `Firmware update rolled back automatically; bridge booted on v${status.firmwareVersion}.`
+          };
+        }
+        if (status.firmwareVersion === expectedVersion) {
+          if (status.boardTarget !== null && status.boardTarget !== expectedBoardTarget) {
+            return {
+              ok: false,
+              action: 'one-click-update',
+              firmwareVersion: status.firmwareVersion,
+              boardTarget: status.boardTarget,
+              activeSlot: status.activeSlot ?? null,
+              message: `Bridge reconnected as ${status.boardTarget} instead of ${expectedBoardTarget}.`
+            };
+          }
+          const slotSuffix = status.activeSlot ? ` (Slot ${status.activeSlot})` : '';
+          return {
+            ok: true,
+            action: 'one-click-update',
+            firmwareVersion: status.firmwareVersion,
+            boardTarget: status.boardTarget,
+            activeSlot: status.activeSlot ?? null,
+            message: `Firmware updated to v${status.firmwareVersion}${slotSuffix}.`
+          };
+        }
+      }
+
+      if (Date.now() >= deadline) {
+        const finalSnapshot = this.getSnapshot();
+        const finalStatus = finalSnapshot.status;
+        if (finalSnapshot.state === 'connected' && finalStatus && finalStatus.firmwareVersion !== expectedVersion) {
+          return {
+            ok: false,
+            action: 'one-click-update',
+            firmwareVersion: finalStatus.firmwareVersion,
+            boardTarget: finalStatus.boardTarget,
+            activeSlot: finalStatus.activeSlot ?? null,
+            rolledBack: true,
+            message: `Bridge reconnected on v${finalStatus.firmwareVersion} instead of v${expectedVersion} (update did not apply or rolled back).`
+          };
+        }
+        return {
+          ok: false,
+          action: 'one-click-update',
+          firmwareVersion: null,
+          boardTarget: null,
+          message: `Firmware was written, but the bridge did not reconnect within ${Math.round(timeoutMs / 1000)} s. Check the Pico LED or replug it.`
+        };
+      }
+
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, pollMs);
+      });
+    }
+  }
+
   cancelBootloaderConfirmation(): BridgeSnapshot {
     this.bootloaderConfirmationCancelled = true;
     return this.getSnapshot();
@@ -5260,7 +5343,8 @@ export class BridgeService extends EventEmitter {
         rawDevices,
         deviceIdentity,
         resetEvidence: this.resetEvidence,
-        protocolCompatibility: this.protocolCompatibility
+        protocolCompatibility: this.protocolCompatibility,
+        activeSlot: status.activeSlot ?? null
       }),
       personaTransition: transition
     };

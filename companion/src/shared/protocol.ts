@@ -549,6 +549,13 @@ export interface BridgeStatusPayload {
   hostPersonaMode: HostPersonaMode;
   supportedHostPersonaModes: HostPersonaMode[];
   boardTarget: BridgeBoardTarget | null;
+  activeSlot?: 'A' | 'B' | null;
+  rollbackState?: {
+    priorRollback: boolean;
+    trialActive: boolean;
+    confirmedThisBoot: boolean;
+    bootAttempts: number;
+  };
   protocolVersion: string;
 }
 
@@ -1117,6 +1124,12 @@ function parseBoardTarget(protocolMinor: number, raw: number): BridgeBoardTarget
   }
 }
 
+function parseActiveSlot(raw: number): 'A' | 'B' | null {
+  if (raw === 1) return 'A';
+  if (raw === 2) return 'B';
+  return null;
+}
+
 export function parseStatusReport(
   report: ArrayLike<number>,
   options: { allowOlderMinor?: boolean } = {}
@@ -1204,6 +1217,13 @@ export function parseStatusReport(
     hostPersonaMode: hostPersonaMode(report[48]),
     supportedHostPersonaModes: supportedHostPersonaModes(report[49]),
     boardTarget: parseBoardTarget(report[6], report[58]),
+    activeSlot: parseActiveSlot(report[54]),
+    rollbackState: {
+      priorRollback: (report[55] & 0x01) !== 0,
+      trialActive: (report[55] & 0x02) !== 0,
+      confirmedThisBoot: (report[55] & 0x04) !== 0,
+      bootAttempts: report[56]
+    },
     protocolVersion: `${report[5]}.${report[6]}`
   };
 }

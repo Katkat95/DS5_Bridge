@@ -226,6 +226,12 @@ const api = {
   flashPicoFirmware: (): Promise<PicoFirmwareActionResult> => (
     ipcRenderer.invoke('bridge:flashPicoFirmware')
   ),
+  checkFirmwareRelease: (): Promise<import('./main/github-release-checker').ReleaseUpdateInfo> => (
+    ipcRenderer.invoke('bridge:checkFirmwareRelease')
+  ),
+  updatePicoFirmwareOneClick: (): Promise<PicoFirmwareActionResult> => (
+    ipcRenderer.invoke('bridge:updatePicoFirmwareOneClick')
+  ),
   nukePicoFlash: (): Promise<PicoFirmwareActionResult> => (
     ipcRenderer.invoke('bridge:nukePicoFlash')
   ),

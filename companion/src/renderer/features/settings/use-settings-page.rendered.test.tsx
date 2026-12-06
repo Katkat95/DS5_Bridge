@@ -116,15 +116,19 @@ describe('Settings page wiring', () => {
   });
 
   it('reports what the Pico firmware tools did', async () => {
-    const snapshot = fixtureSnapshot();
+    const snapshot = fixtureSnapshot({ status: { boardTarget: 'waveshare-16mb' } as never });
     const bridge = installBridgeMock(snapshot);
     bridge.fn('flashPicoFirmware').mockResolvedValue({ ok: true, action: 'flash', message: 'Firmware written.' });
+    bridge.fn('updatePicoFirmwareOneClick').mockResolvedValue({ ok: true, action: 'one-click-update', message: 'Firmware updated to v1.3.0 (Slot B).' });
     bridge.fn('nukePicoFlash').mockRejectedValue(new Error('The Pico drive disappeared.'));
     bridge.fn('mountPicoBootloader').mockResolvedValue({ ok: false, cancelled: true, message: 'Cancelled.' });
     await mount(runtimeFor(snapshot));
 
+    expect(current.model?.bridgeHealth.boardTarget).toBe('waveshare-16mb');
     await act(async () => current.actions.flashPicoFirmware());
     expect(current.model?.picoFirmware).toEqual({ message: 'Firmware written.', error: null });
+    await act(async () => current.actions.updatePicoFirmwareOneClick());
+    expect(current.model?.picoFirmware).toEqual({ message: 'Firmware updated to v1.3.0 (Slot B).', error: null });
     await act(async () => current.actions.nukePicoFlash());
     expect(current.model?.picoFirmware).toEqual({ message: null, error: 'The Pico drive disappeared.' });
     await act(async () => current.actions.mountPicoBootloader());

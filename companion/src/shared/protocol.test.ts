@@ -221,6 +221,34 @@ describe('companion protocol', () => {
     expect(parseStatusReport(legacyReport, { allowOlderMinor: true }).boardTarget).toBeNull();
   });
 
+  it('parses activeSlot and rollbackState from status report[54..56]', () => {
+    const slotAReport = baseReport(REPORT_ID.STATUS);
+    slotAReport[54] = 1;
+    slotAReport[55] = 0x05; // priorRollback + confirmedThisBoot
+    slotAReport[56] = 2;
+    const parsedA = parseStatusReport(slotAReport);
+    expect(parsedA.activeSlot).toBe('A');
+    expect(parsedA.rollbackState).toEqual({
+      priorRollback: true,
+      trialActive: false,
+      confirmedThisBoot: true,
+      bootAttempts: 2
+    });
+
+    const slotBReport = baseReport(REPORT_ID.STATUS);
+    slotBReport[54] = 2;
+    slotBReport[55] = 0x02; // trialActive
+    slotBReport[56] = 1;
+    const parsedB = parseStatusReport(slotBReport);
+    expect(parsedB.activeSlot).toBe('B');
+    expect(parsedB.rollbackState).toEqual({
+      priorRollback: false,
+      trialActive: true,
+      confirmedThisBoot: false,
+      bootAttempts: 1
+    });
+  });
+
   it('parses retained firmware log bytes', () => {
     const report = baseReport(REPORT_ID.FIRMWARE_LOG);
     report[7] = 0x01;

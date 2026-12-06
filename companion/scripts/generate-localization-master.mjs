@@ -35,6 +35,8 @@ const allowedSourceIdenticalPhrases = [
   /^DS5 Bridge$/,
   /^Kitsune Input$/,
   /^(?:DualSense|DualSense Edge|DualShock 4|Xbox|Pico LED|Pico 2 W|PC Windows|Steam AppID|XInput PC|Ko-fi|GitHub|Discord)$/,
+  /^Pico 2 W \(4 MB\)$/,
+  /^Waveshare RP2350B-Plus-W \(16 MB\)$/,
   /^(?:Bubble Gum|Kiwi|Pomegranate)$/,
   // USB vendor and product IDs are written the same way in every language.
   /^VID \/ PID$/,

@@ -1,6 +1,7 @@
 import {
   IconBrandGithub,
   IconChevronRight,
+  IconDownload,
   IconHeart,
   IconRadioactive,
   IconUpload,
@@ -15,6 +16,12 @@ export const ORIGINAL_DS5_BRIDGE_GITHUB_URL = 'https://github.com/SundayMoments/
 
 export function FirmwareSettings({ model, actions, matchingSettingIds }: SettingsCategoryProps) {
   const { pendingAction } = model;
+  const boardTarget = model.bridgeHealth.boardTarget ?? null;
+  const boardTargetLabel = boardTarget === 'waveshare-16mb'
+    ? 'Waveshare RP2350B-Plus-W (16 MB)'
+    : boardTarget === 'pico2w-4mb'
+      ? 'Pico 2 W (4 MB)'
+      : 'Unknown target (use manual Flash)';
   return <>
     <h3 className="settings-menu-section-label">Bridge Firmware</h3>
     <SearchableSetting id="pico-tools" matchingSettingIds={matchingSettingIds}>
@@ -23,6 +30,7 @@ export function FirmwareSettings({ model, actions, matchingSettingIds }: Setting
           <div className="settings-menu-copy pico-firmware-copy">
             <strong>Firmware Tools</strong>
             <span>Mount reboots the Pico into UF2 mode. Flash copies a selected firmware UF2. Nuke wipes flash with Pico Universal Flash Nuke.</span>
+            <span>Detected board: {boardTargetLabel}</span>
             {model.picoFirmware.message ? (
               <span className="pico-firmware-message good" role="status">{model.picoFirmware.message}</span>
             ) : null}
@@ -31,6 +39,15 @@ export function FirmwareSettings({ model, actions, matchingSettingIds }: Setting
             ) : null}
           </div>
           <div className="pico-firmware-actions">
+            <button
+              type="button"
+              className="heading-action"
+              disabled={model.busy || boardTarget === null}
+              onClick={actions.updatePicoFirmwareOneClick}
+            >
+              <IconDownload size={14} />
+              {pendingAction === 'pico-firmware-one-click' ? 'Updating…' : 'Check & Update'}
+            </button>
             <button type="button" className="heading-action danger" disabled={model.busy} onClick={actions.nukePicoFlash}>
               <IconRadioactive size={14} />
               {pendingAction === 'pico-firmware-nuke' ? 'Nuking…' : 'Nuke'}
