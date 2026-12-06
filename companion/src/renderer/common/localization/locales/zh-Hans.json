@@ -919,6 +919,7 @@
     "Suspend global hotkeys while a fullscreen game is active to avoid input collisions": "全屏游戏运行时暂停全局热键以避免输入冲突",
     "Suspend in Fullscreen": "全屏时暂停",
     "Switch to {{0}} mode": "切换为 {{0}} 模式",
+    "Switch to DualSense Native": "切换为 DualSense 原生支持",
     "Switching": "正在切换",
     "Switching Mode": "正在切换模式",
     "System": "系统",

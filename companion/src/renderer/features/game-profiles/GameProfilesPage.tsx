@@ -37,6 +37,16 @@ function supportTierLabel(tier: GameProfileSupportTier): string {
   return tier === 'native' ? 'DualSense Native' : 'Genre Calibrated';
 }
 
+function isDualSenseNativeConfig(profile: GameProfile): boolean {
+  return (
+    profile.hostPersonaMode === 'dualsense'
+    && !profile.quietMode
+    && profile.speakerVolumePercent === 85
+    && profile.triggerEffectIntensityPercent === 100
+    && resolveSupportTier(profile) === 'native'
+  );
+}
+
 export interface GameProfilesPageProps {
   readonly active: boolean;
   readonly snapshot: BridgeSnapshot;
@@ -291,6 +301,18 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
       leftStickRadialDeadzonePercent: s.leftStickRadialDeadzonePercent,
       rightStickRadialDeadzonePercent: s.rightStickRadialDeadzonePercent,
       pollingRateMode: s.pollingRateMode
+    });
+  }
+
+  function handleSwitchToDualSenseNative() {
+    if (!editingProfile) return;
+    setEditingProfile({
+      ...editingProfile,
+      supportTier: 'native',
+      hostPersonaMode: 'dualsense',
+      quietMode: false,
+      speakerVolumePercent: 85,
+      triggerEffectIntensityPercent: 100
     });
   }
 
@@ -757,9 +779,19 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                   ) : null;
                 })()}
               </div>
-              <button type="button" className="heading-action" onClick={handleCaptureCurrent}>
-                Capture Current Settings
-              </button>
+              <div className="game-profile-editor-heading">
+                <button
+                  type="button"
+                  className="heading-action"
+                  disabled={isDualSenseNativeConfig(editingProfile)}
+                  onClick={handleSwitchToDualSenseNative}
+                >
+                  Switch to DualSense Native
+                </button>
+                <button type="button" className="heading-action" onClick={handleCaptureCurrent}>
+                  Capture Current Settings
+                </button>
+              </div>
             </div>
 
             <div className="game-profile-editor-grid">

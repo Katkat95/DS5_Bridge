@@ -155,4 +155,67 @@ describe('GameProfilesPage v1.1.0 features', () => {
       window.localStorage.removeItem(UI_LOCALE_STORAGE_KEY);
     }
   });
+
+  it('switches a calibrated profile to DualSense Native (85% speaker, 100% triggers) from the editor', async () => {
+    const profiles = sampleProfiles();
+    const calibrated = profiles[1];
+    const bridge = installBridgeMock(fixtureSnapshot({
+      settings: {
+        gameInitialScanDone: true,
+        gameProfiles: profiles
+      }
+    }));
+    const host = await renderApp();
+    const page = await openPage(host, 'games');
+
+    const editBtn = page.querySelector<HTMLButtonElement>(`button[aria-label="Edit ${calibrated.name}"]`);
+    expect(editBtn).not.toBeNull();
+    await click(editBtn);
+
+    const modal = document.querySelector<HTMLElement>('.game-profile-editor-modal')!;
+    const switchBtn = buttonByText(modal, 'Switch to DualSense Native');
+    expect(switchBtn).toBeDefined();
+    expect(switchBtn!.disabled).toBe(false);
+    await click(switchBtn);
+
+    expect(switchBtn!.disabled).toBe(true);
+    await click(buttonByText(modal, 'Save Profile'));
+
+    const upsertCall = bridge.fn('upsertGameProfile').mock.calls.at(-1)?.[0] as GameProfile;
+    expect(upsertCall.id).toBe(calibrated.id);
+    expect(upsertCall.supportTier).toBe('native');
+    expect(upsertCall.hostPersonaMode).toBe('dualsense');
+    expect(upsertCall.quietMode).toBe(false);
+    expect(upsertCall.speakerVolumePercent).toBe(85);
+    expect(upsertCall.triggerEffectIntensityPercent).toBe(100);
+    expect(upsertCall.userCustomized).toBe(true);
+  });
+
+  it('renders the French label for Switch to DualSense Native in the editor', async () => {
+    window.localStorage.setItem(UI_LOCALE_STORAGE_KEY, 'fr');
+    await loadLocaleCatalog('fr');
+    try {
+      const profiles = sampleProfiles();
+      const calibrated = profiles[1];
+      installBridgeMock(fixtureSnapshot({
+        settings: {
+          gameInitialScanDone: true,
+          gameProfiles: profiles,
+          uiLocale: 'fr'
+        }
+      }));
+      const host = await renderApp();
+      const page = await openPage(host, 'games');
+
+      const editBtn = page.querySelector<HTMLButtonElement>(`.game-profile-card button[aria-label*="${calibrated.name}"]`);
+      expect(editBtn).not.toBeNull();
+      await click(editBtn);
+
+      const modal = document.querySelector<HTMLElement>('.game-profile-editor-modal')!;
+      const switchBtn = buttonByText(modal, 'Basculer en DualSense natif');
+      expect(switchBtn).toBeDefined();
+    } finally {
+      window.localStorage.removeItem(UI_LOCALE_STORAGE_KEY);
+    }
+  });
 });
