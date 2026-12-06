@@ -41,6 +41,7 @@ bool __no_inline_not_in_flash_func(arm_core1_stack_guard)(
     // Program MPU region 0 on Core 1 as a privileged-RO + XN guard band.
     mpu_hw->ctrl = 0u;
     __dsb();
+    mpu_hw->mair[0] = (mpu_hw->mair[0] & ~0xFFu) | 0x44u;
     mpu_hw->rnr = 0u;
     mpu_hw->rbar = region.rbar;
     mpu_hw->rlar = region.rlar;
