@@ -96,6 +96,17 @@ jobs:
           cmake --build build/waveshare --target ds5-bridge
           cp build/waveshare/ds5-bridge.uf2 artifacts/ds5-bridge-companion-waveshare.uf2
 
+      - name: Set up Node.js for binary budget gate
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Verify v1.2.0 binary budgets (010, 040)
+        run: |
+          node companion/scripts/check-binary-budgets.mjs \
+            --target pico2w-4mb --build-dir build/companion \
+            --target waveshare-16mb --build-dir build/waveshare
+
       - name: Upload companion UF2 artifact
         uses: actions/upload-artifact@v7
         with:
