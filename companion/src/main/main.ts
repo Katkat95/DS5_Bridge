@@ -11,11 +11,15 @@ import {
   PICO_UNIVERSAL_FLASH_NUKE_FILE,
   PICO_UNIVERSAL_FLASH_NUKE_SHA256_FILE,
   flashPicoFirmwareUf2,
-  flashVerifiedFirmwareUf2Bytes,
   mountPicoBootloaderDrive,
   nukePicoFlash as copyPicoFlashNuke
 } from './pico-firmware-updater';
-import { checkLatestGitHubRelease, type ReleaseUpdateInfo } from './github-release-checker';
+import { type ReleaseUpdateInfo } from './github-release-checker';
+import {
+  checkBridgeFirmwareRelease,
+  runOneClickPicoFirmwareUpdate,
+  type OneClickFirmwareBridgeAdapter
+} from './pico-one-click-update';
 import { DEFAULT_SETTINGS, SettingsStore } from './settings-store';
 import { AppPathsProvider } from './app-paths-provider';
 import { writeDiagnosticBundleZipSync } from './diagnostic-bundle';
@@ -1226,71 +1230,27 @@ async function flashSelectedPicoFirmware(service: BridgeService): Promise<PicoFi
   return flashPicoFirmwareUf2(sourcePath, picoFirmwareOptions(service));
 }
 
+function oneClickFirmwareAdapter(service: BridgeService): OneClickFirmwareBridgeAdapter {
+  return {
+    getStatusSnapshot: () => {
+      const snapshot = service.getSnapshot();
+      return {
+        firmwareVersion: snapshot.status?.firmwareVersion ?? null,
+        boardTarget: snapshot.status?.boardTarget ?? null
+      };
+    },
+    waitForPostFlashReconnect: (expectedVersion, expectedBoardTarget) =>
+      service.waitForPostFlashReconnect(expectedVersion, expectedBoardTarget),
+    getFirmwareUpdateOptions: () => picoFirmwareOptions(service)
+  };
+}
+
 async function checkFirmwareRelease(service: BridgeService): Promise<ReleaseUpdateInfo> {
-  const snapshot = service.getSnapshot();
-  return checkLatestGitHubRelease({
-    currentVersion: snapshot.status?.firmwareVersion ?? app.getVersion(),
-    board: snapshot.status?.boardTarget ?? null,
-    allowOnlineCheck: true
-  });
+  return checkBridgeFirmwareRelease(oneClickFirmwareAdapter(service), app.getVersion());
 }
 
 async function updatePicoFirmwareOneClick(service: BridgeService): Promise<PicoFirmwareActionResult> {
-  const snapshot = service.getSnapshot();
-  const boardTarget = snapshot.status?.boardTarget ?? null;
-  const currentVersion = snapshot.status?.firmwareVersion ?? null;
-  if (!boardTarget || !currentVersion) {
-    return {
-      ok: false,
-      action: 'one-click-update',
-      message: 'Cannot determine target board (pico2w-4mb vs waveshare-16mb). Use manual Flash to select a .uf2 file.'
-    };
-  }
-
-  const info = await checkLatestGitHubRelease({
-    currentVersion,
-    board: boardTarget,
-    allowOnlineCheck: true
-  });
-  if (info.offlineMessage) {
-    return {
-      ok: false,
-      action: 'one-click-update',
-      message: info.offlineMessage
-    };
-  }
-  if (!info.updateAvailable) {
-    return {
-      ok: true,
-      action: 'one-click-update',
-      firmwareVersion: currentVersion,
-      boardTarget,
-      message: `Firmware v${currentVersion} is already up to date.`
-    };
-  }
-  if (!info.firmwareUf2Url || !info.firmwareAssetName || !info.sha256Expected) {
-    return {
-      ok: false,
-      action: 'one-click-update',
-      message: 'Release is missing a verified firmware UF2 or SHA256SUMS.txt entry. Use manual Flash instead.'
-    };
-  }
-
-  const response = await fetch(info.firmwareUf2Url, {
-    signal: AbortSignal.timeout(15000)
-  });
-  if (!response.ok) {
-    throw new Error(`Firmware download failed (HTTP ${response.status}).`);
-  }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  await flashVerifiedFirmwareUf2Bytes(
-    bytes,
-    info.firmwareAssetName,
-    info.sha256Expected,
-    boardTarget,
-    picoFirmwareOptions(service)
-  );
-  return service.waitForPostFlashReconnect(info.latestVersion, boardTarget);
+  return runOneClickPicoFirmwareUpdate(oneClickFirmwareAdapter(service));
 }
 
 async function confirmPicoFlashNuke(): Promise<boolean> {
