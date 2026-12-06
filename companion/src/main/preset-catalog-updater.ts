@@ -28,7 +28,7 @@ export const PRESET_CATALOG_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB
 
 export const EMBEDDED_CATALOG_PUBLIC_KEY_PEM = [
   '-----BEGIN PUBLIC KEY-----',
-  'MCowBQYDK2VwAyEAO9b1tEvv1XDI8r41Qd7pmGnb7XnuYMlo1tFqmHOFnGY=',
+  'MCowBQYDK2VwAyEAWxbNnodl66Zri6Lc6ivkX7jifbxcGMsW1bUsLiFVj2A=',
   '-----END PUBLIC KEY-----'
 ].join('\n');
 
