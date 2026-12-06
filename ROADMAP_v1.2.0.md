@@ -325,9 +325,9 @@
 - `[E]` **192** `[COMP][RC]` Pipeline CI vérifiant la compilation reproductible des trois composants (Firmware RP2350, `AudioHelper.exe`, `Companion`) *(déjà en `v1.1.0` : `build.yml`, `companion.yml`, `release.yml`)*.
 - `[V]` **193** `[COMP][RC]` Gate CI contrôlant automatiquement les budgets binaires (taille slot Flash A/B, empreinte mémoire `010`, `040`) face aux seuils de `v1.2.0`.
 - `[V]` **194** `[COMP][RC]` Génération et vérification automatisée des empreintes `SHA-256` de tous les binaires, archives et installateurs de release.
-- `[ ]` **195** `[COMP][RC]` Revue croisée finale des 4 contrats inter-agents (`Boot/Rollback`, `Lien/Haptique`, `Profil/Audio`, `IPC/UI`) par le `Lead-Integrator`.
+- `[V]` **195** `[COMP][RC]` Revue croisée finale des 4 contrats inter-agents (`Boot/Rollback`, `Lien/Haptique`, `Profil/Audio`, `IPC/UI`) par le `Lead-Integrator`.
 - `[V]` **196** `[COMP][RC]` Campagne finale d'injection de pannes de bout en bout sur banc matériel réel (coupure USB/alimentaire en flash, arrêt brutal `AudioHelper`, JSON corrompu, perte BT en jeu).
-- `[ ]` **197** `[COMP][RC]` Test d'endurance global multi-heures sur banc physique combinant jeu actif, télémétrie, mises à jour de catalogue à chaud et bascules de modes.
+- `[ ]` **197** `[COMP][RC]` Test d'endurance global multi-heures sur banc physique combinant jeu actif, télémétrie, mises à jour de catalogue à chaud et bascules de modes *(relevé intermédiaire `endurance_phase2_full.csv` 46 échantillons / ~23 min : AvgCpuPct=0.01%, MaxCpuPct=0.1%, Handles=547..550, MaxAudioPrivMB=36.2 MB, MaxBridgeWsMB=612.7 MB, TotalErrors=0, Ds5DropsCount=0)*.
 - `[V]` **198** `[COMP][RC]` Vérification manuelle de l'archive diagnostic anonymisée générée en conditions réelles pour confirmer zéro fuite de donnée personnelle.
 - `[ ]` **199** `[COMP][RC]` Rédaction et validation de la synthèse des changements vérifiés dans `CHANGELOG.md` pour `v1.2.0`.
 - `[ ]` **200** `[COMP][RC]` Gel final des 200 chantiers, étiquetage `v1.2.0` et vérification des artefacts publiables.

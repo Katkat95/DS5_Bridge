@@ -1711,10 +1711,14 @@ app.whenReady().then(async () => {
     showWindowCentered();
   }
   ensureSessionEndReceiverWindow();
-  powerMonitor.on('suspend', () => bridgeService?.pausePollingFor(3000));
+  powerMonitor.on('suspend', () => {
+    bridgeService?.setSystemSuspended(true);
+    bridgeService?.pausePollingFor(3000);
+  });
   powerMonitor.on('lock-screen', () => bridgeService?.pausePollingFor(1500));
   powerMonitor.on('shutdown', () => triggerGracefulShutdown('power-shutdown', true));
   powerMonitor.on('resume', () => scheduleMainWindowScaleRestore(true));
+  powerMonitor.on('resume', () => bridgeService?.setSystemSuspended(false));
   powerMonitor.on('unlock-screen', () => scheduleMainWindowScaleRestore(true));
   screen.on('display-metrics-changed', () => scheduleMainWindowScaleRestore(true));
 

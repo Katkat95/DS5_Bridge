@@ -125,8 +125,12 @@ export function buildDiagnosticBundleEntries(
   const snapshot = input.snapshot;
   const diag = snapshot?.diagnostics;
   const extraIds: string[] = [...(anonymizeOptions.extraIdentifiers ?? [])];
-  if (snapshot?.selectedBridgeId) {
-    extraIds.push(snapshot.selectedBridgeId);
+  const selectedBridgeId =
+    snapshot?.settings.selectedBridgeUniqueId ??
+    diag?.deviceIdentity?.bridgeId ??
+    null;
+  if (selectedBridgeId) {
+    extraIds.push(selectedBridgeId);
   }
   const effectiveOptions: DiagnosticAnonymizeOptions = {
     ...anonymizeOptions,
@@ -142,10 +146,16 @@ export function buildDiagnosticBundleEntries(
   }, effectiveOptions);
 
   const firmwareState = anonymizeDiagnosticValue({
-    connectionState: snapshot?.connectionState ?? 'unknown',
-    transportMode: snapshot?.transportMode ?? 'unknown',
-    firmwareVersion: snapshot?.firmwareVersion ?? null,
-    controller: snapshot?.controller ?? null,
+    connectionState: snapshot?.state ?? 'unknown',
+    transportMode: snapshot?.status?.hostPersonaMode ?? snapshot?.settings.hostPersonaMode ?? 'unknown',
+    firmwareVersion: snapshot?.status?.firmwareVersion ?? null,
+    controller: snapshot?.status
+      ? {
+          connected: snapshot.status.controllerConnected,
+          type: snapshot.status.controllerType,
+          batteryPercent: snapshot.status.batteryPercent
+        }
+      : null,
     resetEvidence: diag?.resetEvidence ?? null,
     radioTelemetry: diag?.radioTelemetry ?? null,
     lastError: diag?.lastError ?? null,
@@ -154,12 +164,12 @@ export function buildDiagnosticBundleEntries(
 
   const ipcAndAudioCounters = anonymizeDiagnosticValue({
     ipcHealth: diag?.ipcHealth ?? null,
-    audioSession: snapshot?.audioHapticsSession ?? null,
+    audioSession: diag?.audioStatus ?? null,
     audioDebugStats: diag?.audioDebugStats ?? null,
     audioDebugDroppedCount: diag?.audioDebugDroppedCount ?? 0,
-    hidFrameBudget: diag?.hidFrameBudget ?? null,
+    protocolCompatibility: diag?.protocolCompatibility ?? null,
     protocolVersion: diag?.protocolVersion ?? null,
-    firmwareCapabilities: diag?.firmwareCapabilities ?? null
+    firmwareCapabilities: snapshot?.status?.firmwareFlags ?? null
   }, effectiveOptions);
 
   const safeLogs = input.recentLogs

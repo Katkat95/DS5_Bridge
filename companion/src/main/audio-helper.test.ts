@@ -163,6 +163,33 @@ describe('SystemAudioHapticsEngine app source', () => {
     await engine.stop();
   });
 
+  it('emits link-state transitions to AudioHelper stdin and replays non-default state on start', async () => {
+    const engine = new SystemAudioHapticsEngine();
+    const config = {
+      source: 'system-audio' as const,
+      gainPercent: 100,
+      bassFocus: 'balanced' as const,
+      response: 'balanced' as const,
+      attack: 'balanced' as const,
+      release: 'balanced' as const
+    };
+    engine.setLinkState('bluetooth');
+    const start = engine.start(config);
+    const helper = childProcessMock.processes[0]!;
+    helper.stderr.emit('data', Buffer.from('status: recording-started\n'));
+    await start;
+
+    engine.setLinkState('suspended');
+    engine.setLinkState('disconnected');
+    engine.setLinkState('usb');
+    engine.setLinkState('usb');
+
+    expect(helper.stdin.write.mock.calls.map((call) => call[0]).join('')).toBe(
+      'link-state bluetooth\nlink-state suspended\nlink-state disconnected\nlink-state usb\n'
+    );
+    await engine.stop();
+  });
+
 });
 
 describe('mic keepalive targeting', () => {

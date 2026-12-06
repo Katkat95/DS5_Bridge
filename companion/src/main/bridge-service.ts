@@ -134,6 +134,7 @@ import {
   getDefaultRenderEndpointStatus,
   setDefaultRenderBridgeEndpoint,
   setAudioHelperBridgeTarget,
+  type AudioHelperLinkState,
   type BridgeCensus,
   type BridgeCensusEntry,
   type DefaultRenderEndpointStatus,
@@ -1360,6 +1361,7 @@ export class BridgeService extends EventEmitter {
   private reapplyGeneration = 0;
   private activeReapplyGeneration: number | null = null;
   private pollPausedUntil = 0;
+  private systemSuspended = false;
   private readonly audioDebugLogPath: string | null = null;
   private firmwareLogPath: string | null = null;
   private firmwareLogEnabled: boolean | null = null;
@@ -1777,6 +1779,28 @@ export class BridgeService extends EventEmitter {
 
   pausePollingFor(milliseconds: number): void {
     this.pollPausedUntil = Math.max(this.pollPausedUntil, Date.now() + milliseconds);
+  }
+
+  setSystemSuspended(suspended: boolean): void {
+    if (this.systemSuspended === suspended) {
+      return;
+    }
+    this.systemSuspended = suspended;
+    this.syncSystemAudioHapticsLinkState();
+  }
+
+  private currentAudioHelperLinkState(): AudioHelperLinkState {
+    if (this.systemSuspended) {
+      return 'suspended';
+    }
+    if (!this.device || !this.controllerConnected) {
+      return 'disconnected';
+    }
+    return 'bluetooth';
+  }
+
+  private syncSystemAudioHapticsLinkState(): void {
+    this.systemAudioHapticsEngine.setLinkState?.(this.currentAudioHelperLinkState());
   }
 
   private runPoll(): void {
@@ -4882,6 +4906,7 @@ export class BridgeService extends EventEmitter {
 
     try {
       const wasRunning = this.systemAudioHapticsEngine.isActive();
+      this.syncSystemAudioHapticsLinkState();
       await this.systemAudioHapticsEngine.start(this.systemAudioHapticsConfig(settings), this.currentHostPersonaMode());
       if (this.systemAudioHapticsPassthroughActive) {
         this.systemAudioHapticsPassthroughActive = false;
@@ -5267,6 +5292,7 @@ export class BridgeService extends EventEmitter {
       this.reapplyAttempt = 0;
       this.nextReapplyAt = 0;
     }
+    this.syncSystemAudioHapticsLinkState();
     await this.pollShortcutEvent();
   }
 
@@ -6236,6 +6262,7 @@ export class BridgeService extends EventEmitter {
   private closeDevice(): void {
     const device = this.device;
     this.device = null;
+    this.syncSystemAudioHapticsLinkState();
     this.wiredHandoffArbiter.reset();
     this.resetEvidence = null;
     this.connectedBridgeUniqueId = null;

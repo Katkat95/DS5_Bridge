@@ -26,6 +26,8 @@ import type {
 } from '../shared/protocol';
 import type { AudioHapticsSession } from '../shared/types';
 
+export type AudioHelperLinkState = 'usb' | 'bluetooth' | 'disconnected' | 'suspended';
+
 export type SystemAudioHapticsConfig = {
   source: AudioReactiveHapticsSource;
   gainPercent: number;
@@ -199,6 +201,7 @@ export class SystemAudioHapticsEngine extends EventEmitter {
   });
   private activeHostPersonaMode: HostPersonaMode = 'dualsense';
   private activeBridgeTargetKey = '';
+  private activeLinkState: AudioHelperLinkState = 'usb';
   private activeConfig: SystemAudioHapticsConfig = {
     source: 'system-audio',
     gainPercent: 100,
@@ -252,6 +255,20 @@ export class SystemAudioHapticsEngine extends EventEmitter {
     this.writeControlLine(
       `haptics-config ${this.activeConfig.gainPercent} ${this.activeConfig.bassFocus} ${this.activeConfig.response} ${this.activeConfig.attack} ${this.activeConfig.release}`
     );
+  }
+
+  getLinkState(): AudioHelperLinkState {
+    return this.activeLinkState;
+  }
+
+  setLinkState(state: AudioHelperLinkState): void {
+    if (this.activeLinkState === state) {
+      return;
+    }
+    this.activeLinkState = state;
+    if (this.process) {
+      this.writeControlLine(`link-state ${state}`);
+    }
   }
 
   private writeControlLine(line: string): void {
@@ -395,6 +412,9 @@ export class SystemAudioHapticsEngine extends EventEmitter {
 
     await waitForHelperRecordingStarted(helper, (line) => this.emit('status', line));
     this.reconnectScheduler.reset();
+    if (this.activeLinkState !== 'usb') {
+      this.writeControlLine(`link-state ${this.activeLinkState}`);
+    }
   }
 }
 
