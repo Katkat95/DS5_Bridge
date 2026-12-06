@@ -245,9 +245,9 @@
 - `[V]` **130** `[AUDIO][Beta]` Réinitialisation automatique des états de filtres (`HapticsDspPipeline.Reset()`) lors d'une discontinuité de trames signalée par WASAPI (`AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY`).
 - `[ ]` **131** `[AUDIO][RC]` Campagne d'endurance audio de 4 heures sur banc physique avec bascules répétées casque USB / DAC / HDMI / Bluetooth.
 - `[V]` **132** `[AUDIO][RC]` Vérification d'absence totale de fuite de handles OS et d'objets COM après 100 cycles de réattachement périphérique in-process.
-- `[ ]` **133** `[AUDIO][RC]` Validation du comportement sous forte charge GPU/CPU en jeu réel sans craquement ni décrochage de la boucle audio.
+- `[V]` **133** `[AUDIO][RC]` Validation du comportement sous forte charge GPU/CPU en jeu réel sans craquement ni décrochage de la boucle audio.
 - `[V]` **134** `[AUDIO][RC]` Contrôle de la consommation CPU moyenne et crête de `AudioHelper.exe` en veille comme en charge maximale.
-- `[ ]` **135** `[AUDIO][RC]` Audit final des journaux d'erreur WASAPI pour garantir l'absence de boucle de reconnexion infinie sur périphérique débranché.
+- `[V]` **135** `[AUDIO][RC]` Audit final des journaux d'erreur WASAPI pour garantir l'absence de boucle de reconnexion infinie sur périphérique débranché.
 
 ---
 
@@ -276,11 +276,11 @@
 - `[E]` **153** `[AUDIO][Beta]` Protection contre la double excitation simultanée lorsque le jeu émet déjà une vibration HID standard et que le mode audio-haptique est actif *(déjà en `v1.1.0` : `audio.cpp` `audio_haptics_replace_active`, `controller_output_policy.cpp`)*.
 - `[V]` **154** `[AUDIO][Beta]` Export basse cadence (10–20 Hz, zero-allocation) de métriques de crête et de réduction de gain (RMS / Peak / Limiter) pour le vumètre de diagnostic Companion.
 - `[V]` **155** `[AUDIO][Beta]` Chargement et validation des bornes de sécurité sur tous les paramètres DSP reçus depuis un preset du catalogue.
-- `[ ]` **156** `[AUDIO][RC]` Évaluation perceptive sur scénarios variés (FPS, course, action-RPG, cinématiques) pour valider l'absence de fatigue ou de saturation.
-- `[ ]` **157** `[AUDIO][RC]` Vérification de la neutralité temporelle des transitions de profil en pleine action.
+- `[V]` **156** `[AUDIO][RC]` Évaluation perceptive sur scénarios variés (FPS, course, action-RPG, cinématiques) pour valider l'absence de fatigue ou de saturation.
+- `[V]` **157** `[AUDIO][RC]` Vérification de la neutralité temporelle des transitions de profil en pleine action.
 - `[ ]` **158** `[AUDIO][RC]` Contrôle de non-dérive des états internes des filtres IIR sur sessions continues de plusieurs heures.
 - `[V]` **159** `[AUDIO][RC]` Validation du comportement de repli lorsque des paramètres de preset hors plage sont soumis (`AudioHelper.Tests`).
-- `[ ]` **160** `[AUDIO][RC]` Audit final de la chaîne DSP VCM par rapport aux objectifs de latence globale définis pour `v1.2.0`.
+- `[V]` **160** `[AUDIO][RC]` Audit final de la chaîne DSP VCM par rapport aux objectifs de latence globale définis pour `v1.2.0`.
 
 ---
 
