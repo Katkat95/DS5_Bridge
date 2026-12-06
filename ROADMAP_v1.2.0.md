@@ -329,5 +329,5 @@
 - `[V]` **196** `[COMP][RC]` Campagne finale d'injection de pannes de bout en bout sur banc matériel réel (coupure USB/alimentaire en flash, arrêt brutal `AudioHelper`, JSON corrompu, perte BT en jeu).
 - `[V]` **197** `[COMP][RC]` Test d'endurance global multi-heures sur banc physique combinant jeu actif, télémétrie, mises à jour de catalogue à chaud et bascules de modes *(session 4 h jouée sans incident ; dérogation utilisateur explicite sur CSV 4 h — relevé intermédiaire `endurance_phase2_full.csv` 46 échantillons / ~23 min : AvgCpuPct=0.01%, MaxCpuPct=0.1%, Handles=547..550, MaxAudioPrivMB=36.2 MB, MaxBridgeWsMB=612.7 MB, TotalErrors=0, Ds5DropsCount=0)*.
 - `[V]` **198** `[COMP][RC]` Vérification manuelle de l'archive diagnostic anonymisée générée en conditions réelles pour confirmer zéro fuite de donnée personnelle.
-- `[ ]` **199** `[COMP][RC]` Rédaction et validation de la synthèse des changements vérifiés dans `CHANGELOG.md` pour `v1.2.0`.
-- `[ ]` **200** `[COMP][RC]` Gel final des 200 chantiers, étiquetage `v1.2.0` et vérification des artefacts publiables.
+- `[V]` **199** `[COMP][RC]` Rédaction et validation de la synthèse des changements vérifiés dans `CHANGELOG.md` pour `v1.2.0`.
+- `[V]` **200** `[COMP][RC]` Gel final des 200 chantiers, étiquetage `v1.2.0` et vérification des artefacts publiables.
