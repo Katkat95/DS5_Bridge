@@ -283,6 +283,7 @@ export interface BridgeDiagnostics {
   feedbackTraceLines: string[];
   feedbackTraceDroppedCount: number;
   audioStatus: AudioStatusPayload | null;
+  wasapiExclusivePaused?: boolean;
   learnedGameExecutable?: string | null;
   lastGamePresetMatch?: GamePresetMatchLogEntry | null;
   gamePresetMatchLogs?: GamePresetMatchLogEntry[];

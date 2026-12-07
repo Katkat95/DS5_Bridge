@@ -24,6 +24,11 @@ export function StartupTutorial({ featureExampleActive, onFeatureExampleToggle, 
         <div className="startup-tutorial-copy">
           <h2>Click The Square</h2>
           <p>Feature tiles turn effects on and off. Try it once here, then keep going.</p>
+          <ul className="startup-tutorial-tips">
+            <li>Connect the Pico 2 W with a data-capable USB cable.</li>
+            <li>Tap BOOTSEL once, then hold PS + Create on the controller to pair.</li>
+            <li>Disable Steam Input in Steam for native DualSense adaptive triggers.</li>
+          </ul>
         </div>
         <div className="startup-tutorial-feature-demo">
           <button

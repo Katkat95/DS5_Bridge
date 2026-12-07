@@ -113,7 +113,7 @@ public static class WasapiDuckingGuard
         {
             unk = Marshal.GetIUnknownForObject(sessionControl);
             Guid iid = IidIAudioSessionControl2;
-            int hr = Marshal.QueryInterface(unk, ref iid, out control2Ptr);
+            int hr = Marshal.QueryInterface(unk, in iid, out control2Ptr);
             if (hr != 0 || control2Ptr == IntPtr.Zero)
             {
                 return DuckingOptOutStatus.Unavailable;

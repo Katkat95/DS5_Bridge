@@ -114,7 +114,16 @@ import {
   normalizeGlobalShortcuts
 } from './global-shortcuts';
 import { normalizeVisualFeedbackMode } from './osd-feedback';
-import { formatGamePresetMatchLogLine } from '../shared/game-detection-rules';
+import {
+  formatGamePresetMatchLogLine,
+  isEmulatorExecutable,
+  normalizeSearchText,
+  resolveForegroundGameTarget
+} from '../shared/game-detection-rules';
+import {
+  ForegroundGameArbitrator,
+  type RunningGameCandidate
+} from '../shared/foreground-game-arbitrator';
 import { ProfileSelectionCoordinator } from '../shared/profile-selection-coordinator';
 import type { RotatingLocalLogger } from './rotating-logger';
 import { createGameProfileFromPreset } from '../shared/game-presets';
@@ -1393,6 +1402,7 @@ export class BridgeService extends EventEmitter {
   private hapticsTestInFlight: Promise<BridgeSnapshot> | null = null;
   private hapticsTestActive = false;
   private systemAudioHapticsPassthroughActive = false;
+  private wasapiExclusivePaused = false;
   private commandQueue: Promise<unknown> = Promise.resolve();
   private lastAudioStatusReadAt = 0;
   private lastAudioDebugReadAt = 0;
@@ -1412,7 +1422,9 @@ export class BridgeService extends EventEmitter {
   private gameProcessPollTimer: NodeJS.Timeout | null = null;
   private gameProcessPollInFlight = false;
   private lastAppliedGameProfileId: string | null = null;
+  private lastAppliedGameProfileSource: 'manual' | 'auto' | null = null;
   private baseHostPersonaModeBeforeGame: HostPersonaMode | null = null;
+  private readonly foregroundGameArbitrator = new ForegroundGameArbitrator();
   private readonly profileCoordinator = new ProfileSelectionCoordinator<GameProfile>();
   private readonly presetCatalogUpdater: PresetCatalogUpdater;
   private baselineUserProcesses: Set<string> | null = null;
@@ -1709,6 +1721,7 @@ export class BridgeService extends EventEmitter {
   private async stopControllerAudioPolling(): Promise<void> {
     this.resetSystemAudioHapticsRecovery();
     this.systemAudioHapticsPassthroughActive = false;
+    this.wasapiExclusivePaused = false;
     await this.systemAudioHapticsEngine.stop();
     await this.stopAudioHapticsSessionPolling();
     await this.micKeepaliveEngine.stop();
@@ -1879,6 +1892,7 @@ export class BridgeService extends EventEmitter {
       feedbackTraceLines: [...this.feedbackTraceLines],
       feedbackTraceDroppedCount: this.feedbackTraceDroppedCount,
       audioStatus: this.audioStatus ? { ...this.audioStatus } : null,
+      wasapiExclusivePaused: this.wasapiExclusivePaused,
       ipcHealth: companionIpcHealth.snapshot()
     };
   }
@@ -4010,6 +4024,8 @@ export class BridgeService extends EventEmitter {
     });
     if (wasActive) {
       this.lastAppliedGameProfileId = null;
+      this.lastAppliedGameProfileSource = null;
+      this.foregroundGameArbitrator.reset();
       this.learnedGameExecutable = null;
       if (this.snapshot.state === 'connected') {
         await this.restoreBaseSettingsAfterGameProfile();
@@ -4038,6 +4054,10 @@ export class BridgeService extends EventEmitter {
       this.snapshot.settings = this.settingsStore.update({ activeGameProfileId: null });
       const hadApplied = this.lastAppliedGameProfileId !== null;
       this.lastAppliedGameProfileId = null;
+      this.lastAppliedGameProfileSource = null;
+      if (source === 'manual') {
+        this.foregroundGameArbitrator.reset();
+      }
       this.learnedGameExecutable = null;
       this.baselineUserProcesses = null;
       if (hadPendingCatalogReload) {
@@ -4076,6 +4096,7 @@ export class BridgeService extends EventEmitter {
 
     this.snapshot.settings = this.settingsStore.update({ activeGameProfileId: profile.id });
     this.lastAppliedGameProfileId = profile.id;
+    this.lastAppliedGameProfileSource = source;
     this.profileCoordinator.setActiveAppliedProfile(profile.id);
     this.profileCoordinator.pinActiveProfileForSession(profile.id);
     this.learnedGameExecutable = null;
@@ -4199,6 +4220,7 @@ export class BridgeService extends EventEmitter {
         expectSettingsRevisionChange: false,
         throwOnCommandError: false
       });
+      this.competitiveFastPathActive = false;
       if (
         this.baseHostPersonaModeBeforeGame !== null
         && this.baseHostPersonaModeBeforeGame !== this.currentHostPersonaMode()
@@ -4230,21 +4252,38 @@ export class BridgeService extends EventEmitter {
     if (!settings.gameAutoDetectEnabled) {
       return;
     }
-    const hasExecutableProfiles = settings.gameProfiles.some((p) => Boolean(p.executableName));
+    const hasDetectableProfiles = settings.gameProfiles.some(
+      (p) => Boolean(p.executableName) || (p.executableAliases?.length ?? 0) > 0
+    );
     const activeWithoutExe = settings.activeGameProfileId
       ? settings.gameProfiles.find((p) => p.id === settings.activeGameProfileId && !p.executableName)
       : undefined;
-    if (!hasExecutableProfiles && !activeWithoutExe) {
+    if (!hasDetectableProfiles && !activeWithoutExe) {
       return;
     }
 
     this.gameProcessPollInFlight = true;
     try {
-      const running = await listRunningProcessExecutables();
-      if (running.size === 0) return;
+      const foregroundSnap = await this.bridgeCensusSource.queryForeground?.().catch(() => null) ?? null;
+      const running = new Set<string>();
+      const pidByExe = new Map<string, number>();
+      if (foregroundSnap && foregroundSnap.runningProcesses.length > 0) {
+        for (const proc of foregroundSnap.runningProcesses) {
+          const lower = proc.executableName.toLowerCase();
+          running.add(lower);
+          if (!pidByExe.has(lower)) {
+            pidByExe.set(lower, proc.processId);
+          }
+        }
+      } else {
+        for (const exe of await listRunningProcessExecutables()) {
+          running.add(exe);
+        }
+      }
+      if (running.size === 0 && !foregroundSnap?.foreground) return;
 
       // Learning mode: when an active profile has no `.exe`, watch for a new user process.
-      if (activeWithoutExe) {
+      if (activeWithoutExe && running.size > 0) {
         if (!this.baselineUserProcesses) {
           this.baselineUserProcesses = running;
         } else {
@@ -4257,44 +4296,99 @@ export class BridgeService extends EventEmitter {
         }
       }
 
-      if (!hasExecutableProfiles) return;
+      if (!hasDetectableProfiles && !foregroundSnap?.foreground) return;
 
-      let matchedRule: 'executable-name' | 'executable-alias' | null = null;
-      let matchedExe = '';
-      const matched = settings.gameProfiles.find((profile) => {
+      const fg = foregroundSnap?.foreground ?? null;
+      const fgResolution = fg
+        ? resolveForegroundGameTarget(fg.executableName, fg.windowTitle)
+        : null;
+      const fgExeLower = fgResolution && !fgResolution.ignored && fgResolution.executableName
+        ? fgResolution.executableName.toLowerCase()
+        : null;
+      const fgTitleNorm = fgResolution && !fgResolution.ignored && fgResolution.queryTitle
+        ? normalizeSearchText(fgResolution.queryTitle)
+        : '';
+
+      const candidateMeta = new Map<string, { rule: GamePresetMatchLogEntry['rule']; matchedValue: string }>();
+      const candidates: RunningGameCandidate[] = [];
+
+      for (const profile of settings.gameProfiles) {
+        let matchedRule: GamePresetMatchLogEntry['rule'] | null = null;
+        let matchedValue = '';
+        let exeLower = '';
+        let isForeground = false;
+
         if (profile.executableName && running.has(profile.executableName.toLowerCase())) {
           matchedRule = 'executable-name';
-          matchedExe = profile.executableName;
-          return true;
-        }
-        for (const alias of profile.executableAliases ?? []) {
-          if (running.has(alias.toLowerCase())) {
-            matchedRule = 'executable-alias';
-            matchedExe = alias;
-            return true;
+          matchedValue = profile.executableName;
+          exeLower = profile.executableName.toLowerCase();
+          isForeground = fgExeLower !== null && fgExeLower === exeLower;
+        } else {
+          for (const alias of profile.executableAliases ?? []) {
+            const lowerAlias = alias.toLowerCase();
+            if (running.has(lowerAlias)) {
+              matchedRule = 'executable-alias';
+              matchedValue = alias;
+              exeLower = lowerAlias;
+              isForeground = fgExeLower !== null && fgExeLower === lowerAlias;
+              break;
+            }
           }
         }
-        return false;
-      });
 
-      if (matched && matchedRule) {
-        if (this.lastAppliedGameProfileId !== matched.id) {
-          this.recordGamePresetMatch({
-            rule: matchedRule,
-            matchedValue: matchedExe,
-            profileId: matched.id,
-            profileName: matched.name,
-            presetId: matched.presetId ?? null,
-            source: 'process-poll'
-          });
-          await this.applyGameProfile(matched.id, 'auto');
+        if (
+          !matchedRule
+          && fg
+          && fgResolution
+          && !fgResolution.ignored
+          && (fgResolution.matchBy === 'title-first' || fg.isElevatedOrProtected)
+          && fgTitleNorm.length >= 4
+        ) {
+          const profileNorm = normalizeSearchText(profile.name);
+          if (profileNorm.length >= 4 && (fgTitleNorm === profileNorm || fgTitleNorm.includes(profileNorm))) {
+            matchedRule = isEmulatorExecutable(fg.executableName) ? 'emulator-rom-title' : 'foreground-title';
+            matchedValue = fgResolution.queryTitle ?? fg.windowTitle;
+            exeLower = (profile.executableName ?? fg.executableName ?? profile.name).toLowerCase();
+            isForeground = true;
+          }
         }
-      } else if (this.lastAppliedGameProfileId !== null) {
-        // Only auto-restore if the currently active profile was matched by an executable.
-        const currentActive = settings.gameProfiles.find((p) => p.id === this.lastAppliedGameProfileId);
-        if (currentActive?.executableName) {
-          await this.applyGameProfile(null, 'auto');
+
+        if (!matchedRule) {
+          continue;
         }
+
+        const processId = isForeground && fg
+          ? fg.processId
+          : (pidByExe.get(exeLower) ?? 0);
+        candidates.push({
+          profileId: profile.id,
+          processId,
+          executableName: matchedValue,
+          isForeground
+        });
+        candidateMeta.set(profile.id, { rule: matchedRule, matchedValue });
+      }
+
+      const decision = this.foregroundGameArbitrator.evaluate(candidates, Date.now());
+      if (decision.activeCandidate) {
+        const chosenId = decision.activeCandidate.profileId;
+        if (this.lastAppliedGameProfileId !== chosenId) {
+          const matched = settings.gameProfiles.find((p) => p.id === chosenId);
+          const meta = candidateMeta.get(chosenId);
+          if (matched && meta) {
+            this.recordGamePresetMatch({
+              rule: meta.rule,
+              matchedValue: meta.matchedValue,
+              profileId: matched.id,
+              profileName: matched.name,
+              presetId: matched.presetId ?? null,
+              source: 'process-poll'
+            });
+          }
+          await this.applyGameProfile(chosenId, 'auto');
+        }
+      } else if (this.lastAppliedGameProfileId !== null && this.lastAppliedGameProfileSource === 'auto') {
+        await this.applyGameProfile(null, 'auto');
       }
     } finally {
       this.gameProcessPollInFlight = false;
@@ -4974,6 +5068,10 @@ export class BridgeService extends EventEmitter {
     ) {
       const wasPassthroughActive = this.systemAudioHapticsPassthroughActive;
       this.systemAudioHapticsPassthroughActive = false;
+      if (this.wasapiExclusivePaused) {
+        this.wasapiExclusivePaused = false;
+        this.publishAudioDiagnosticsSnapshot();
+      }
       this.resetSystemAudioHapticsRecovery();
       await this.systemAudioHapticsEngine.stop();
       if (wasPassthroughActive && this.device && this.audioReactiveHapticsSupported()) {
@@ -4998,12 +5096,19 @@ export class BridgeService extends EventEmitter {
       this.systemAudioHapticsRetryAt = 0;
       this.systemAudioHapticsWaitingForApp = false;
       this.systemAudioHapticsExitedAppProcessId = null;
+      this.wasapiExclusivePaused = false;
       if (!wasRunning) {
         this.systemAudioHapticsRunningSince = Date.now();
       }
     } catch (error) {
       await this.systemAudioHapticsEngine.stop();
-      if ((error as { reason?: unknown } | null)?.reason === 'app-session-unavailable') {
+      const failureReason = (error as { reason?: unknown } | null)?.reason;
+      const nextExclusivePaused = failureReason === 'device-in-use';
+      if (this.wasapiExclusivePaused !== nextExclusivePaused) {
+        this.wasapiExclusivePaused = nextExclusivePaused;
+        this.publishAudioDiagnosticsSnapshot();
+      }
+      if (failureReason === 'app-session-unavailable') {
         // A closed game returns under a new process. Watch the session list for
         // it every second rather than relaunching the helper on a backoff.
         if (!this.systemAudioHapticsWaitingForApp) {
@@ -5109,8 +5214,23 @@ export class BridgeService extends EventEmitter {
     try {
       const settings = this.settingsStore.get();
       if (line.startsWith('system audio haptics helper exited')) {
+        this.wasapiExclusivePaused = false;
         this.noteSystemAudioHapticsHelperExited();
         return;
+      }
+      if (
+        line.includes('status: capture-unavailable')
+        && (line.includes('reason=device-in-use') || line.includes('reason=exclusive-mode-not-allowed'))
+      ) {
+        if (!this.wasapiExclusivePaused) {
+          this.wasapiExclusivePaused = true;
+          this.publishAudioDiagnosticsSnapshot();
+        }
+        return;
+      }
+      if (line.includes('status: recording-started') && this.wasapiExclusivePaused) {
+        this.wasapiExclusivePaused = false;
+        this.publishAudioDiagnosticsSnapshot();
       }
       if (
         line.includes('route-changed')
@@ -6372,6 +6492,7 @@ export class BridgeService extends EventEmitter {
     this.controllerPowerSavingActive = null;
     this.resetSystemAudioHapticsRecovery();
     this.systemAudioHapticsPassthroughActive = false;
+    this.wasapiExclusivePaused = false;
     this.syncAudioHelperBridgeTarget();
     void this.stopControllerAudioPolling();
   }
@@ -6451,7 +6572,8 @@ export class BridgeService extends EventEmitter {
         feedbackTraceLineCount: this.snapshot.diagnostics.feedbackTraceLines.length,
         feedbackTraceTail: this.snapshot.diagnostics.feedbackTraceLines.at(-1) ?? null,
         feedbackTraceDroppedCount: this.snapshot.diagnostics.feedbackTraceDroppedCount,
-        audioStatus: this.snapshot.diagnostics.audioStatus
+        audioStatus: this.snapshot.diagnostics.audioStatus,
+        wasapiExclusivePaused: Boolean(this.snapshot.diagnostics.wasapiExclusivePaused)
       }
     });
     if (signature === this.lastEmittedSnapshotSignature) {

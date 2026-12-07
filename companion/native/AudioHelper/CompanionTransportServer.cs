@@ -39,14 +39,17 @@ static class CompanionTransportServer
                     continue;
                 }
 
-                await HandleLine(transport, line);
+                if (await HandleLine(transport, line))
+                {
+                    return 0;
+                }
             }
         }
 
         return 0;
     }
 
-    private static async Task HandleLine(WinUsbBridgeTransport transport, string line)
+    private static async Task<bool> HandleLine(WinUsbBridgeTransport transport, string line)
     {
         var id = 0;
         try
@@ -67,7 +70,7 @@ static class CompanionTransportServer
                             ok = true,
                             report = report.Select(value => (int)value).ToArray()
                         });
-                        return;
+                        return false;
                     }
                 case "write":
                     {
@@ -78,7 +81,7 @@ static class CompanionTransportServer
                             id,
                             ok = true
                         });
-                        return;
+                        return false;
                     }
                 case "set":
                     {
@@ -89,7 +92,7 @@ static class CompanionTransportServer
                             id,
                             ok = true
                         });
-                        return;
+                        return false;
                     }
                 case "close":
                     await WriteResponse(new
@@ -97,9 +100,7 @@ static class CompanionTransportServer
                         id,
                         ok = true
                     });
-                    Environment.ExitCode = 0;
-                    Environment.Exit(0);
-                    return;
+                    return true;
                 default:
                     throw new InvalidOperationException($"Unknown operation '{op}'.");
             }
@@ -112,6 +113,7 @@ static class CompanionTransportServer
                 ok = false,
                 error = $"{error.GetType().Name}: {error.Message}"
             });
+            return false;
         }
     }
 

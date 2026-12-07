@@ -799,7 +799,13 @@ export async function scanDrivesForGames(options: {
   }> = [];
   const visitedDirs = new Set<string>();
   const seenMatches = new Set<string>();
-  const discoveredFolders = new Set<string>();
+  const discoveredBestByFolder = new Map<string, {
+    executableName: string;
+    fullPath: string;
+    discoveredGameName: string;
+    depth: number;
+    size: number;
+  }>();
   const matches: DriveGameMatch[] = [];
 
   const enqueue = (
@@ -904,17 +910,23 @@ export async function scanDrivesForGames(options: {
       const fullPath = path.join(current.dir, entry.name);
       if (canDiscoverNonCatalog && current.gameFolderName) {
         const folderKey = current.gameFolderName.toLowerCase();
-        if (discoveredFolders.has(folderKey)) {
-          continue;
+        let fileSize = 0;
+        try {
+          fileSize = (await fs.promises.stat(fullPath)).size;
+        } catch {
+          fileSize = 0;
         }
-        discoveredFolders.add(folderKey);
-        matches.push({
+        const candidate = {
           executableName: entry.name,
           fullPath,
-          preset: null,
-          matchedProfileId: null,
-          discoveredGameName: current.gameFolderName
-        });
+          discoveredGameName: current.gameFolderName,
+          depth: current.depth,
+          size: fileSize
+        };
+        const previous = discoveredBestByFolder.get(folderKey);
+        if (!previous || compareNonCatalogExeCandidate(candidate, previous) < 0) {
+          discoveredBestByFolder.set(folderKey, candidate);
+        }
         continue;
       }
 
@@ -932,12 +944,39 @@ export async function scanDrivesForGames(options: {
     }
   }
 
+  for (const discovered of discoveredBestByFolder.values()) {
+    matches.push({
+      executableName: discovered.executableName,
+      fullPath: discovered.fullPath,
+      preset: null,
+      matchedProfileId: null,
+      discoveredGameName: discovered.discoveredGameName
+    });
+  }
+
   return {
     matches,
     scannedDrives: drives,
     directoriesVisited,
     timedOut
   };
+}
+
+function compareNonCatalogExeCandidate(
+  a: { executableName: string; discoveredGameName: string; depth: number; size: number },
+  b: { executableName: string; discoveredGameName: string; depth: number; size: number }
+): number {
+  const normFolder = normalizeAlphaNumeric(a.discoveredGameName);
+  const aStem = normalizeAlphaNumeric(a.executableName.replace(/\.exe$/i, ''));
+  const bStem = normalizeAlphaNumeric(b.executableName.replace(/\.exe$/i, ''));
+  const aNameMatch = normFolder.length >= 3 && (aStem.includes(normFolder) || normFolder.includes(aStem)) ? 1 : 0;
+  const bNameMatch = normFolder.length >= 3 && (bStem.includes(normFolder) || normFolder.includes(bStem)) ? 1 : 0;
+  if (aNameMatch !== bNameMatch) return bNameMatch - aNameMatch;
+  const aShipping = /-win64-shipping\.exe$/i.test(a.executableName) ? 1 : 0;
+  const bShipping = /-win64-shipping\.exe$/i.test(b.executableName) ? 1 : 0;
+  if (aShipping !== bShipping) return bShipping - aShipping;
+  if (a.depth !== b.depth) return a.depth - b.depth;
+  return b.size - a.size;
 }
 
 export { GAME_PRESET_CATALOG };

@@ -188,8 +188,7 @@ export function App() {
     notifications.focus(target);
   }
 
-  const { locale, translate } = useLocalization();
-  const isFrench = locale.toLowerCase().startsWith('fr');
+  const { translate } = useLocalization();
   const batteryCoordinator = useMemo(() => new BatteryPolicyCoordinator(), []);
   const connectionService = useMemo(() => new ConnectionStateService(), []);
 
@@ -220,6 +219,8 @@ export function App() {
         ? 'DualSense'
         : null;
     const selectedBridgeName = snapshot.bridgeDevices?.bridges?.find((b) => b.selected)?.name ?? 'DS5 Bridge';
+    const wasapiExclusivePaused = Boolean(snapshot.diagnostics.wasapiExclusivePaused);
+    const temporaryQuietMode = Boolean(snapshot.status?.quietModeEnabled || !snapshot.settings.speakerEnabled);
     const pills = AppStateStore.buildPills({
       bridgeConnected: connected,
       bridgeBoardLabel: selectedBridgeName,
@@ -227,23 +228,27 @@ export function App() {
       battery: batDecision,
       controllerName,
       activeProfileName,
-      temporaryQuietMode: Boolean(snapshot.status?.quietModeEnabled || !snapshot.settings.speakerEnabled),
+      temporaryQuietMode,
       audioActive: Boolean(snapshot.status?.audioRecent),
-      wasapiExclusivePaused: false
+      wasapiExclusivePaused
     });
+    const dongleLabel = translate('Dongle');
     const dongleText = connected
-      ? `${isFrench ? 'Dongle' : 'Dongle'} : ${selectedBridgeName}`
-      : (isFrench ? 'Dongle : Hors ligne' : 'Dongle: Offline');
+      ? `${dongleLabel}: ${selectedBridgeName}`
+      : `${dongleLabel}: ${translate('Offline')}`;
     const controllerText = controllerConnected
       ? [controllerName ?? 'DualSense', batDecision.smoothedPercent !== null ? `${batDecision.smoothedPercent}%` : null]
           .filter(Boolean)
           .join(' · ')
-      : (isFrench ? 'Manette : En attente' : 'Controller: Waiting');
-    const profileText = activeProfileName
-      ? `${isFrench ? 'Profil' : 'Profile'} : ${activeProfileName}`
-      : (isFrench ? 'Profil : Par défaut' : 'Profile: Default');
+      : `${translate('Controller')}: ${translate('Waiting')}`;
+    const baseProfileText = activeProfileName
+      ? `${translate('Profile')}: ${activeProfileName}`
+      : `${translate('Profile')}: ${translate('Default')}`;
+    const profileText = wasapiExclusivePaused
+      ? `${baseProfileText} · ${translate('WASAPI Exclusive Paused')}`
+      : baseProfileText;
     return { ...pills, dongleText, controllerText, profileText };
-  }, [batteryCoordinator, connectionService, connected, controllerConnected, isFrench, snapshot]);
+  }, [batteryCoordinator, connectionService, connected, controllerConnected, snapshot, translate]);
 
   // The shell renders at once; until the first snapshot arrives the device card
   // and page area show placeholders instead of a full-window splash screen.
@@ -333,7 +338,26 @@ export function App() {
           quietModeOnLabel={translate('Quiet Mode: ON')}
           quietModeOffLabel={translate('Quiet Mode: OFF')}
           onSelectTab={(tab) => selectControlTab(tab)}
-          onToggleQuietMode={() => void runAction('speaker-enabled', () => window.bridge.setSpeakerEnabled(!snapshot.settings.speakerEnabled))}
+          onToggleQuietMode={() => {
+            const currentlyQuiet = Boolean(snapshot.status?.quietModeEnabled || !snapshot.settings.speakerEnabled);
+            const nextQuiet = !currentlyQuiet;
+            void runAction('quiet-mode', async () => {
+              if (!nextQuiet) {
+                let latest = snapshot;
+                if (snapshot.status?.quietModeEnabled) {
+                  latest = await window.bridge.setQuietMode(false);
+                }
+                if (!snapshot.settings.speakerEnabled) {
+                  latest = await window.bridge.setSpeakerEnabled(true);
+                }
+                return latest;
+              }
+              if (connected && snapshot.status?.firmwareFlags.companion) {
+                return window.bridge.setQuietMode(true);
+              }
+              return window.bridge.setSpeakerEnabled(false);
+            });
+          }}
         />
       ) : null}
       windowBarTools={(

@@ -4696,4 +4696,66 @@ describe('BridgeService', () => {
     expect(competitiveRestore?.[9]).toBe(0);
     expect(service.getSnapshot().settings.hostPersonaMode).toBe('dualsense');
   });
+
+  it('resets competitiveFastPathActive when a competitive game profile exits and preserves manual game profiles during auto-detect', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'ds5-bridge-competitive-manual-'));
+    tempDirs.push(dir);
+    const store = new SettingsStore(dir);
+    const service = new BridgeService(store);
+    services.push(service);
+
+    store.update({
+      gameAutoDetectEnabled: true,
+      gameProfiles: [
+        {
+          id: 'comp-game',
+          name: 'Apex Legends',
+          presetId: null,
+          steamAppId: null,
+          executableName: 'r5apex.exe',
+          bannerPath: null,
+          autoDetected: false,
+          lightbarColor: '#2f7cf6',
+          lightbarBrightnessPercent: 80,
+          speakerVolumePercent: 0,
+          quietMode: true,
+          hapticsGainPercent: 100,
+          triggerEffectIntensityPercent: 0,
+          leftStickRadialDeadzonePercent: 2,
+          rightStickRadialDeadzonePercent: 2,
+          pollingRateMode: '1000',
+          hostPersonaMode: null,
+          competitiveFastPath: true
+        }
+      ]
+    });
+
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: false });
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+    await poll(service);
+
+    // Simulate auto-applied competitive game exiting: toggling competitive mode afterwards must enable (1), not disable (0).
+    await service.applyGameProfile('comp-game', 'auto');
+    await service.applyGameProfile(null, 'auto');
+    await service.toggleCompetitiveFastPath();
+    const afterRestoreToggle = device.sentReports.filter((report) => report[7] === COMMAND_ID.SET_COMPETITIVE_FAST_PATH).at(-1);
+    expect(afterRestoreToggle?.[9]).toBe(1);
+
+    // Manual profile selection must NOT be wiped by pollGameProcesses when the game exe is not running.
+    await service.applyGameProfile('comp-game', 'manual');
+    const stubCensus = {
+      list: async () => ({ bridges: [], hidDevices: [] }),
+      queryForeground: async () => ({
+        foreground: { processId: 100, executableName: 'explorer.exe', windowTitle: 'Desktop', isElevatedOrProtected: false },
+        runningProcesses: [{ processId: 100, executableName: 'explorer.exe' }]
+      }),
+      isResident: () => true,
+      stop: () => undefined
+    };
+    (service as unknown as { bridgeCensusSource: typeof stubCensus }).bridgeCensusSource = stubCensus;
+    await (service as unknown as { pollGameProcesses(): Promise<void> }).pollGameProcesses();
+    expect(service.getSnapshot().settings.activeGameProfileId).toBe('comp-game');
+  });
 });

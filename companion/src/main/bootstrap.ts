@@ -11,7 +11,13 @@ const COMPILE_CACHE_FLUSH_DELAY_MS = 30_000;
 let compileCacheEnabled = false;
 try {
   // Node keys entries by file content, so a new build never reuses stale code.
-  const result = nodeModule.enableCompileCache?.(path.join(app.getPath('userData'), 'Compile Cache'));
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- keep top-level imports minimal before cache init.
+  const fs = require('node:fs') as typeof import('node:fs');
+  const execDir = path.dirname(path.resolve(process.execPath));
+  const isPortable = fs.existsSync(path.join(execDir, 'portable.flag'))
+    || fs.existsSync(path.join(execDir, 'data'));
+  const cacheBaseDir = isPortable ? path.join(execDir, 'data') : app.getPath('userData');
+  const result = nodeModule.enableCompileCache?.(path.join(cacheBaseDir, 'Compile Cache'));
   compileCacheEnabled = result?.status === nodeModule.constants?.compileCacheStatus?.ENABLED
     || result?.status === nodeModule.constants?.compileCacheStatus?.ALREADY_ENABLED;
 } catch {

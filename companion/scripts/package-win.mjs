@@ -41,12 +41,24 @@ function gitValue(args, fallback = 'unknown') {
   }
 }
 
+function resolveSourceRepoUrl() {
+  const remote = gitValue('remote get-url origin', '');
+  if (/^https?:\/\//i.test(remote)) {
+    return remote.replace(/\.git$/i, '');
+  }
+  const sshMatch = /^git@([^:]+):(.+?)(?:\.git)?$/i.exec(remote);
+  if (sshMatch) {
+    return `https://${sshMatch[1]}/${sshMatch[2]}`;
+  }
+  return 'https://github.com/Katkat95/DS5_Bridge';
+}
+
 function sourceNotice() {
   const commit = gitValue('rev-parse HEAD');
   const dirty = gitValue('status --porcelain', '') ? 'yes' : 'no';
   return [
     'DS5 Bridge source code:',
-    'https://github.com/SundayMoments/DS5_Bridge',
+    resolveSourceRepoUrl(),
     '',
     `This binary release corresponds to commit: ${commit}`,
     `Working tree dirty at build time: ${dirty}`,
@@ -109,6 +121,7 @@ if (!fs.existsSync(picoUniversalFlashNukeSha256)) {
 }
 
 copyRecursive(electronDist, outDir);
+copyRecursive(path.join(repoDir, 'LICENSE'), path.join(outDir, 'LICENSE'));
 copyRecursive(path.join(repoDir, 'NOTICE'), path.join(outDir, 'NOTICE'));
 fs.writeFileSync(path.join(outDir, 'SOURCE.txt'), sourceNotice(), 'utf8');
 

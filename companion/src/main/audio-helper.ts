@@ -817,7 +817,10 @@ function parseCaptureUnavailableReason(line: string): AudioHelperStartFailureRea
   if (!line.startsWith(HELPER_CAPTURE_UNAVAILABLE_PREFIX)) {
     return null;
   }
-  if (line.includes('reason=device-in-use')) {
+  if (
+    line.includes('reason=device-in-use')
+    || line.includes('reason=exclusive-mode-not-allowed')
+  ) {
     return 'device-in-use';
   }
   if (line.includes('reason=device-invalidated')) {

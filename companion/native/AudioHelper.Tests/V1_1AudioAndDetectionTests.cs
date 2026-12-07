@@ -109,4 +109,20 @@ public class V1_1AudioAndDetectionTests
         Assert.Equal(0.0f, frame[0]);
         Assert.InRange(frame[1], 0.4f, HapticsDspPipeline.LimiterCeiling);
     }
+
+    [Fact]
+    public void ForegroundGameDetector_ListsCurrentProcessWithoutFullDiskPaths()
+    {
+        var json = ForegroundGameDetector.CaptureProcessSnapshotJson();
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.True(doc.RootElement.TryGetProperty("runningProcesses", out var processes));
+        Assert.True(processes.GetArrayLength() > 0);
+        foreach (var entry in processes.EnumerateArray())
+        {
+            var exe = entry.GetProperty("executableName").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(exe));
+            Assert.DoesNotContain("\\", exe);
+            Assert.DoesNotContain("/", exe);
+        }
+    }
 }

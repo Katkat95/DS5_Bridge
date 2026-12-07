@@ -117,6 +117,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
   const [testingFeedback, setTestingFeedback] = useState(false);
   const [testFeedbackMessage, setTestFeedbackMessage] = useState<string | null>(null);
   const [bannerUrls, setBannerUrls] = useState<Record<string, string>>({});
+  const bannerCacheByPathRef = useRef<Map<string, string>>(new Map());
   const autoScannedRef = useRef(false);
 
   useEffect(() => {
@@ -139,14 +140,28 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
     }
   }, [active, snapshot.settings.gameInitialScanDone, gameProfiles.length, scanning, scanningDrives]);
 
+  const bannerCacheKey = useMemo(
+    () => gameProfiles
+      .filter((profile) => Boolean(profile.bannerPath))
+      .map((profile) => `${profile.id}:${profile.bannerPath ?? ''}`)
+      .join('\n'),
+    [gameProfiles]
+  );
+
   useEffect(() => {
     let cancelled = false;
     async function loadBanners() {
       const next: Record<string, string> = {};
       for (const profile of gameProfiles) {
         if (!profile.bannerPath) continue;
+        const cached = bannerCacheByPathRef.current.get(profile.bannerPath);
+        if (cached) {
+          next[profile.id] = cached;
+          continue;
+        }
         const dataUrl = await window.bridge.getGameBannerDataUrl(profile.bannerPath);
         if (dataUrl) {
+          bannerCacheByPathRef.current.set(profile.bannerPath, dataUrl);
           next[profile.id] = dataUrl;
         }
       }
@@ -158,7 +173,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
     return () => {
       cancelled = true;
     };
-  }, [gameProfiles]);
+  }, [bannerCacheKey]);
 
   async function handleCheckCatalogUpdates() {
     setCheckingUpdates(true);

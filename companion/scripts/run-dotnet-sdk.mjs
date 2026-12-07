@@ -1,12 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const executableName = process.platform === 'win32' ? 'dotnet.exe' : 'dotnet';
 const configuredRoots = [
   process.env.DOTNET_ROOT,
   process.env.DOTNET_ROOT_X64,
-  process.env.DOTNET_ROOT_X86
+  process.env.DOTNET_ROOT_X86,
+  path.resolve(scriptDir, '..', '..', '..', 'dotnet')
 ].filter((value) => typeof value === 'string' && value.trim().length > 0);
 
 const candidates = configuredRoots

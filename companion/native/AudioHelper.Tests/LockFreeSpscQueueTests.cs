@@ -44,7 +44,7 @@ public class LockFreeSpscQueueTests
     }
 
     [Fact]
-    public void ConcurrentProducerConsumer_TransfersAllItemsWithoutLocks()
+    public async Task ConcurrentProducerConsumer_TransfersAllItemsWithoutLocks()
     {
         using var queue = new LockFreeSpscQueue<int>(capacity: 64);
         const int total = 10_000;
@@ -66,7 +66,7 @@ public class LockFreeSpscQueueTests
             }
         }
         queue.CompleteAdding();
-        consumer.Wait(TimeSpan.FromSeconds(5));
+        await consumer.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal((long)total * (total + 1) / 2, sum);
     }

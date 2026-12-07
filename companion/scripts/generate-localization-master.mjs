@@ -67,6 +67,8 @@ const visibleCall = /^(alert|confirm|notify|showToast|set\w*(Error|Message|Statu
 // copy it would take for an identifier.
 const seededMessages = [
   'AI-translated',
+  'Dongle',
+  'WASAPI Exclusive Paused',
   'Use system language',
   // Why the bridge refused a haptics test; main sends these and the Haptics page shows them.
   'Haptics test could not start while switching controller modes. Wait for the controller to reconnect, then try again.',

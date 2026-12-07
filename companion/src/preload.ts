@@ -120,6 +120,7 @@ const api = {
     ipcRenderer.invoke('bridge:setBridgeLabel', uniqueId, label)
   ),
   setSpeakerEnabled: (value: boolean): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:setSpeakerEnabled', value),
+  setQuietMode: (value: boolean): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:setQuietMode', value),
   setMicVolume: (value: number): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:setMicVolume', value),
   setMicMute: (value: boolean): Promise<BridgeSnapshot> => ipcRenderer.invoke('bridge:setMicMute', value),
   setAudioReactiveHapticsConfig: (value: Partial<AudioReactiveHapticsConfig>): Promise<BridgeSnapshot> => (

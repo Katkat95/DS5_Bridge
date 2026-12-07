@@ -241,4 +241,22 @@ describe('App against a fixture bridge', () => {
     expect(headings['audio-haptics']).toBe('Audio Haptics');
     expect(headings['trigger-lab']).toBe('Trigger Lab');
   });
+
+  it('shows WASAPI exclusive pause in StatusPillsBanner and turns off firmware quiet mode cleanly', async () => {
+    const bridge = installBridgeMock(fixtureSnapshot({
+      status: { quietModeEnabled: true },
+      diagnostics: { wasapiExclusivePaused: true }
+    }));
+    const host = await renderApp();
+
+    const profilePill = host.querySelector('[data-pill-id="audio-profile"]');
+    expect(profilePill?.classList.contains('status-pill--warning')).toBe(true);
+    expect(profilePill?.textContent).toContain('WASAPI Exclusive Paused');
+
+    const quietToggle = host.querySelector('.status-pill-quiet-toggle') as HTMLButtonElement;
+    expect(quietToggle.textContent).toContain('Quiet Mode: ON');
+    await click(quietToggle);
+    expect(bridge.fn('setQuietMode')).toHaveBeenCalledWith(false);
+    expect(bridge.fn('setSpeakerEnabled')).not.toHaveBeenCalled();
+  });
 });

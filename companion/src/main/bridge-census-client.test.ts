@@ -160,4 +160,64 @@ describe('bridge census client', () => {
     expect(await censusClient.list()).toEqual({ bridges: [], hidDevices: [] });
     expect(listOnce).not.toHaveBeenCalled();
   });
+
+  it('queries foreground window and running executables from the resident helper', async () => {
+    const foregroundHelper = new (class extends EventEmitter {
+      readonly stdin = new PassThrough();
+      readonly stdout = new PassThrough();
+      readonly stderr = new PassThrough();
+      commands: string[] = [];
+
+      constructor() {
+        super();
+        let buffered = '';
+        this.stdin.on('data', (chunk: Buffer) => {
+          buffered += chunk.toString('utf8');
+          let newline = buffered.indexOf('\n');
+          while (newline >= 0) {
+            const line = buffered.slice(0, newline).trim();
+            buffered = buffered.slice(newline + 1);
+            if (line && line !== 'stop') {
+              this.commands.push(line);
+              if (line === 'foreground') {
+                this.stdout.write(`${JSON.stringify({
+                  foreground: {
+                    processId: 4242,
+                    executableName: 'Returnal.exe',
+                    windowTitle: 'Returnal',
+                    isElevatedOrProtected: false
+                  },
+                  runningProcesses: [
+                    { processId: 4242, executableName: 'Returnal.exe' }
+                  ]
+                })}\n`);
+              } else {
+                this.stdout.write(`${census('winusb://fg')}\n`);
+              }
+            }
+            newline = buffered.indexOf('\n');
+          }
+        });
+      }
+
+      kill(): boolean {
+        this.emit('exit', null, 'SIGTERM');
+        return true;
+      }
+    })();
+
+    const censusClient = new BridgeCensusClient({
+      spawnHelper: () => foregroundHelper,
+      listOnce: async () => ONE_SHOT,
+      timeoutMs: 30
+    });
+
+    const fg = await censusClient.queryForeground();
+    expect(fg?.foreground?.executableName).toBe('Returnal.exe');
+    expect(fg?.runningProcesses).toEqual([{ processId: 4242, executableName: 'Returnal.exe' }]);
+    const listResult = await censusClient.list();
+    expect(listResult.bridges[0]!.path).toBe('winusb://fg');
+    expect(foregroundHelper.commands).toEqual(['foreground', 'snapshot']);
+    censusClient.stop();
+  });
 });

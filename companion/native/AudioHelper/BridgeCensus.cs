@@ -36,6 +36,13 @@ static class BridgeCensus
                 continue;
             }
 
+            if (line.Trim().Equals("foreground", StringComparison.OrdinalIgnoreCase))
+            {
+                await output.WriteLineAsync(DS5Bridge.AudioHelper.ForegroundGameDetector.CaptureProcessSnapshotJson());
+                await output.FlushAsync();
+                continue;
+            }
+
             await output.WriteLineAsync(snapshot());
             await output.FlushAsync();
         }

@@ -16,12 +16,24 @@ function gitValue(repoDir, args, fallback = 'unknown') {
   }
 }
 
+function resolveSourceRepoUrl(repoDir) {
+  const remote = gitValue(repoDir, 'remote get-url origin', '');
+  if (/^https?:\/\//i.test(remote)) {
+    return remote.replace(/\.git$/i, '');
+  }
+  const sshMatch = /^git@([^:]+):(.+?)(?:\.git)?$/i.exec(remote);
+  if (sshMatch) {
+    return `https://${sshMatch[1]}/${sshMatch[2]}`;
+  }
+  return 'https://github.com/Katkat95/DS5_Bridge';
+}
+
 function sourceNotice(repoDir) {
   const commit = gitValue(repoDir, 'rev-parse HEAD');
   const dirty = gitValue(repoDir, 'status --porcelain', '') ? 'yes' : 'no';
   return [
     'DS5 Bridge source code:',
-    'https://github.com/SundayMoments/DS5_Bridge',
+    resolveSourceRepoUrl(repoDir),
     '',
     `This binary release corresponds to commit: ${commit}`,
     `Working tree dirty at build time: ${dirty}`,

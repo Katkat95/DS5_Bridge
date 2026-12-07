@@ -1372,6 +1372,7 @@ function registerIpc(service: BridgeService): void {
     service.setBridgeLabel(uniqueId, label)
   ));
   ipcMain.handle('bridge:setSpeakerEnabled', (_event, value: boolean) => service.setSpeakerEnabled(value));
+  ipcMain.handle('bridge:setQuietMode', (_event, value: boolean) => service.setQuietMode(Boolean(value)));
   ipcMain.handle('bridge:setMicVolume', (_event, value: number) => service.setMicVolume(value));
   ipcMain.handle('bridge:setMicMute', (_event, value: boolean) => service.setMicMute(value));
   ipcMain.handle('bridge:setAudioReactiveHapticsConfig', (

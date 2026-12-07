@@ -107,9 +107,9 @@
 
 .startup-tutorial-modal {
   width: min(520px, calc(100vw - 48px));
-  height: min(344px, calc(100vh - 48px));
+  max-height: calc(100vh - 48px);
   padding: 12px;
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .startup-tutorial-copy {
@@ -132,6 +132,16 @@
   color: var(--text-secondary);
   font-size: var(--font-size-body);
   line-height: 1.45;
+}
+
+.startup-tutorial-tips {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-meta);
+  line-height: 1.4;
 }
 
 .startup-tutorial-feature-demo {
