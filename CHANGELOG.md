@@ -12,6 +12,14 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## English
 
+### [1.2.3] - 2026-12-07
+
+#### Fixed
+- **Status Pills, Quiet Mode & Localization**: Wired `bridge:setQuietMode` and `diagnostics.wasapiExclusivePaused` into `StatusPillsBanner`, fixed the banner Quiet Mode toggle when firmware quiet mode is active, and localized all status pills across all 9 supported languages.
+- **Foreground Game Detection & Manual Profile Preservation**: Replaced periodic `tasklist.exe` process spawning with passive `PROCESS_QUERY_LIMITED_INFORMATION` foreground/process polling in `AudioHelper` (`BridgeCensus` + `ForegroundGameDetector`), wired `ForegroundGameArbitrator` (Alt-Tab hysteresis) and `resolveForegroundGameTarget`, preserved manually applied game profiles during auto-detection, and reset `competitiveFastPathActive` when a competitive game profile exits.
+- **Game Profiles Performance & Scanner**: Keyed `GameProfilesPage` banner loading by `bannerPath` cache to stop redundant IPC reads on every telemetry snapshot, and improved non-catalog drive scanning (`compareNonCatalogExeCandidate`) to pick the primary game executable per folder.
+- **AudioHelper, Portable Isolation & AGPL-3.0 Packaging**: Handled `reason=exclusive-mode-not-allowed` in `audio-helper.ts`, exited `CompanionTransportServer` cleanly on `close`, fixed `Compile Cache` portable path isolation in `bootstrap.ts`, and updated `package-win.mjs` / `electron-builder-after-pack.cjs` to point `SOURCE.txt` to `Katkat95/DS5_Bridge` and include the AGPL-3.0 `LICENSE` in portable builds.
+
 ### [1.2.2] - 2026-12-07
 
 #### Fixed
@@ -103,6 +111,14 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 ---
 
 ## Français
+
+### [1.2.3] - 2026-12-07
+
+#### Corrigé
+- **Pastilles d’état, Mode Silencieux & Traductions** : câblage de `bridge:setQuietMode` et `diagnostics.wasapiExclusivePaused` dans `StatusPillsBanner`, correction du bouton Mode Silencieux lorsque le mode silencieux firmware est actif, et traduction complète des pastilles dans les 9 langues supportées.
+- **Détection avant-plan & préservation des profils manuels** : remplacement du lancement répété de `tasklist.exe` par l’inspection passive `PROCESS_QUERY_LIMITED_INFORMATION` dans `AudioHelper` (`BridgeCensus` + `ForegroundGameDetector`), câblage de `ForegroundGameArbitrator` (hystérésis Alt-Tab) et `resolveForegroundGameTarget`, préservation des profils appliqués manuellement face à l’auto-détection, et réinitialisation de `competitiveFastPathActive` à la fermeture d’un jeu compétitif.
+- **Performance des profils de jeux & scanner** : mise en cache des bannières par `bannerPath` dans `GameProfilesPage` pour éviter les rechargements IPC à chaque snapshot, et sélection du meilleur exécutable principal par dossier lors du scan multi-disques hors catalogue (`compareNonCatalogExeCandidate`).
+- **AudioHelper, mode portable & conformité AGPL-3.0** : prise en charge de `reason=exclusive-mode-not-allowed` dans `audio-helper.ts`, fermeture propre de `CompanionTransportServer` sur `close`, respect du mode portable pour `Compile Cache` dans `bootstrap.ts`, et mise à jour de `package-win.mjs` / `electron-builder-after-pack.cjs` pour pointer `SOURCE.txt` vers `Katkat95/DS5_Bridge` et inclure la licence `LICENSE` AGPL-3.0 dans le package portable.
 
 ### [1.2.2] - 2026-12-07
 
