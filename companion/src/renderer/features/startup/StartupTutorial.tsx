@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { IconArrowRight as ArrowRight, IconSparkleHighlight } from '@tabler/icons-react';
 
 export interface StartupTutorialProps {
@@ -7,6 +8,17 @@ export interface StartupTutorialProps {
 }
 
 export function StartupTutorial({ featureExampleActive, onFeatureExampleToggle, onFinish }: StartupTutorialProps) {
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onFinish();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onFinish]);
+
   return (
     <div className="modal-backdrop startup-tutorial-backdrop" role="presentation">
       <section
@@ -46,6 +58,13 @@ export function StartupTutorial({ featureExampleActive, onFeatureExampleToggle, 
           </span>
         </div>
         <div className="startup-tutorial-actions">
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={onFinish}
+          >
+            Close
+          </button>
           <button
             type="button"
             className="primary-action"

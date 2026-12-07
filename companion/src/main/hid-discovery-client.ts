@@ -102,6 +102,10 @@ export class HidDiscoveryClient {
       stdio: ['ignore', 'ignore', 'ignore', 'ipc']
     });
     this.worker.on('message', (message: DiscoveryResponse) => this.handleMessage(message));
+    this.worker.on('error', (error: Error) => {
+      this.worker = null;
+      this.rejectPending(error);
+    });
     this.worker.once('exit', () => {
       this.worker = null;
       this.rejectPending(new Error('HID discovery worker exited'));

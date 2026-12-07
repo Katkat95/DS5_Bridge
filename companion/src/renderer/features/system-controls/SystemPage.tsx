@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   IconAdjustmentsHorizontal as Settings2,
   IconDeviceFloppy as Save,
@@ -98,6 +99,31 @@ export function SystemPage({
     setHostPersonaMode,
     restoreDefaults
   } = controller;
+
+  useEffect(() => {
+    if (!deviceCleanupConfirmVisible && !controllerProfileDialogMode) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      event.preventDefault();
+      if (deviceCleanupConfirmVisible && pendingAction !== 'device-cleanup') {
+        closeDeviceCleanupConfirm();
+      } else if (controllerProfileDialogMode) {
+        closeControllerProfileDialog();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    deviceCleanupConfirmVisible,
+    controllerProfileDialogMode,
+    pendingAction,
+    closeDeviceCleanupConfirm,
+    closeControllerProfileDialog
+  ]);
 
   return (
     <>
@@ -222,6 +248,7 @@ export function SystemPage({
                     <button
                       type="button"
                       role="switch"
+                      aria-label="Chord Starter"
                       aria-checked={snapshot.settings.muteKeyboardChordStarterEnabled}
                       className={`switch ${snapshot.settings.muteKeyboardChordStarterEnabled ? 'on' : ''}`}
                       disabled={!connected || !muteButtonActionsSupported || pendingAction !== null}

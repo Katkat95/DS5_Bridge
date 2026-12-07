@@ -100,9 +100,10 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
   const learnedExe = snapshot.diagnostics.learnedGameExecutable ?? null;
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const [presetSearch, setPresetSearch] = useState('');
+  const presetPickerRef = useRef<HTMLDivElement | null>(null);
   const { items: visibleCatalog, totalCount: filteredCatalogCount } = useMemo(
-    () => searchActiveGamePresets(presetSearch, 50),
-    [presetSearch, activeCatalog]
+    () => (presetMenuOpen ? searchActiveGamePresets(presetSearch, 50) : { items: [], totalCount: 0 }),
+    [presetMenuOpen, presetSearch, activeCatalog]
   );
   const [scanning, setScanning] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
@@ -149,20 +150,70 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
   );
 
   useEffect(() => {
+    if (!presetMenuOpen) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPresetMenuOpen(false);
+      }
+    }
+    function handlePointerDown(event: MouseEvent) {
+      const target = event.target as Node | null;
+      if (presetPickerRef.current && target && !presetPickerRef.current.contains(target)) {
+        setPresetMenuOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [presetMenuOpen]);
+
+  useEffect(() => {
+    if (!editingProfile) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setEditingProfile(null);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editingProfile]);
+
+  useEffect(() => {
     let cancelled = false;
     async function loadBanners() {
       const next: Record<string, string> = {};
+      const missing: GameProfile[] = [];
       for (const profile of gameProfiles) {
         if (!profile.bannerPath) continue;
         const cached = bannerCacheByPathRef.current.get(profile.bannerPath);
         if (cached) {
           next[profile.id] = cached;
-          continue;
+        } else {
+          missing.push(profile);
         }
-        const dataUrl = await window.bridge.getGameBannerDataUrl(profile.bannerPath);
-        if (dataUrl) {
-          bannerCacheByPathRef.current.set(profile.bannerPath, dataUrl);
-          next[profile.id] = dataUrl;
+      }
+      if (missing.length > 0) {
+        const fetched = await Promise.all(
+          missing.map(async (profile) => {
+            const pathKey = profile.bannerPath!;
+            const dataUrl = await window.bridge.getGameBannerDataUrl(pathKey);
+            return { id: profile.id, pathKey, dataUrl };
+          })
+        );
+        for (const entry of fetched) {
+          if (entry.dataUrl) {
+            bannerCacheByPathRef.current.set(entry.pathKey, entry.dataUrl);
+            next[entry.id] = entry.dataUrl;
+          }
         }
       }
       if (!cancelled) {
@@ -429,10 +480,12 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
           </div>
 
           <div className="game-profiles-toolbar-group">
-            <div className="game-profiles-preset-picker">
+            <div className="game-profiles-preset-picker" ref={presetPickerRef}>
               <button
                 type="button"
                 className="heading-action"
+                aria-expanded={presetMenuOpen}
+                aria-haspopup="menu"
                 disabled={busy}
                 onClick={() => setPresetMenuOpen((open) => !open)}
               >

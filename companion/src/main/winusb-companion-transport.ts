@@ -55,6 +55,9 @@ export class WinUsbCompanionTransport extends EventEmitter {
     readonly path: string
   ) {
     super();
+    helper.stdin.on('error', () => undefined);
+    helper.stdout.on('error', () => undefined);
+    helper.stderr.on('error', () => undefined);
     helper.stdout.on('data', (chunk: Buffer) => this.handleStdout(chunk));
     helper.stderr.on('data', (chunk: Buffer) => {
       const text = chunk.toString('utf8').trim();

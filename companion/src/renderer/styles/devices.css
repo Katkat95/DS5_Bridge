@@ -13,6 +13,52 @@
   overflow: hidden;
 }
 
+.devices-page:has(.devices-guided-repairing) {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.devices-guided-repairing {
+  border: 1px solid var(--warning-border);
+  border-radius: var(--card-radius, 12px);
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  background: var(--warning-bg);
+}
+
+.devices-guided-repairing-copy {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.devices-guided-repairing-copy h3,
+.devices-guided-repairing-copy p {
+  margin: 0;
+}
+
+.devices-guided-repairing-copy h3 {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-strong);
+}
+
+.devices-guided-repairing-copy p {
+  font-size: var(--font-size-subtitle);
+  color: var(--text-secondary);
+}
+
+.devices-guided-repairing-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+  font-size: var(--font-size-subtitle);
+  color: var(--text-primary);
+}
+
 .feature-heading.devices-heading {
   min-height: 70px;
   margin-bottom: 0;

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   IconBluetooth,
   IconDots,
@@ -65,6 +66,25 @@ export function ControllerDevicesPage({
 }: ControllerDevicesPageProps) {
   const forgetting = pendingAction === 'controller-forget-all'
     || pendingAction === 'controller-forget-one';
+
+  useEffect(() => {
+    if (!forgetDialog && !renameDialog) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') {
+        return;
+      }
+      event.preventDefault();
+      if (forgetDialog && !forgetting) {
+        onCloseForget();
+      } else if (renameDialog) {
+        onCloseRename();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [forgetDialog, renameDialog, forgetting, onCloseForget, onCloseRename]);
 
   return (
     <>

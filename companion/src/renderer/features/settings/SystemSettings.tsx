@@ -17,11 +17,13 @@ export const ORIGINAL_DS5_BRIDGE_GITHUB_URL = 'https://github.com/SundayMoments/
 export function FirmwareSettings({ model, actions, matchingSettingIds }: SettingsCategoryProps) {
   const { pendingAction } = model;
   const boardTarget = model.bridgeHealth.boardTarget ?? null;
-  const boardTargetLabel = boardTarget === 'waveshare-16mb'
-    ? 'Waveshare RP2350B-Plus-W (16 MB)'
-    : boardTarget === 'pico2w-4mb'
-      ? 'Pico 2 W (4 MB)'
-      : 'Unknown target (use manual Flash)';
+  const boardTargetLabel = !model.connected
+    ? 'No bridge detected'
+    : boardTarget === 'waveshare-16mb'
+      ? 'Waveshare RP2350B-Plus-W (16 MB)'
+      : boardTarget === 'pico2w-4mb'
+        ? 'Pico 2 W (4 MB)'
+        : 'Unknown target (use manual Flash)';
   return <>
     <h3 className="settings-menu-section-label">Bridge Firmware</h3>
     <SearchableSetting id="pico-tools" matchingSettingIds={matchingSettingIds}>
@@ -53,7 +55,7 @@ export function FirmwareSettings({ model, actions, matchingSettingIds }: Setting
               {pendingAction === 'pico-firmware-nuke' ? 'Nuking…' : 'Nuke'}
             </button>
             <div className="pico-firmware-dual-action" role="group" aria-label="Pico firmware bootloader actions">
-              <button type="button" className="heading-action" disabled={model.busy} onClick={actions.mountPicoBootloader}>
+              <button type="button" className="heading-action" disabled={model.busy || !model.connected} onClick={actions.mountPicoBootloader}>
                 <IconUsb size={14} />
                 {pendingAction === 'pico-firmware-mount' ? 'Mounting…' : 'Mount'}
               </button>

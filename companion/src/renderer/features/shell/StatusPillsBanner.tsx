@@ -53,6 +53,7 @@ export const StatusPillsBanner: React.FC<StatusPillsBannerProps> = ({
           type="button"
           className={`status-pill ${SEVERITY_CLASS[pill.severity]}`}
           data-pill-id={pill.id}
+          title={text}
           onClick={() => onSelectTab(pill.targetTab)}
         >
           {pill.id === 'audio-profile' ? (

@@ -96,6 +96,14 @@ jobs:
           cmake --build build/waveshare --target ds5-bridge
           cp build/waveshare/ds5-bridge.uf2 artifacts/ds5-bridge-companion-waveshare.uf2
 
+      - name: Verify non-companion firmware build (ENABLE_COMPANION=OFF)
+        run: |
+          cmake -S . -B build/standalone -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPICO_SDK_PATH="$PICO_SDK_PATH" \
+            -DENABLE_COMPANION=OFF
+          cmake --build build/standalone --target ds5-bridge
+
       - name: Set up Node.js for binary budget gate
         uses: actions/setup-node@v5
         with:

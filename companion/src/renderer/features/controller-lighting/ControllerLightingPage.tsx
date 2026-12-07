@@ -97,6 +97,7 @@ export function ControllerLightingPage({
               type="button"
               role="switch"
               aria-checked={snapshot.settings.lightbarEnabled}
+              aria-label="Enable lighting"
               className={`switch ${snapshot.settings.lightbarEnabled ? 'on' : ''}`}
               disabled={!controllerControlsAvailable || !lightbarSupported || pendingAction !== null}
               onClick={toggleLightbarEnabled}
@@ -119,6 +120,7 @@ export function ControllerLightingPage({
                 <div className="range-control">
                   <input
                     type="range"
+                    aria-label="Brightness"
                     min="0"
                     max={percentSliderMax}
                     step={LIGHTBAR_BRIGHTNESS_STEP}
@@ -175,13 +177,14 @@ export function ControllerLightingPage({
             </div>
             <div className="behavior-toggle-row">
               <div>
-                <strong>Light Bar Override</strong>
+                <strong id="lightbar-override-label">Light Bar Override</strong>
                 <p>Use app-controlled lighting instead of the default controller behavior</p>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={snapshot.settings.lightbarOverrideEnabled}
+                aria-labelledby="lightbar-override-label"
                 className={`switch ${snapshot.settings.lightbarOverrideEnabled ? 'on' : ''}`}
                 disabled={!connected || !lightbarOverrideSupported || !snapshot.settings.lightbarEnabled}
                 onClick={toggleLightbarOverride}

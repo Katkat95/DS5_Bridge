@@ -166,4 +166,45 @@ describe('pico-one-click-update', () => {
     expect(result.ok).toBe(true);
     expect(result.activeSlot).toBe('B');
   });
+
+  it('uses latestFirmwareVersion instead of companion tag when release bundles unchanged or decoupled firmware', async () => {
+    const fetchFn = vi.fn(async () => new Response(Uint8Array.from([1, 2, 3]), { status: 200 }));
+    const flashVerifiedBytes = vi.fn(async () => undefined);
+    const adapter = adapterFixture({ firmwareVersion: '1.2.2', boardTarget: 'pico2w-4mb' });
+
+    const unchanged = await runOneClickPicoFirmwareUpdate(adapter, {
+      checkRelease: vi.fn(async () =>
+        releaseInfoFixture({
+          latestVersion: '1.2.3',
+          latestFirmwareVersion: '1.2.2',
+          currentVersion: '1.2.2',
+          updateAvailable: true,
+          firmwareUpdateAvailable: false,
+          firmwareAssetName: 'DS5-Bridge-Firmware-v1.2.2.uf2'
+        })
+      ),
+      fetchFn: fetchFn as unknown as typeof fetch,
+      flashVerifiedBytes
+    });
+    expect(unchanged.ok).toBe(true);
+    expect(unchanged.message).toContain('already up to date');
+    expect(flashVerifiedBytes).not.toHaveBeenCalled();
+
+    const upgraded = await runOneClickPicoFirmwareUpdate(adapter, {
+      checkRelease: vi.fn(async () =>
+        releaseInfoFixture({
+          latestVersion: '1.3.0',
+          latestFirmwareVersion: '1.2.5',
+          currentVersion: '1.2.2',
+          updateAvailable: true,
+          firmwareUpdateAvailable: true,
+          firmwareAssetName: 'DS5-Bridge-Firmware-v1.2.5.uf2'
+        })
+      ),
+      fetchFn: fetchFn as unknown as typeof fetch,
+      flashVerifiedBytes
+    });
+    expect(upgraded.ok).toBe(true);
+    expect(adapter.waitForPostFlashReconnect).toHaveBeenCalledWith('1.2.5', 'pico2w-4mb');
+  });
 });

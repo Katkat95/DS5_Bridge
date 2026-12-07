@@ -1,5 +1,5 @@
 import { app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, safeStorage, screen, shell } from 'electron';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -938,7 +938,7 @@ New-Item -Path $registryPath -Force | Out-Null
 New-ItemProperty -Path $registryPath -Name 'DisplayName' -Value ${powerShellString(`${APP_NAME} companion`)} -PropertyType String -Force | Out-Null
 New-ItemProperty -Path $registryPath -Name 'IconUri' -Value ${powerShellString(iconPath)} -PropertyType String -Force | Out-Null
 `;
-  spawnSync('powershell.exe', [
+  const child = spawn('powershell.exe', [
     '-NoProfile',
     '-NonInteractive',
     '-ExecutionPolicy',
@@ -946,9 +946,11 @@ New-ItemProperty -Path $registryPath -Name 'IconUri' -Value ${powerShellString(i
     '-Command',
     script
   ], {
-    encoding: 'utf8',
+    stdio: 'ignore',
     windowsHide: true
   });
+  child.on('error', () => undefined);
+  child.unref();
 }
 
 function ensureWindowsNotificationShortcut(): void {
@@ -1318,6 +1320,27 @@ async function runPicoFirmwareIpcAction(
   }
 }
 
+function requireIpcString(value: unknown, field: string): string {
+  if (typeof value !== 'string') {
+    throw new TypeError(`Expected string for ${field}.`);
+  }
+  return value;
+}
+
+function requireIpcFiniteNumber(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new RangeError(`Expected finite number for ${field}.`);
+  }
+  return value;
+}
+
+function requireIpcRecord(value: unknown, field: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TypeError(`Expected object for ${field}.`);
+  }
+  return value as Record<string, unknown>;
+}
+
 function registerIpc(service: BridgeService): void {
   ipcMain.handle('bridge:getStatus', () => service.getSnapshot());
   ipcMain.handle('bridge:listDevices', () => service.listDevices());
@@ -1325,65 +1348,98 @@ function registerIpc(service: BridgeService): void {
     addAudioHapticsSessionIcons(await service.listAudioHapticsSessions())
   ));
   ipcMain.handle('bridge:applyPreset', (_event, value: BridgePresetId) => service.applyPreset(value));
+
   ipcMain.handle('bridge:selectControllerProfile', (_event, profileId: string) => (
-    service.selectControllerProfile(profileId)
+    service.selectControllerProfile(requireIpcString(profileId, 'profileId'))
   ));
-  ipcMain.handle('bridge:saveControllerProfile', (_event, name?: string) => service.saveControllerProfile(name));
+  ipcMain.handle('bridge:saveControllerProfile', (_event, name?: string) => (
+    service.saveControllerProfile(typeof name === 'string' ? name : undefined)
+  ));
   ipcMain.handle('bridge:updateControllerProfile', (_event, profileId: string) => (
-    service.updateControllerProfile(profileId)
+    service.updateControllerProfile(requireIpcString(profileId, 'profileId'))
   ));
   ipcMain.handle('bridge:renameControllerProfile', (_event, profileId: string, name: string) => (
-    service.renameControllerProfile(profileId, name)
+    service.renameControllerProfile(requireIpcString(profileId, 'profileId'), requireIpcString(name, 'name'))
   ));
   ipcMain.handle('bridge:deleteControllerProfile', (_event, profileId: string) => (
-    service.deleteControllerProfile(profileId)
+    service.deleteControllerProfile(requireIpcString(profileId, 'profileId'))
   ));
-  ipcMain.handle('bridge:setHapticsGain', (_event, value: number) => service.setHapticsGain(value));
+  ipcMain.handle('bridge:setHapticsGain', (_event, value: number) => (
+    service.setHapticsGain(requireIpcFiniteNumber(value, 'hapticsGain'))
+  ));
   ipcMain.handle('bridge:setRadialDeadzones', (_event, leftPercent: number, rightPercent: number) => (
-    service.setRadialDeadzones(leftPercent, rightPercent)
+    service.setRadialDeadzones(
+      requireIpcFiniteNumber(leftPercent, 'leftPercent'),
+      requireIpcFiniteNumber(rightPercent, 'rightPercent')
+    )
   ));
   ipcMain.handle('bridge:requestStickInputPreview', () => service.requestStickInputPreview());
   ipcMain.handle('bridge:releaseStickInputPreview', () => service.releaseStickInputPreview());
-  ipcMain.handle('bridge:setHapticsEnabled', (_event, value: boolean) => service.setHapticsEnabled(value));
+  ipcMain.handle('bridge:setHapticsEnabled', (_event, value: boolean) => service.setHapticsEnabled(Boolean(value)));
   ipcMain.handle('bridge:setFeedbackBoostEnabled', (_event, value: boolean) => (
-    service.setFeedbackBoostEnabled(value)
+    service.setFeedbackBoostEnabled(Boolean(value))
   ));
-  ipcMain.handle('bridge:setHapticsBufferLength', (_event, value: number) => service.setHapticsBufferLength(value));
+  ipcMain.handle('bridge:setHapticsBufferLength', (_event, value: number) => (
+    service.setHapticsBufferLength(requireIpcFiniteNumber(value, 'hapticsBufferLength'))
+  ));
   ipcMain.handle('bridge:setAudioInterleave', (_event, maxConsecutiveAudioSends: number, stateMaxAgeUs: number) => (
-    service.setAudioInterleave(maxConsecutiveAudioSends, stateMaxAgeUs)
+    service.setAudioInterleave(
+      requireIpcFiniteNumber(maxConsecutiveAudioSends, 'maxConsecutiveAudioSends'),
+      requireIpcFiniteNumber(stateMaxAgeUs, 'stateMaxAgeUs')
+    )
   ));
-  ipcMain.handle('bridge:setClassicRumbleGain', (_event, value: number) => service.setClassicRumbleGain(value));
-  ipcMain.handle('bridge:setClassicRumbleEnabled', (_event, value: boolean) => service.setClassicRumbleEnabled(value));
+  ipcMain.handle('bridge:setClassicRumbleGain', (_event, value: number) => (
+    service.setClassicRumbleGain(requireIpcFiniteNumber(value, 'classicRumbleGain'))
+  ));
+  ipcMain.handle('bridge:setClassicRumbleEnabled', (_event, value: boolean) => (
+    service.setClassicRumbleEnabled(Boolean(value))
+  ));
   ipcMain.handle('bridge:setClassicRumbleV1Enabled', (_event, value: boolean) => (
-    service.setClassicRumbleV1Enabled(value)
+    service.setClassicRumbleV1Enabled(Boolean(value))
   ));
   ipcMain.handle('bridge:setTriggerEffectIntensity', (_event, value: number) => (
-    service.setTriggerEffectIntensity(value)
+    service.setTriggerEffectIntensity(requireIpcFiniteNumber(value, 'triggerEffectIntensity'))
   ));
   ipcMain.handle('bridge:setTriggerTestMode', (_event, value: TriggerTestMode) => service.setTriggerTestMode(value));
   ipcMain.handle('bridge:setAdaptiveTriggersEnabled', (_event, value: boolean) => (
-    service.setAdaptiveTriggersEnabled(value)
+    service.setAdaptiveTriggersEnabled(Boolean(value))
   ));
-  ipcMain.handle('bridge:setSpeakerVolume', (_event, value: number) => service.setSpeakerVolume(value));
-  ipcMain.handle('bridge:setSpeakerGainLevel', (_event, value: number) => service.setSpeakerGainLevel(value));
-  ipcMain.handle('bridge:selectBridge', (_event, devicePath: string | null) => service.selectBridge(devicePath));
+  ipcMain.handle('bridge:setSpeakerVolume', (_event, value: number) => (
+    service.setSpeakerVolume(requireIpcFiniteNumber(value, 'speakerVolume'))
+  ));
+  ipcMain.handle('bridge:setSpeakerGainLevel', (_event, value: number) => (
+    service.setSpeakerGainLevel(requireIpcFiniteNumber(value, 'speakerGainLevel'))
+  ));
+  ipcMain.handle('bridge:selectBridge', (_event, devicePath: string | null) => (
+    service.selectBridge(typeof devicePath === 'string' ? devicePath : null)
+  ));
   ipcMain.handle('bridge:refreshBridgeDevices', () => service.refreshBridgeDevices());
   ipcMain.handle('bridge:setBridgeLabel', (_event, uniqueId: string, label: string | null) => (
-    service.setBridgeLabel(uniqueId, label)
+    service.setBridgeLabel(
+      requireIpcString(uniqueId, 'uniqueId'),
+      typeof label === 'string' ? label : null
+    )
   ));
-  ipcMain.handle('bridge:setSpeakerEnabled', (_event, value: boolean) => service.setSpeakerEnabled(value));
+  ipcMain.handle('bridge:setSpeakerEnabled', (_event, value: boolean) => service.setSpeakerEnabled(Boolean(value)));
   ipcMain.handle('bridge:setQuietMode', (_event, value: boolean) => service.setQuietMode(Boolean(value)));
-  ipcMain.handle('bridge:setMicVolume', (_event, value: number) => service.setMicVolume(value));
-  ipcMain.handle('bridge:setMicMute', (_event, value: boolean) => service.setMicMute(value));
+  ipcMain.handle('bridge:setMicVolume', (_event, value: number) => (
+    service.setMicVolume(requireIpcFiniteNumber(value, 'micVolume'))
+  ));
+  ipcMain.handle('bridge:setMicMute', (_event, value: boolean) => service.setMicMute(Boolean(value)));
   ipcMain.handle('bridge:setAudioReactiveHapticsConfig', (
     _event,
     value: Partial<AudioReactiveHapticsConfig>
   ) => (
-    service.setAudioReactiveHapticsConfig(value)
+    service.setAudioReactiveHapticsConfig(requireIpcRecord(value, 'audioReactiveHapticsConfig') as Partial<AudioReactiveHapticsConfig>)
   ));
-  ipcMain.handle('bridge:setDuplexMicEnabled', (_event, value: boolean) => service.setDuplexMicEnabled(value));
+  ipcMain.handle('bridge:setDuplexMicEnabled', (_event, value: boolean) => (
+    service.setDuplexMicEnabled(Boolean(value))
+  ));
   ipcMain.handle('bridge:setLightbarColor', (_event, color: string, brightness: number) => (
-    service.setLightbarColor(color, brightness)
+    service.setLightbarColor(
+      requireIpcString(color, 'color'),
+      requireIpcFiniteNumber(brightness, 'brightness')
+    )
   ));
   ipcMain.handle('bridge:setLightbarEnabled', (_event, value: boolean) => service.setLightbarEnabled(value));
   ipcMain.handle('bridge:setLightbarOverrideEnabled', (_event, value: boolean) => (
@@ -1516,9 +1572,11 @@ function registerIpc(service: BridgeService): void {
   ipcMain.handle('bridge:scanAllDrivesForGames', (_event, targetProfile) => (
     service.scanAllDrivesForGames(targetProfile ?? null)
   ));
-  ipcMain.handle('bridge:upsertGameProfile', (_event, profile) => service.upsertGameProfile(profile));
+  ipcMain.handle('bridge:upsertGameProfile', (_event, profile) => (
+    service.upsertGameProfile(requireIpcRecord(profile, 'profile') as unknown as Parameters<BridgeService['upsertGameProfile']>[0])
+  ));
   ipcMain.handle('bridge:deleteGameProfile', (_event, profileId: string) => (
-    service.deleteGameProfile(String(profileId))
+    service.deleteGameProfile(requireIpcString(profileId, 'profileId'))
   ));
   ipcMain.handle('bridge:applyGameProfile', (_event, profileId: string | null) => (
     service.applyGameProfile(profileId, 'manual')
@@ -1619,7 +1677,7 @@ function registerIpc(service: BridgeService): void {
     service.updateButtonRemappingProfile(profileId)
   ));
   ipcMain.handle('bridge:renameButtonRemappingProfile', (_event, profileId: string, name: string) => (
-    service.renameButtonRemappingProfile(profileId, name)
+    service.renameButtonRemappingProfile(requireIpcString(profileId, 'profileId'), requireIpcString(name, 'name'))
   ));
   ipcMain.handle('bridge:deleteButtonRemappingProfile', (_event, profileId: string) => (
     service.deleteButtonRemappingProfile(profileId)

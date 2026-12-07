@@ -1218,6 +1218,8 @@ export class MicKeepaliveEngine extends EventEmitter {
     });
 
     this.process = helper;
+    helper.stdin?.on('error', () => undefined);
+    helper.stderr.on('error', () => undefined);
     helper.stderr.on('data', (chunk: Buffer) => {
       this.emit('status', chunk.toString('utf8').trim());
     });

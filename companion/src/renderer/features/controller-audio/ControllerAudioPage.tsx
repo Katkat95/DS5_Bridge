@@ -420,7 +420,11 @@ export function ControllerAudioPage({
               Stop Test
             </button>
             <div className="feature-status test-status audio-test-status">
-              <span className={`status-badge ${activeAudioTestStatusTone}`} title={activeAudioTestStatusLabel}>
+              <span
+                className={`status-badge ${activeAudioTestStatusTone}`}
+                role={activeAudioTestStatusTone === 'bad' ? 'alert' : 'status'}
+                title={activeAudioTestStatusLabel}
+              >
                 <span className={`dot ${activeAudioTestStatusTone}`} />
                 <strong>{activeAudioTestStatusLabel}</strong>
               </span>

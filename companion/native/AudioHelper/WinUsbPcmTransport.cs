@@ -85,33 +85,41 @@ sealed class WinUsbPcmTransport : IDisposable
         isoBuffer = new byte[IsoTransferCount * isoTransferBytes];
         isoPacketDescriptors = new UsbdIsoPacketDescriptor[IsoTransferCount * isoPacketsPerTransfer];
         isoOverlapped = new OverlappedNative[IsoTransferCount];
-        isoBufferPin = GCHandle.Alloc(isoBuffer, GCHandleType.Pinned);
-        isoPacketDescriptorPin = GCHandle.Alloc(isoPacketDescriptors, GCHandleType.Pinned);
-        isoOverlappedPin = GCHandle.Alloc(isoOverlapped, GCHandleType.Pinned);
-
-        if (!NativeMethods.WinUsb_RegisterIsochBuffer(
-                winUsbHandle,
-                pipeId,
-                isoBufferPin.AddrOfPinnedObject(),
-                (uint)isoBuffer.Length,
-                out isochBufferHandle))
+        try
         {
-            throw new IOException(
-                $"WinUSB isochronous PCM buffer registration failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
-        }
+            isoBufferPin = GCHandle.Alloc(isoBuffer, GCHandleType.Pinned);
+            isoPacketDescriptorPin = GCHandle.Alloc(isoPacketDescriptors, GCHandleType.Pinned);
+            isoOverlappedPin = GCHandle.Alloc(isoOverlapped, GCHandleType.Pinned);
 
-        for (var index = 0; index < IsoTransferCount; index++)
-        {
-            isoEvents[index] = NativeMethods.CreateEvent(IntPtr.Zero, true, false, null);
-            if (isoEvents[index] == IntPtr.Zero)
+            if (!NativeMethods.WinUsb_RegisterIsochBuffer(
+                    winUsbHandle,
+                    pipeId,
+                    isoBufferPin.AddrOfPinnedObject(),
+                    (uint)isoBuffer.Length,
+                    out isochBufferHandle))
             {
-                throw new IOException($"CreateEvent failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
+                throw new IOException(
+                    $"WinUSB isochronous PCM buffer registration failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
+            }
+
+            for (var index = 0; index < IsoTransferCount; index++)
+            {
+                isoEvents[index] = NativeMethods.CreateEvent(IntPtr.Zero, true, false, null);
+                if (isoEvents[index] == IntPtr.Zero)
+                {
+                    throw new IOException($"CreateEvent failed: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
+                }
+            }
+
+            for (var index = 0; index < IsoTransferCount; index++)
+            {
+                SubmitIsoTransfer(index, index != 0);
             }
         }
-
-        for (var index = 0; index < IsoTransferCount; index++)
+        catch
         {
-            SubmitIsoTransfer(index, index != 0);
+            Dispose();
+            throw;
         }
     }
 

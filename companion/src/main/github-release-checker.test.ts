@@ -128,4 +128,45 @@ describe('github-release-checker', () => {
     expect(info.firmwareAssetName).toBe('DS5-Bridge-Firmware-v1.3.0.uf2');
     expect(info.sha256Expected).toBeNull();
   });
+
+  it('parses UF2 asset version independently from companion release tag', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/releases/latest')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            tag_name: 'v1.2.3',
+            html_url: 'https://github.com/Katkat95/DS5_Bridge/releases/tag/v1.2.3',
+            assets: [
+              {
+                name: 'DS5-Bridge-Firmware-v1.2.2.uf2',
+                browser_download_url: 'https://example.com/DS5-Bridge-Firmware-v1.2.2.uf2',
+                size: 1_200_000
+              },
+              {
+                name: 'DS5-Bridge-Companion-Setup-v1.2.3.exe',
+                browser_download_url: 'https://example.com/DS5-Bridge-Companion-Setup-v1.2.3.exe',
+                size: 50_000_000
+              }
+            ]
+          })
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const info = await checkLatestGitHubRelease({
+      currentVersion: '1.2.2',
+      board: 'pico2w-4mb',
+      allowOnlineCheck: true,
+      fetchImpl: fetchMock as unknown as typeof fetch
+    });
+
+    expect(info.latestVersion).toBe('1.2.3');
+    expect(info.latestFirmwareVersion).toBe('1.2.2');
+    expect(info.updateAvailable).toBe(true);
+    expect(info.firmwareUpdateAvailable).toBe(false);
+    expect(info.companionInstallerUrl).toBe('https://example.com/DS5-Bridge-Companion-Setup-v1.2.3.exe');
+  });
 });

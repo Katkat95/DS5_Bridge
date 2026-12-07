@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using Concentus.Enums;
 using Concentus.Structs;
@@ -12,6 +13,8 @@ using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using NAudio.Wave;
 
+Console.InputEncoding = new UTF8Encoding(false);
+Console.OutputEncoding = new UTF8Encoding(false);
 var options = HelperOptions.Parse(args);
 // Read-only Wake-on-LAN queries: they open no bridge, HID device or audio endpoint.
 if (options.ListPhysicalEthernetAdapters)
@@ -591,7 +594,7 @@ sealed class AudioHelper : IDisposable
     private readonly DS5Bridge.AudioHelper.AcousticDelayBuffer acousticDelayBuffer = new();
     private readonly FrameDumpWriter? frameDump;
     private readonly ManualResetEventSlim stopped = new(false);
-    private readonly Task writerTask;
+    private readonly Task? writerTask;
     private readonly Task? diagnosticsTask;
     private WaveFileWriter? rawCaptureDump;
     private long rawCaptureDumpFrameLimit;
@@ -610,6 +613,7 @@ sealed class AudioHelper : IDisposable
     private AudioClient? directCaptureAudioClient;
     private AudioCaptureClient? directCaptureClient;
     private EventWaitHandle? directCaptureEvent;
+    private CancellationTokenSource? directCaptureCts;
     private WinUsbPcmTransport? bulkPcmTransport;
     private Task? directCaptureTask;
     private Task? bulkPcmTask;
@@ -682,6 +686,9 @@ sealed class AudioHelper : IDisposable
     private float smoothedHapticsGain = 1.0f;
     private float smoothedFilterCoeff = 0.02074f;
     private float smoothedResponsePunch;
+    private int pendingHapticsStateReset;
+    private int pendingTransportDynamicsReset;
+    private int pendingTransportMode = -1;
     private readonly DS5Bridge.AudioHelper.HapticsLinkStateGuard hapticsLinkGuard = new();
     private readonly DS5Bridge.AudioHelper.TransportDynamicsAdapter transportDynamics = new();
     private readonly DS5Bridge.AudioHelper.HapticsVuMeterTelemetry vuMeterTelemetry = new();
@@ -717,7 +724,10 @@ sealed class AudioHelper : IDisposable
             UseVBR = false
         };
         frameDump = FrameDumpWriter.TryCreate(options.FrameDumpPath, options.FrameDumpFrameLimit);
-        writerTask = Task.Run(WriteReports);
+        var reportsDisabled = (options.HapticsOnly && !options.StdoutOnly)
+            || options.CaptureDumpOnly
+            || options.MicKeepaliveOnly;
+        writerTask = reportsDisabled ? null : Task.Run(WriteReports);
         diagnosticsTask = AudioConstants.DiagnosticsEnabled ? Task.Run(WriteDiagnostics) : null;
     }
 
@@ -766,6 +776,8 @@ sealed class AudioHelper : IDisposable
             timerResolutionRaised = false;
         }
         pcmQueue.CompleteAdding();
+        directCaptureCts?.Cancel();
+        bulkPcmTransport?.Dispose();
         try
         {
             directCaptureTask?.Wait(TimeSpan.FromSeconds(1));
@@ -776,23 +788,26 @@ sealed class AudioHelper : IDisposable
         catch (AggregateException)
         {
         }
-        ReleaseWasapiComInterfaces();
-        directCaptureEvent?.Dispose();
-        hidStream?.Dispose();
-        frameDump?.Dispose();
-        rawCaptureDump?.Dispose();
-        bulkPcmTransport?.Dispose();
-        bridgeTransport?.Dispose();
-        enumerator?.Dispose();
         reportQueue.CompleteAdding();
         try
         {
-            writerTask.Wait(TimeSpan.FromSeconds(1));
+            writerTask?.Wait(TimeSpan.FromSeconds(1));
             diagnosticsTask?.Wait(TimeSpan.FromSeconds(1));
         }
         catch (AggregateException)
         {
         }
+        UnregisterEndpointNotifications();
+        ReleaseWasapiComInterfaces();
+        directCaptureEvent?.Dispose();
+        directCaptureEvent = null;
+        directCaptureCts?.Dispose();
+        directCaptureCts = null;
+        hidStream?.Dispose();
+        frameDump?.Dispose();
+        rawCaptureDump?.Dispose();
+        bridgeTransport?.Dispose();
+        enumerator?.Dispose();
         reportQueue.Dispose();
         pcmQueue.Dispose();
         stopped.Dispose();
@@ -949,6 +964,10 @@ sealed class AudioHelper : IDisposable
         micCapture.DataAvailable += OnMicDataAvailable;
         micCapture.RecordingStopped += (_, eventArgs) =>
         {
+            if (powerModeCoordinator.IsSuspended)
+            {
+                return;
+            }
             if (eventArgs.Exception is not null)
             {
                 Console.Error.WriteLine($"error: mic keepalive stopped: {eventArgs.Exception.Message}");
@@ -1061,8 +1080,8 @@ sealed class AudioHelper : IDisposable
             $"status: audio-capture-format source=system-haptics-mirror device='{EscapeStatusValue(sourceName)}' target='{EscapeStatusValue(targetName)}' sampleRate={captureFormat.SampleRate} channels={captureFormat.Channels} bits={captureFormat.BitsPerSample} encoding={captureFormat.Encoding} targetRate={targetFormat.SampleRate} targetChannels={targetFormat.Channels} targetBits={targetFormat.BitsPerSample} targetEncoding={targetFormat.Encoding} bufferMs={AudioConstants.WasapiBufferMilliseconds} engineBufferFrames={directCaptureAudioClient.BufferSize}");
         StartRawCaptureDump(captureFormat);
 
-        pcmEncoderTask = Task.Run(ProcessQueuedPcm);
-        directCaptureTask = Task.Run(() => RunDirectRawPcmCapture(captureFormat));
+        EnsurePcmEncoderStarted();
+        StartDirectCaptureLoop(captureFormat);
         directCaptureAudioClient.Start();
         Console.Error.WriteLine("status: recording-started");
     }
@@ -1113,8 +1132,8 @@ sealed class AudioHelper : IDisposable
                 $"status: audio-capture-format source=app-session device='{EscapeStatusValue(selectedSession.DisplayName)}' processId={selectedSession.ProcessId} processPath='{EscapeStatusValue(selectedSession.ProcessPath ?? "")}' target='{EscapeStatusValue(targetName)}' sampleRate={captureFormat.SampleRate} channels={captureFormat.Channels} bits={captureFormat.BitsPerSample} encoding={captureFormat.Encoding} targetRate={targetFormat.SampleRate} targetChannels={targetFormat.Channels} targetBits={targetFormat.BitsPerSample} targetEncoding={targetFormat.Encoding} bufferMs={AudioConstants.ProcessLoopbackBufferMilliseconds} engineBufferFrames={directCaptureAudioClient.BufferSize}");
             StartRawCaptureDump(captureFormat);
 
-            pcmEncoderTask = Task.Run(ProcessQueuedPcm);
-            directCaptureTask = Task.Run(() => RunDirectRawPcmCapture(captureFormat));
+            EnsurePcmEncoderStarted();
+            StartDirectCaptureLoop(captureFormat);
             appSessionMonitorTask = Task.Run(() => MonitorAppSessionProcess(selectedSession.ProcessId));
             directCaptureAudioClient.Start();
             Console.Error.WriteLine("status: recording-started");
@@ -1299,8 +1318,8 @@ sealed class AudioHelper : IDisposable
             $"status: audio-capture-format source={options.SourceArgument} device='{device.FriendlyName}' sampleRate={format.SampleRate} channels={format.Channels} bits={format.BitsPerSample} encoding={format.Encoding} bufferMs={AudioConstants.RawPcmCaptureBufferMilliseconds} engineBufferFrames={directCaptureAudioClient.BufferSize}");
         StartRawCaptureDump(format);
 
-        pcmEncoderTask = Task.Run(ProcessQueuedPcm);
-        directCaptureTask = Task.Run(() => RunDirectRawPcmCapture(format));
+        EnsurePcmEncoderStarted();
+        StartDirectCaptureLoop(format);
         directCaptureAudioClient.Start();
     }
 
@@ -1315,8 +1334,25 @@ sealed class AudioHelper : IDisposable
             $"status: audio-capture-format source={options.SourceArgument} device='{WinUsbPcmTransport.FriendlyName}' sampleRate={format.SampleRate} channels={format.Channels} bits={format.BitsPerSample} encoding={format.Encoding} transport={bulkPcmTransport.TransportName} {bulkPcmTransport.TransportDetails}");
         StartRawCaptureDump(format);
 
-        pcmEncoderTask = Task.Run(ProcessQueuedPcm);
+        EnsurePcmEncoderStarted();
         bulkPcmTask = Task.Run(() => RunBulkPcmCapture(format));
+    }
+
+    private void EnsurePcmEncoderStarted()
+    {
+        if (pcmEncoderTask is null || pcmEncoderTask.IsCompleted)
+        {
+            pcmEncoderTask = Task.Run(ProcessQueuedPcm);
+        }
+    }
+
+    private void StartDirectCaptureLoop(WaveFormat format)
+    {
+        directCaptureCts?.Cancel();
+        directCaptureCts?.Dispose();
+        var sessionCts = new CancellationTokenSource();
+        directCaptureCts = sessionCts;
+        directCaptureTask = Task.Run(() => RunDirectRawPcmCapture(format, sessionCts.Token));
     }
 
     private void RunBulkPcmCapture(WaveFormat format)
@@ -1435,7 +1471,7 @@ sealed class AudioHelper : IDisposable
         return clone;
     }
 
-    private void RunDirectRawPcmCapture(WaveFormat format)
+    private void RunDirectRawPcmCapture(WaveFormat format, CancellationToken sessionToken)
     {
         try
         {
@@ -1448,11 +1484,11 @@ sealed class AudioHelper : IDisposable
                 throw new InvalidOperationException("Raw PCM capture was not initialized.");
             }
 
-            var waitHandles = new WaitHandle[] { stopped.WaitHandle, wakeEvent };
-            while (!stopped.IsSet)
+            var waitHandles = new WaitHandle[] { stopped.WaitHandle, sessionToken.WaitHandle, wakeEvent };
+            while (!stopped.IsSet && !sessionToken.IsCancellationRequested)
             {
                 var signaled = WaitHandle.WaitAny(waitHandles, 1000);
-                if (signaled == 0)
+                if (signaled == 0 || signaled == 1)
                 {
                     break;
                 }
@@ -1500,12 +1536,20 @@ sealed class AudioHelper : IDisposable
             return;
         }
 
+        directCaptureCts?.Cancel();
         try { capture?.StopRecording(); } catch { }
         try { directCaptureAudioClient?.Stop(); } catch { }
         try { hapticsMirrorOutput?.Stop(); } catch { }
         try { micCapture?.StopRecording(); } catch { }
+        try { directCaptureTask?.Wait(TimeSpan.FromMilliseconds(500)); } catch { }
+        directCaptureTask = null;
+        directCaptureEvent?.Dispose();
+        directCaptureEvent = null;
+        directCaptureCts?.Dispose();
+        directCaptureCts = null;
         audioHealthTelemetry.SetSessionState(DS5Bridge.AudioHelper.AudioSessionHealthState.Suspended);
         ResetDspStateOnSilence();
+        UnregisterEndpointNotifications();
         ReleaseWasapiComInterfaces();
         DS5Bridge.AudioHelper.WasapiAutoRebindStateMachine.ReleaseComInterface(ref enumerator);
     }
@@ -1586,14 +1630,11 @@ sealed class AudioHelper : IDisposable
 
     private void EnqueuePcmChunk(PcmCaptureChunk chunk)
     {
-        while (!pcmQueue.IsAddingCompleted && !pcmQueue.TryAdd(chunk))
+        if (pcmQueue.IsAddingCompleted || !pcmQueue.TryAdd(chunk))
         {
-            if (!pcmQueue.TryTake(out var dropped))
-            {
-                break;
-            }
-            dropped.Return();
+            chunk.Return();
             Interlocked.Increment(ref pcmDroppedChunks);
+            return;
         }
 
         Interlocked.Increment(ref pcmQueuedChunks);
@@ -2203,6 +2244,23 @@ sealed class AudioHelper : IDisposable
 
     private (float Left, float Right) ProcessReactiveHapticsSample(float left, float right)
     {
+        var pendingMode = Interlocked.Exchange(ref pendingTransportMode, -1);
+        if (pendingMode >= 0)
+        {
+            transportDynamics.SetTransportMode((DS5Bridge.AudioHelper.TransportLinkState)pendingMode);
+        }
+        if (Interlocked.Exchange(ref pendingTransportDynamicsReset, 0) != 0)
+        {
+            transportDynamics.Reset();
+        }
+        if (Interlocked.Exchange(ref pendingHapticsStateReset, 0) != 0)
+        {
+            hapticsFilterLeft = 0;
+            hapticsFilterRight = 0;
+            hapticsEnvelopeLeft = 0;
+            hapticsEnvelopeRight = 0;
+            hapticsGate = 0;
+        }
         if (!hapticsLinkGuard.IsLinkAvailable)
         {
             return (0.0f, 0.0f);
@@ -2335,31 +2393,12 @@ sealed class AudioHelper : IDisposable
         var frame = reportFramePool.Rent();
         Buffer.BlockCopy(report, 0, frame, 0, frame.Length);
         frameDump?.WriteFrame(frame);
-        while (reportQueue.Count >= AudioConstants.MaxBufferedReports)
-        {
-            if (!reportQueue.TryTake(out var dropped))
-            {
-                break;
-            }
-            reportFramePool.Return(dropped);
-            if (AudioConstants.DiagnosticsEnabled)
-            {
-                droppedReports++;
-            }
-        }
         if (!reportQueue.TryAdd(frame))
         {
-            if (reportQueue.TryTake(out var dropped))
-            {
-                reportFramePool.Return(dropped);
-            }
+            reportFramePool.Return(frame);
             if (AudioConstants.DiagnosticsEnabled)
             {
-                droppedReports++;
-            }
-            if (!reportQueue.TryAdd(frame))
-            {
-                reportFramePool.Return(frame);
+                Interlocked.Increment(ref droppedReports);
             }
         }
     }
@@ -2430,11 +2469,7 @@ sealed class AudioHelper : IDisposable
             Volatile.Write(ref hapticsResponse, HelperOptions.ParseHapticsResponse(parts[3]));
             Volatile.Write(ref hapticsAttack, parts.Length > 4 ? HelperOptions.ParseHapticsAttack(parts[4]) : 1);
             Volatile.Write(ref hapticsRelease, parts.Length > 5 ? HelperOptions.ParseHapticsRelease(parts[5]) : 1);
-            hapticsFilterLeft = 0;
-            hapticsFilterRight = 0;
-            hapticsEnvelopeLeft = 0;
-            hapticsEnvelopeRight = 0;
-            hapticsGate = 0;
+            Interlocked.Exchange(ref pendingHapticsStateReset, 1);
             hapticsFadeRamp.BeginProfileTransition();
             return;
         }
@@ -2451,11 +2486,7 @@ sealed class AudioHelper : IDisposable
                 Volatile.Write(ref hapticsAttack, p.Attack);
                 Volatile.Write(ref hapticsRelease, p.Release);
                 acousticDelayBuffer.SetDelayMs(p.AcousticDelayMs);
-                hapticsFilterLeft = 0;
-                hapticsFilterRight = 0;
-                hapticsEnvelopeLeft = 0;
-                hapticsEnvelopeRight = 0;
-                hapticsGate = 0;
+                Interlocked.Exchange(ref pendingHapticsStateReset, 1);
                 hapticsFadeRamp.BeginProfileTransition();
             }
             return;
@@ -2483,17 +2514,13 @@ sealed class AudioHelper : IDisposable
             && string.Equals(parts[0], "link-state", StringComparison.OrdinalIgnoreCase)
             && DS5Bridge.AudioHelper.HapticsLinkStateGuard.TryParse(parts[1], out var parsedLinkState))
         {
-            transportDynamics.SetTransportMode(parsedLinkState);
+            Interlocked.Exchange(ref pendingTransportMode, (int)parsedLinkState);
             var action = hapticsLinkGuard.UpdateLinkState(parsedLinkState);
             if (action == DS5Bridge.AudioHelper.LinkTransitionAction.StopImmediate)
             {
                 hapticsFadeRamp.ResetImmediate(active: false);
-                transportDynamics.Reset();
-                hapticsFilterLeft = 0;
-                hapticsFilterRight = 0;
-                hapticsEnvelopeLeft = 0;
-                hapticsEnvelopeRight = 0;
-                hapticsGate = 0;
+                Interlocked.Exchange(ref pendingTransportDynamicsReset, 1);
+                Interlocked.Exchange(ref pendingHapticsStateReset, 1);
             }
             else if (action == DS5Bridge.AudioHelper.LinkTransitionAction.ResumeFadeIn)
             {
@@ -2644,6 +2671,15 @@ sealed class AudioHelper : IDisposable
                     }
                     nextWriteTicks = stopwatch.ElapsedTicks;
                     needsPrebuffer = false;
+                }
+
+                while (reportQueue.Count > AudioConstants.MaxBufferedReports && reportQueue.TryTake(out var dropped))
+                {
+                    reportFramePool.Return(dropped);
+                    if (AudioConstants.DiagnosticsEnabled)
+                    {
+                        Interlocked.Increment(ref droppedReports);
+                    }
                 }
 
                 if (!reportQueue.TryTake(out var frame, AudioConstants.WriterTakeTimeoutMilliseconds))
@@ -2964,7 +3000,7 @@ sealed class AudioHelper : IDisposable
         {
             var peak = Interlocked.Exchange(ref peakSamplePermille, 0);
             var micPeak = Interlocked.Exchange(ref micPeakPermille, 0);
-            var writerState = writerTask.IsFaulted ? "faulted" : writerTask.IsCompleted ? "stopped" : "running";
+            var writerState = writerTask is null ? "disabled" : writerTask.IsFaulted ? "faulted" : writerTask.IsCompleted ? "stopped" : "running";
             var encoderState = pcmEncoderTask is null ? "inline" : pcmEncoderTask.IsFaulted ? "faulted" : pcmEncoderTask.IsCompleted ? "stopped" : "running";
             var outputTransport = bridgeTransport is not null ? "winusb" : hidStream is not null ? "hid" : "stdout";
             var gcDelta = gcSessionMonitor.SampleDelta();

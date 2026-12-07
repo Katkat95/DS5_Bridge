@@ -2212,6 +2212,7 @@ static void send_lightbar_color_report(uint8_t red, uint8_t green, uint8_t blue,
     report[3 + 44] = scale_lightbar_channel(red, clamped_brightness);
     report[3 + 45] = scale_lightbar_channel(green, clamped_brightness);
     report[3 + 46] = scale_lightbar_channel(blue, clamped_brightness);
+    apply_player_led_policy_to_payload(report + 3, DS_OUTPUT_REPORT_COMMON_SIZE);
     bt_write(report, sizeof(report));
 }
 
@@ -2270,7 +2271,6 @@ void bt_set_player_led_enabled(bool enabled) {
         return;
     }
     enqueue_feedback_state_output(report, sizeof(report), OutputReasonStateOnly);
-    bt_write(report, sizeof(report));
 }
 
 void bt_set_mute_led(bool enabled) {

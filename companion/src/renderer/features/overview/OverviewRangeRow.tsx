@@ -37,6 +37,7 @@ export function OverviewRangeRow({
       <div className="overview-range-control">
         <input
           type="range"
+          aria-label={label}
           min="0"
           max={max}
           step={step}

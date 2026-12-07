@@ -95,6 +95,9 @@ export class KeyboardInputHelper implements KeyboardInputPort {
         : new Error(typeof message.error === 'string' ? message.error : 'The key press failed.'));
     });
     helper.stderr.on('data', () => undefined);
+    helper.stdin.on('error', (error: Error) => this.helperGone(helper, error));
+    helper.stdout.on('error', () => undefined);
+    helper.stderr.on('error', () => undefined);
     helper.on('error', (error: Error) => this.helperGone(helper, error));
     helper.on('exit', () => this.helperGone(helper, new Error('The keyboard helper exited.')));
     return helper;

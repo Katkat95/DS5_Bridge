@@ -262,14 +262,14 @@ static float audio_reactive_haptics_output_ramp = 0.0f;
 static volatile bool duplex_requested = true;
 static uint32_t mic_packets_received = 0;
 static std::atomic<uint32_t> mic_packets_dropped{0};
-static uint32_t mic_decode_success = 0;
-static uint32_t mic_decode_fail = 0;
+static std::atomic<uint32_t> mic_decode_success{0};
+static std::atomic<uint32_t> mic_decode_fail{0};
 static uint32_t mic_usb_write_success = 0;
 static uint32_t mic_usb_write_short = 0;
 static uint32_t mic_plc_count = 0;
-static uint16_t mic_last_decoded_samples = 0;
+static std::atomic<uint16_t> mic_last_decoded_samples{0};
 static uint16_t mic_last_written_bytes = 0;
-static uint16_t mic_peak_permille = 0;
+static std::atomic<uint16_t> mic_peak_permille{0};
 static volatile bool mic_usb_playout_started = false;
 static volatile uint8_t mic_output_volume_percent = 100;
 static volatile bool mic_output_muted = false;
@@ -281,7 +281,7 @@ static bool controller_mic_state_control_mute_led = false;
 static bool controller_mic_state_mute_led = false;
 static uint32_t mic_next_plc_us = 0;
 static uint32_t mic_usb_conceal_count = 0;
-static uint32_t mic_decode_empty_since_us = 0;
+static audio_raw_element core0_speaker_block_element{};
 static volatile uint32_t mic_usb_buffered_bytes = 0;
 static bool mic_usb_fifo_threshold_configured = false;
 
@@ -886,7 +886,6 @@ static void clear_mic_queues() {
     }
     mic_usb_playout_started = false;
     mic_next_plc_us = 0;
-    mic_decode_empty_since_us = 0;
     mic_usb_buffered_bytes = 0;
     mic_usb_fifo_threshold_configured = false;
 }
@@ -1049,8 +1048,6 @@ void audio_handle_controller_disconnect() {
     speaker_route_active = false;
     speaker_route_headset = false;
     last_audio_us = 0;
-    last_nonzero_speaker_audio_us = 0;
-    auto_audio_off_active = false;
     last_nonzero_speaker_audio_us = 0;
     auto_audio_off_active = false;
 }
@@ -1753,15 +1750,15 @@ void audio_get_status(audio_status *status) {
     status->headset_audio_route = speaker_route_active && speaker_route_headset;
     status->mic_packets_received = mic_packets_received;
     status->mic_packets_dropped = mic_packets_dropped.load(std::memory_order_relaxed);
-    status->mic_decode_success = mic_decode_success;
-    status->mic_decode_fail = mic_decode_fail;
+    status->mic_decode_success = mic_decode_success.load(std::memory_order_relaxed);
+    status->mic_decode_fail = mic_decode_fail.load(std::memory_order_relaxed);
     status->mic_usb_write_success = mic_usb_write_success;
     status->mic_usb_write_short = mic_usb_write_short;
     status->mic_usb_conceal_count = mic_usb_conceal_count;
     status->mic_plc_count = mic_plc_count;
-    status->mic_last_decoded_samples = mic_last_decoded_samples;
+    status->mic_last_decoded_samples = mic_last_decoded_samples.load(std::memory_order_relaxed);
     status->mic_last_written_bytes = mic_last_written_bytes;
-    status->mic_peak_permille = mic_peak_permille;
+    status->mic_peak_permille = mic_peak_permille.load(std::memory_order_relaxed);
     status->mic_usb_streaming = usb_mic_streaming_active();
 }
 
@@ -1948,9 +1945,9 @@ static bool __not_in_flash_func(process_usb_audio_packet)() {
             audio_buf[audio_buf_pos++] = static_cast<float>(speaker_r) / 32768.0f * speaker_gain;
         }
         if (audio_buf_pos == 512 * 2) {
-            static audio_raw_element element{};
-            memcpy(element.data,audio_buf,512 * 2 * 4);
-            element.generation = audio_stream_generation;
+            core0_speaker_block_element = {};
+            memcpy(core0_speaker_block_element.data,audio_buf,512 * 2 * 4);
+            core0_speaker_block_element.generation = audio_stream_generation;
             if (queue_is_full(&audio_fifo)){
                 audio_debug_log(
                     AudioDebugAudioFifoDrop,
@@ -1962,7 +1959,7 @@ static bool __not_in_flash_func(process_usb_audio_packet)() {
                 );
                 audio_fifo.try_remove(nullptr);
             }
-            if (!queue_try_add(&audio_fifo,&element)) {
+            if (!queue_try_add(&audio_fifo,&core0_speaker_block_element)) {
                 audio_debug_log(
                     AudioDebugAudioFifoAddFail,
                     clamp_debug_u8(queue_get_level(&audio_fifo)),
@@ -2026,13 +2023,12 @@ static void discard_usb_audio_packets(uint8_t max_reads) {
 }
 
 static void queue_silent_speaker_block() {
-    static audio_raw_element element{};
-    element = {};
-    element.generation = audio_stream_generation;
+    core0_speaker_block_element = {};
+    core0_speaker_block_element.generation = audio_stream_generation;
     if (queue_is_full(&audio_fifo)) {
         audio_fifo.try_remove(nullptr);
     }
-    (void)queue_try_add(&audio_fifo, &element);
+    (void)queue_try_add(&audio_fifo, &core0_speaker_block_element);
 }
 
 static void process_idle_speaker_silence_preroll(uint32_t now) {
@@ -2474,10 +2470,10 @@ static bool queue_mic_decoded_samples(
     decoded.len = static_cast<uint16_t>(frames * usb_channels * sizeof(int16_t));
     decoded.generation = generation;
     if (count_packet_decode) {
-        mic_decode_success++;
+        mic_decode_success.fetch_add(1, std::memory_order_relaxed);
     }
-    mic_last_decoded_samples = static_cast<uint16_t>(decoded_samples);
-    mic_peak_permille = static_cast<uint16_t>(std::min<uint32_t>((peak * 1000U) / 32768U, 1000U));
+    mic_last_decoded_samples.store(static_cast<uint16_t>(decoded_samples), std::memory_order_relaxed);
+    mic_peak_permille.store(static_cast<uint16_t>(std::min<uint32_t>((peak * 1000U) / 32768U, 1000U)), std::memory_order_relaxed);
     if (queue_is_full(&mic_decode_fifo)) {
         mic_decode_fifo.try_remove(nullptr);
         const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
@@ -2525,21 +2521,19 @@ static bool __not_in_flash_func(core1_process_mic)() {
         false
     );
     if (decoded_samples <= 0) {
-        mic_decode_fail++;
-        mic_last_decoded_samples = 0;
+        mic_decode_fail.fetch_add(1, std::memory_order_relaxed);
+        mic_last_decoded_samples.store(0, std::memory_order_relaxed);
         const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
         audio_debug_log(AudioDebugMicPacket, 0, clamp_debug_u8(decoded_samples < 0 ? -decoded_samples : decoded_samples), clamp_debug_u8(dropped), 0, 0);
         return true;
     }
 
-    if (queue_mic_decoded_samples(
+    (void)queue_mic_decoded_samples(
         decoded_mono,
         decoded_samples,
         true,
         mic_packet.generation
-    )) {
-        mic_decode_empty_since_us = 0;
-    }
+    );
     return true;
 }
 

@@ -14,8 +14,10 @@ export interface GitHubReleaseAsset {
 
 export interface ReleaseUpdateInfo {
   latestVersion: string;
+  latestFirmwareVersion?: string | null;
   currentVersion: string;
   updateAvailable: boolean;
+  firmwareUpdateAvailable?: boolean;
   offlineMode: boolean;
   offlineMessage: string | null;
   releaseUrl: string;
@@ -23,6 +25,11 @@ export interface ReleaseUpdateInfo {
   firmwareUf2Url: string | null;
   firmwareAssetName: string | null;
   sha256Expected: string | null;
+}
+
+export function parseFirmwareVersionFromAssetName(assetName: string): string | null {
+  const match = /^DS5-Bridge-Firmware-(?:Waveshare-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.uf2$/i.exec(assetName.trim());
+  return match ? match[1] : null;
 }
 
 export function verifyBufferSha256(bytes: Buffer | Uint8Array, expectedHex: string): boolean {
@@ -91,8 +98,10 @@ export async function checkLatestGitHubRelease(options: {
   if (offline) {
     return {
       latestVersion: options.currentVersion,
+      latestFirmwareVersion: null,
       currentVersion: options.currentVersion,
       updateAvailable: false,
+      firmwareUpdateAvailable: false,
       offlineMode: true,
       offlineMessage: options.strictlyOfflineMode ? 'Strictly offline mode is enabled.' : null,
       releaseUrl: '',
@@ -113,8 +122,10 @@ export async function checkLatestGitHubRelease(options: {
     if (!response.ok) {
       return {
         latestVersion: options.currentVersion,
+        latestFirmwareVersion: null,
         currentVersion: options.currentVersion,
         updateAvailable: false,
+        firmwareUpdateAvailable: false,
         offlineMode: false,
         offlineMessage: `Release check failed (HTTP ${response.status}).`,
         releaseUrl: '',
@@ -135,7 +146,17 @@ export async function checkLatestGitHubRelease(options: {
     const isIgnored = options.ignoredVersion ? latestVersion === options.ignoredVersion : false;
     const assets = Array.isArray(data.assets) ? data.assets : [];
     const uf2Asset = selectBoardFirmwareAsset(assets, options.board);
-    const zipOrExe = assets.find((a) => /\.(zip|exe)$/i.test(a.name)) ?? null;
+    const parsedFirmwareVersion = uf2Asset ? parseFirmwareVersionFromAssetName(uf2Asset.name) : null;
+    const latestFirmwareVersion = uf2Asset ? (parsedFirmwareVersion ?? latestVersion) : null;
+    const isFirmwareNewer = uf2Asset !== null && latestFirmwareVersion !== null
+      && compareSemver(latestFirmwareVersion, options.currentVersion) > 0;
+    const isFirmwareIgnored = options.ignoredVersion
+      ? (latestFirmwareVersion === options.ignoredVersion || isIgnored)
+      : false;
+    const zipOrExe = assets.find((a) => /setup.*\.exe$/i.test(a.name))
+      ?? assets.find((a) => /\.exe$/i.test(a.name))
+      ?? assets.find((a) => /\.zip$/i.test(a.name))
+      ?? null;
 
     let sha256Expected: string | null = null;
     if (uf2Asset) {
@@ -157,8 +178,10 @@ export async function checkLatestGitHubRelease(options: {
 
     return {
       latestVersion,
+      latestFirmwareVersion,
       currentVersion: options.currentVersion,
       updateAvailable: isNewer && !isIgnored,
+      firmwareUpdateAvailable: isFirmwareNewer && !isFirmwareIgnored,
       offlineMode: false,
       offlineMessage: null,
       releaseUrl: data.html_url ?? '',
@@ -170,8 +193,10 @@ export async function checkLatestGitHubRelease(options: {
   } catch {
     return {
       latestVersion: options.currentVersion,
+      latestFirmwareVersion: null,
       currentVersion: options.currentVersion,
       updateAvailable: false,
+      firmwareUpdateAvailable: false,
       offlineMode: true,
       offlineMessage: 'Unable to reach GitHub Releases (offline or 5 s timeout).',
       releaseUrl: '',

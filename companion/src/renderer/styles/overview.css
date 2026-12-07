@@ -506,7 +506,7 @@
 
 .overview-slider-row {
   display: grid;
-  grid-template-columns: 68px minmax(0, 1fr) 48px;
+  grid-template-columns: minmax(88px, 116px) minmax(0, 1fr) 48px;
   align-items: center;
   gap: 12px;
   color: var(--text-secondary);
@@ -514,6 +514,8 @@
 
 .overview-slider-row span {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--font-size-subtitle);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;

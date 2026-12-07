@@ -81,7 +81,8 @@ export async function runOneClickPicoFirmwareUpdate(
       message: info.offlineMessage
     };
   }
-  if (!info.updateAvailable) {
+  const hasFirmwareUpdate = info.firmwareUpdateAvailable ?? info.updateAvailable;
+  if (!hasFirmwareUpdate) {
     return {
       ok: true,
       action: 'one-click-update',
@@ -112,5 +113,6 @@ export async function runOneClickPicoFirmwareUpdate(
     boardTarget,
     adapter.getFirmwareUpdateOptions()
   );
-  return adapter.waitForPostFlashReconnect(info.latestVersion, boardTarget);
+  const expectedVersion = info.latestFirmwareVersion ?? info.latestVersion;
+  return adapter.waitForPostFlashReconnect(expectedVersion, boardTarget);
 }

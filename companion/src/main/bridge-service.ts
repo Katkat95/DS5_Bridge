@@ -1343,7 +1343,11 @@ export class BridgeService extends EventEmitter {
   private pollTimer: NodeJS.Timeout | null = null;
   private hostPersonaTransitionPollTimer: NodeJS.Timeout | null = null;
   private pollInFlight = false;
+  private pollInFlightPromise: Promise<void> | null = null;
   private pollAgainRequested = false;
+  private openDevicePromise: Promise<WinUsbCompanionTransport | null> | null = null;
+  private postFlashReconnectActive = false;
+  private stopped = false;
   private shortcutPollTimer: NodeJS.Timeout | null = null;
   private shortcutPollInFlight = false;
   private stickInputPreviewLeaseUntil = 0;
@@ -1608,6 +1612,7 @@ export class BridgeService extends EventEmitter {
   }
 
   start(): void {
+    this.stopped = false;
     this.runPoll();
     this.pollTimer = setInterval(() => {
       this.runPoll();
@@ -1626,6 +1631,7 @@ export class BridgeService extends EventEmitter {
   }
 
   async stop(): Promise<void> {
+    this.stopped = true;
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
@@ -1639,6 +1645,8 @@ export class BridgeService extends EventEmitter {
       clearInterval(this.gameProcessPollTimer);
       this.gameProcessPollTimer = null;
     }
+
+    await this.pollInFlightPromise?.catch(() => undefined);
 
     // A running Wake-on-LAN change stops at its next step; the firmware owns
     // the radio teardown and drops unsaved staging on its own deadline.
@@ -1818,23 +1826,48 @@ export class BridgeService extends EventEmitter {
     this.systemAudioHapticsEngine.setLinkState?.(this.currentAudioHelperLinkState());
   }
 
-  private runPoll(): void {
+  private runPoll(options: { ignorePause?: boolean; forceCensusRefresh?: boolean } = {}): void {
+    if (this.stopped) {
+      return;
+    }
     if (this.pollInFlight) {
       this.pollAgainRequested = true;
       return;
     }
     this.pollInFlight = true;
-    this.poll()
+    const promise = this.poll(options)
       .catch((error) => this.publishError(error))
       .finally(() => {
         this.pollInFlight = false;
-        if (this.pollAgainRequested && this.pollTimer) {
+        if (this.pollInFlightPromise === promise) {
+          this.pollInFlightPromise = null;
+        }
+        if (!this.stopped && this.pollAgainRequested && this.pollTimer) {
           this.pollAgainRequested = false;
           this.runPoll();
         } else {
           this.pollAgainRequested = false;
         }
       });
+    this.pollInFlightPromise = promise;
+  }
+
+  private async waitForPollCycle(options: { ignorePause?: boolean; forceCensusRefresh?: boolean } = {}): Promise<void> {
+    if (this.stopped) {
+      return;
+    }
+    if (this.pollInFlightPromise) {
+      await this.pollInFlightPromise.catch(() => undefined);
+    }
+    if (this.stopped) {
+      return;
+    }
+    if (!this.pollInFlightPromise) {
+      this.runPoll(options);
+    }
+    if (this.pollInFlightPromise) {
+      await this.pollInFlightPromise.catch(() => undefined);
+    }
   }
 
   private runShortcutPoll(): void {
@@ -3442,79 +3475,94 @@ export class BridgeService extends EventEmitter {
     expectedBoardTarget: BridgeBoardTarget,
     options: { timeoutMs?: number; pollMs?: number } = {}
   ): Promise<PicoFirmwareActionResult> {
-    const timeoutMs = options.timeoutMs ?? 20000;
+    const timeoutMs = options.timeoutMs ?? 40000;
     const pollMs = options.pollMs ?? 500;
     const deadline = Date.now() + timeoutMs;
 
-    while (true) {
-      await this.poll().catch(() => undefined);
-      const snapshot = this.getSnapshot();
-      const status = snapshot.status;
-      if (snapshot.state === 'connected' && status) {
-        const rolledBack = Boolean(
-          status.rollbackState?.priorRollback
-          || (snapshot.diagnostics.resetEvidence?.watchdogReset && status.firmwareVersion !== expectedVersion)
-        );
-        if (rolledBack) {
+    this.postFlashReconnectActive = true;
+    try {
+      while (true) {
+        if (this.stopped) {
           return {
             ok: false,
             action: 'one-click-update',
-            firmwareVersion: status.firmwareVersion,
-            boardTarget: status.boardTarget,
-            activeSlot: status.activeSlot ?? null,
-            rolledBack: true,
-            message: `Firmware update rolled back automatically; bridge booted on v${status.firmwareVersion}.`
+            firmwareVersion: null,
+            boardTarget: null,
+            message: 'Bridge service stopped while waiting for post-flash reconnect.'
           };
         }
-        if (status.firmwareVersion === expectedVersion) {
-          if (status.boardTarget !== null && status.boardTarget !== expectedBoardTarget) {
+
+        await this.waitForPollCycle({ ignorePause: true, forceCensusRefresh: true });
+        const snapshot = this.getSnapshot();
+        const status = snapshot.status;
+        if (snapshot.state === 'connected' && status) {
+          const rolledBack = Boolean(
+            status.rollbackState?.priorRollback
+            || (snapshot.diagnostics.resetEvidence?.watchdogReset && status.firmwareVersion !== expectedVersion)
+          );
+          if (rolledBack) {
             return {
               ok: false,
               action: 'one-click-update',
               firmwareVersion: status.firmwareVersion,
               boardTarget: status.boardTarget,
               activeSlot: status.activeSlot ?? null,
-              message: `Bridge reconnected as ${status.boardTarget} instead of ${expectedBoardTarget}.`
+              rolledBack: true,
+              message: `Firmware update rolled back automatically; bridge booted on v${status.firmwareVersion}.`
             };
           }
-          const slotSuffix = status.activeSlot ? ` (Slot ${status.activeSlot})` : '';
-          return {
-            ok: true,
-            action: 'one-click-update',
-            firmwareVersion: status.firmwareVersion,
-            boardTarget: status.boardTarget,
-            activeSlot: status.activeSlot ?? null,
-            message: `Firmware updated to v${status.firmwareVersion}${slotSuffix}.`
-          };
+          if (status.firmwareVersion === expectedVersion) {
+            if (status.boardTarget !== null && status.boardTarget !== expectedBoardTarget) {
+              return {
+                ok: false,
+                action: 'one-click-update',
+                firmwareVersion: status.firmwareVersion,
+                boardTarget: status.boardTarget,
+                activeSlot: status.activeSlot ?? null,
+                message: `Bridge reconnected as ${status.boardTarget} instead of ${expectedBoardTarget}.`
+              };
+            }
+            const slotSuffix = status.activeSlot ? ` (Slot ${status.activeSlot})` : '';
+            return {
+              ok: true,
+              action: 'one-click-update',
+              firmwareVersion: status.firmwareVersion,
+              boardTarget: status.boardTarget,
+              activeSlot: status.activeSlot ?? null,
+              message: `Firmware updated to v${status.firmwareVersion}${slotSuffix}.`
+            };
+          }
         }
-      }
 
-      if (Date.now() >= deadline) {
-        const finalSnapshot = this.getSnapshot();
-        const finalStatus = finalSnapshot.status;
-        if (finalSnapshot.state === 'connected' && finalStatus && finalStatus.firmwareVersion !== expectedVersion) {
+        if (Date.now() >= deadline) {
+          const finalSnapshot = this.getSnapshot();
+          const finalStatus = finalSnapshot.status;
+          if (finalSnapshot.state === 'connected' && finalStatus && finalStatus.firmwareVersion !== expectedVersion) {
+            return {
+              ok: false,
+              action: 'one-click-update',
+              firmwareVersion: finalStatus.firmwareVersion,
+              boardTarget: finalStatus.boardTarget,
+              activeSlot: finalStatus.activeSlot ?? null,
+              rolledBack: true,
+              message: `Bridge reconnected on v${finalStatus.firmwareVersion} instead of v${expectedVersion} (update did not apply or rolled back).`
+            };
+          }
           return {
             ok: false,
             action: 'one-click-update',
-            firmwareVersion: finalStatus.firmwareVersion,
-            boardTarget: finalStatus.boardTarget,
-            activeSlot: finalStatus.activeSlot ?? null,
-            rolledBack: true,
-            message: `Bridge reconnected on v${finalStatus.firmwareVersion} instead of v${expectedVersion} (update did not apply or rolled back).`
+            firmwareVersion: null,
+            boardTarget: null,
+            message: `Firmware was written, but the bridge did not reconnect within ${Math.round(timeoutMs / 1000)} s. Check the Pico LED or replug it.`
           };
         }
-        return {
-          ok: false,
-          action: 'one-click-update',
-          firmwareVersion: null,
-          boardTarget: null,
-          message: `Firmware was written, but the bridge did not reconnect within ${Math.round(timeoutMs / 1000)} s. Check the Pico LED or replug it.`
-        };
-      }
 
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, pollMs);
-      });
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, pollMs);
+        });
+      }
+    } finally {
+      this.postFlashReconnectActive = false;
     }
   }
 
@@ -5323,12 +5371,22 @@ export class BridgeService extends EventEmitter {
     await this.updateSystemAudioHapticsEngine();
   }
 
-  private async poll(): Promise<void> {
-    const now = Date.now();
-    if (now < this.pollPausedUntil) {
+  private async poll(options: { ignorePause?: boolean; forceCensusRefresh?: boolean } = {}): Promise<void> {
+    if (this.stopped) {
       return;
     }
-    await this.refreshBridgeCensusIfDue();
+    const now = Date.now();
+    if (!options.ignorePause && now < this.pollPausedUntil) {
+      return;
+    }
+    if (options.forceCensusRefresh) {
+      await this.refreshBridgeCensus();
+    } else {
+      await this.refreshBridgeCensusIfDue();
+    }
+    if (this.stopped) {
+      return;
+    }
 
     const rawDevices = await this.refreshUnavailableDevices();
     let status: BridgeStatusPayload | null;
@@ -5535,43 +5593,80 @@ export class BridgeService extends EventEmitter {
     }
   }
 
+  private async ensureTransportOpened(): Promise<WinUsbCompanionTransport | null> {
+    if (this.stopped) {
+      return null;
+    }
+    if (this.device) {
+      return this.device;
+    }
+    if (this.openDevicePromise) {
+      return this.openDevicePromise;
+    }
+    const pending = (async (): Promise<WinUsbCompanionTransport | null> => {
+      if (this.stopped || this.device) {
+        return this.device;
+      }
+      const transitionActive = this.isHostPersonaTransitionActive();
+      if (
+        transitionActive
+        && this.bridgeCensusSource.isResident()
+        && Date.now() - this.lastBridgeCensusAt >= HOST_PERSONA_TRANSITION_OPEN_RETRY_MS
+      ) {
+        // The bridge is reattaching as its new persona; look for its new path
+        // now, as Kitsune Input does, not at the next scheduled census.
+        await this.refreshBridgeCensus();
+      }
+      if (this.stopped || this.device) {
+        return this.device;
+      }
+      const devicePath = this.preferredBridgePathForOpen();
+      if (devicePath === null) {
+        return null;
+      }
+      const openedDevice = await WinUsbCompanionTransport.open({
+        retryTimeoutMs: transitionActive ? HOST_PERSONA_TRANSITION_OPEN_RETRY_MS : 0,
+        devicePath
+      });
+      if (this.stopped) {
+        try {
+          openedDevice.close();
+        } catch {
+          // Ignore close races during shutdown.
+        }
+        return null;
+      }
+      this.device = openedDevice;
+      this.deviceOpenGeneration += 1;
+      this.device.on('error', (error: Error) => this.publishError(error));
+      this.device.on('close', () => {
+        void this.handleCompanionTransportClose(openedDevice);
+      });
+      this.devicePath = this.device.path;
+      this.openedDeviceCensusCheckPending = true;
+      this.syncAudioHelperBridgeTarget();
+      this.shortcutFeaturePollRetryAt = 0;
+      this.lastUptimeSeconds = null;
+      this.sessionKey = null;
+      this.sessionPath = null;
+      this.resetStartupReapplyState();
+      return openedDevice;
+    })().finally(() => {
+      if (this.openDevicePromise === pending) {
+        this.openDevicePromise = null;
+      }
+    });
+    this.openDevicePromise = pending;
+    return pending;
+  }
+
   private async openAndReadStatus() {
     try {
-      if (!this.device) {
-        const transitionActive = this.isHostPersonaTransitionActive();
-        if (
-          transitionActive
-          && this.bridgeCensusSource.isResident()
-          && Date.now() - this.lastBridgeCensusAt >= HOST_PERSONA_TRANSITION_OPEN_RETRY_MS
-        ) {
-          // The bridge is reattaching as its new persona; look for its new path
-          // now, as Kitsune Input does, not at the next scheduled census.
-          await this.refreshBridgeCensus();
-        }
-        const devicePath = this.preferredBridgePathForOpen();
-        if (devicePath === null) {
-          return null;
-        }
-        this.device = await WinUsbCompanionTransport.open({
-          retryTimeoutMs: transitionActive ? HOST_PERSONA_TRANSITION_OPEN_RETRY_MS : 0,
-          devicePath
-        });
-        this.deviceOpenGeneration += 1;
-        const openedDevice = this.device;
-        this.device.on('error', (error: Error) => this.publishError(error));
-        this.device.on('close', () => {
-          void this.handleCompanionTransportClose(openedDevice);
-        });
-        this.devicePath = this.device.path;
-        this.openedDeviceCensusCheckPending = true;
-        this.syncAudioHelperBridgeTarget();
-        this.shortcutFeaturePollRetryAt = 0;
-        this.lastUptimeSeconds = null;
-        this.sessionKey = null;
-        this.sessionPath = null;
-        this.resetStartupReapplyState();
+      const opened = await this.ensureTransportOpened();
+      if (!opened) {
+        return null;
       }
-      const rawStatusReport = await this.device.getFeatureReport(REPORT_ID.STATUS, REPORT_LENGTH);
+      const rawStatusReport = await opened.getFeatureReport(REPORT_ID.STATUS, REPORT_LENGTH);
       let status: BridgeStatusPayload;
       try {
         status = parseStatusReport(rawStatusReport);
@@ -6134,7 +6229,7 @@ export class BridgeService extends EventEmitter {
     const selectedUniqueId = settings.selectedBridgeUniqueId;
     const bridges = this.bridgeCensus?.bridges ?? [];
     if (bridges.length === 0 || (!selectedPath && !selectedUniqueId)) {
-      return selectedPath ?? undefined;
+      return this.postFlashReconnectActive ? undefined : (selectedPath ?? undefined);
     }
     // While a persona switch is in flight, a path with another persona's USB
     // IDs is the attachment the bridge is leaving; opening it again only
