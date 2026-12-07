@@ -12,6 +12,14 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## English
 
+### [1.2.4] - 2026-12-07
+
+#### Fixed
+- **Release Checker & Post-Flash Reconnect**: Parsed UF2 firmware versions independently from Companion release tags in `github-release-checker.ts` / `pico-one-click-update.ts` (stopping false update/rollback errors on companion-only releases), serialized `waitForPostFlashReconnect` with `pollInFlight` / `ensureTransportOpened`, forced immediate WinUSB census refresh, bypassed `pollPausedUntil`, and extended reconnect timeout to `40 s`.
+- **Electron Main & Native `AudioHelper` Reliability**: Attached missing `'error'` listeners on helper `stdin`/`stdout`/`stderr` and discovery worker, validated IPC arguments in `main.ts`, replaced blocking startup `spawnSync('powershell.exe')` registry calls with async `spawn`, eliminated producer-side `TryTake` calls on `LockFreeSpscQueue` in `AudioHelper`, fixed sleep/wake (`micCapture.RecordingStopped`, `SuspendWasapiSessions` task/COM cleanup), corrected `AudioHelper.Dispose()` handle teardown order, synchronized DSP control updates, and guarded `WinUsbPcmTransport` constructor cleanup.
+- **RP2350 Firmware & CI**: Made Core 1 → Core 0 microphone telemetry counters `std::atomic`, deduplicated Core 0 static speaker block memory, removed redundant `bt_write` in `bt_set_player_led_enabled`, applied battery LED current limits in `send_lightbar_color_report`, and added `-DENABLE_COMPANION=OFF` verification to `.github/workflows/build.yml`.
+- **UI/UX, Accessibility & French Layout**: Styled `.devices-guided-repairing` cleanly inside `DevicesPage`, fixed French slider label overlap (`overview-slider-row`) and status pill overflow ellipsis, removed `nowrap` clipping on Audio descriptions, added global `:focus-visible` and `prefers-reduced-motion` support, added explicit ARIA labels on switches/sliders and `Escape`/outside-click dialog dismissal, added a `Close` action to `StartupTutorial`, clarified disconnected dongle state (`No bridge detected` + disabled `Mount`), and parallelized banner loading on `GameProfilesPage`.
+
 ### [1.2.3] - 2026-12-07
 
 #### Fixed
@@ -111,6 +119,14 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 ---
 
 ## Français
+
+### [1.2.4] - 2026-12-07
+
+#### Corrigé
+- **Vérificateur de release & Reconnexion post-flash** : analyse indépendante de la version firmware depuis le nom du fichier `.uf2` dans `github-release-checker.ts` / `pico-one-click-update.ts` (évitant les faux échecs/rollbacks lors d'une release Compagnon), sérialisation de `waitForPostFlashReconnect` avec `pollInFlight` / `ensureTransportOpened`, rafraîchissement census immédiat, contournement de `pollPausedUntil` et délai étendu à `40 s`.
+- **Fiabilité Electron Main & `AudioHelper` (.NET)** : ajout des listeners `'error'` sur `stdin`/`stdout`/`stderr` et le worker HID, validation stricte des entrées IPC dans `main.ts`, lancement asynchrone de l'enregistrement registre au démarrage, suppression des `TryTake` côté producteur sur `LockFreeSpscQueue`, correction mise en veille/reprise (`SuspendWasapiSessions`, `micCapture.RecordingStopped`), correction de l'ordre de destruction `Dispose()`, synchronisation atomique DSP et nettoyage `try/catch` dans `WinUsbPcmTransport`.
+- **Firmware RP2350 & CI** : passage en `std::atomic` des compteurs micro Core 1 → Core 0, mutualisation du buffer statique haut-parleur Core 0, suppression du double envoi dans `bt_set_player_led_enabled`, application de la limite de courant LED sur `send_lightbar_color_report`, et vérification CI `-DENABLE_COMPANION=OFF` dans `.github/workflows/build.yml`.
+- **UI/UX, Accessibilité & Mise en page FR** : style complet pour `.devices-guided-repairing`, correction du chevauchement des libellés sliders sur `Vue d'ensemble` et de l'ellipsis des pastilles d'état, suppression du `nowrap` sur les descriptions Audio, ajout global `:focus-visible` et `prefers-reduced-motion`, labels ARIA complets et fermeture `Échap`/clic extérieur des menus et modales, bouton `Close` sur le tutoriel initial, état débranché clair (`Aucun adaptateur détecté` + `Monter` désactivé) et chargement parallèle des bannières de jeux.
 
 ### [1.2.3] - 2026-12-07
 
