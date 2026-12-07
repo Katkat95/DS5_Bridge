@@ -427,6 +427,7 @@ static void clear_feature_cache();
 static bool store_feature_report(uint8_t report_id, uint8_t const *data, uint16_t len);
 static void request_feature_report_if_needed(uint8_t report_id);
 static bool audio_output_route_protected();
+static void apply_player_led_policy_to_payload(uint8_t *payload, uint16_t payload_len);
 static bool output_report_payload(
     uint8_t const *data,
     uint16_t len,
