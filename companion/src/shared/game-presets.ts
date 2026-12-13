@@ -2,7 +2,7 @@ import type { HostPersonaMode, PollingRateMode } from './protocol';
 import type { GameProfile, GameProfileSupportTier } from './types';
 import { normalizeSearchText } from './game-detection-rules';
 
-export const EMBEDDED_CATALOG_VERSION = '2026.12.06';
+export const EMBEDDED_CATALOG_VERSION = '2026.12.13';
 
 export interface GamePresetDefinition {
   readonly presetId: string;
@@ -37305,6 +37305,42 @@ export const GAME_PRESET_CATALOG: readonly GamePresetDefinition[] = [
     supportTier: 'calibrated',
     steamAppId: '1116170',
     executables: ['CyberCorp.exe'],
+    lightbarColor: '#3b82f6',
+    lightbarBrightnessPercent: 80,
+    speakerVolumePercent: 0,
+    quietMode: true,
+    hapticsGainPercent: 105,
+    triggerEffectIntensityPercent: 0,
+    leftStickRadialDeadzonePercent: 4,
+    rightStickRadialDeadzonePercent: 4,
+    pollingRateMode: '1000',
+    hostPersonaMode: 'dualsense'
+  },
+  {
+    presetId: 'drunken-goddess-reflux',
+    name: 'Drunken Goddess Reflux',
+    category: 'game',
+    supportTier: 'calibrated',
+    steamAppId: '4150720',
+    executables: ['DrunkenGoddessReflux.exe'],
+    lightbarColor: '#3b82f6',
+    lightbarBrightnessPercent: 80,
+    speakerVolumePercent: 0,
+    quietMode: true,
+    hapticsGainPercent: 105,
+    triggerEffectIntensityPercent: 0,
+    leftStickRadialDeadzonePercent: 4,
+    rightStickRadialDeadzonePercent: 4,
+    pollingRateMode: '1000',
+    hostPersonaMode: 'dualsense'
+  },
+  {
+    presetId: 'marathon',
+    name: 'Marathon',
+    category: 'game',
+    supportTier: 'calibrated',
+    steamAppId: '3065800',
+    executables: ['Marathon.exe'],
     lightbarColor: '#3b82f6',
     lightbarBrightnessPercent: 80,
     speakerVolumePercent: 0,
