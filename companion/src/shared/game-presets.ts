@@ -2,7 +2,7 @@ import type { HostPersonaMode, PollingRateMode } from './protocol';
 import type { GameProfile, GameProfileSupportTier } from './types';
 import { normalizeSearchText } from './game-detection-rules';
 
-export const EMBEDDED_CATALOG_VERSION = '2026.12.13';
+export const EMBEDDED_CATALOG_VERSION = '2026.12.20';
 
 export interface GamePresetDefinition {
   readonly presetId: string;
@@ -37341,6 +37341,60 @@ export const GAME_PRESET_CATALOG: readonly GamePresetDefinition[] = [
     supportTier: 'calibrated',
     steamAppId: '3065800',
     executables: ['Marathon.exe'],
+    lightbarColor: '#3b82f6',
+    lightbarBrightnessPercent: 80,
+    speakerVolumePercent: 0,
+    quietMode: true,
+    hapticsGainPercent: 105,
+    triggerEffectIntensityPercent: 0,
+    leftStickRadialDeadzonePercent: 4,
+    rightStickRadialDeadzonePercent: 4,
+    pollingRateMode: '1000',
+    hostPersonaMode: 'dualsense'
+  },
+  {
+    presetId: 'moon-sweepers',
+    name: 'Moon Sweepers',
+    category: 'game',
+    supportTier: 'calibrated',
+    steamAppId: '5335510',
+    executables: ['MoonSweepers.exe'],
+    lightbarColor: '#3b82f6',
+    lightbarBrightnessPercent: 80,
+    speakerVolumePercent: 0,
+    quietMode: true,
+    hapticsGainPercent: 105,
+    triggerEffectIntensityPercent: 0,
+    leftStickRadialDeadzonePercent: 4,
+    rightStickRadialDeadzonePercent: 4,
+    pollingRateMode: '1000',
+    hostPersonaMode: 'dualsense'
+  },
+  {
+    presetId: 'how-to-fish',
+    name: 'How to Fish',
+    category: 'game',
+    supportTier: 'calibrated',
+    steamAppId: '4001890',
+    executables: ['HowToFish.exe'],
+    lightbarColor: '#3b82f6',
+    lightbarBrightnessPercent: 80,
+    speakerVolumePercent: 0,
+    quietMode: true,
+    hapticsGainPercent: 105,
+    triggerEffectIntensityPercent: 0,
+    leftStickRadialDeadzonePercent: 4,
+    rightStickRadialDeadzonePercent: 4,
+    pollingRateMode: '1000',
+    hostPersonaMode: 'dualsense'
+  },
+  {
+    presetId: 'goose-goose-duck',
+    name: 'Goose Goose Duck',
+    category: 'game',
+    supportTier: 'calibrated',
+    steamAppId: '1568590',
+    executables: ['GooseGooseDuck.exe'],
     lightbarColor: '#3b82f6',
     lightbarBrightnessPercent: 80,
     speakerVolumePercent: 0,

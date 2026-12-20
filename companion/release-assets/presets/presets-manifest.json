@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "catalogVersion": "2026.12.13",
-  "generatedAt": "2026-12-13T16:57:06.548Z",
-  "presetCount": 2072,
-  "sha256": "0a88388c535f1d3db8152d01a79b70bde845a0bd8071b589eb8eb1e119030251",
+  "catalogVersion": "2026.12.20",
+  "generatedAt": "2026-12-20T08:57:09.789Z",
+  "presetCount": 2075,
+  "sha256": "457cee0a6fadb93df7c0dd3d5bb65b7935163e3d2d1e38d91047318906e04d34",
   "catalogUrl": "presets-catalog.json",
-  "signatureEd25519": "jK4ApjxWHatHkOL6JYM2uokfKId+5+ceN9Q/Q8TQq5rAFMOb2iNEaxm9kGPdr+Q+AVdb+xc2AXIxAt/3wx4dAw=="
+  "signatureEd25519": "HVD+ZQWlSdgDdcLNtLegxs4AlvR8c91OKdLI1PCUn8u/VoGyWGty2G/WDUK2abqCb5tSwFYLzRyTWvjnUWj9AA=="
 }
