@@ -24,6 +24,18 @@ try {
   // The cache is only an optimization; start normally without it.
 }
 
+// Disable GPU acceleration and unused Chromium background features to reduce
+// idle RAM/VRAM footprint alongside full-screen games.
+try {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch(
+    'disable-features',
+    'MediaRouter,AutofillServerCommunication,SpareRendererForSitePerProcess'
+  );
+} catch {
+  // Optional optimization; continue normally if Electron switches are unavailable.
+}
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- must load after the cache is enabled.
 require('./main');
 

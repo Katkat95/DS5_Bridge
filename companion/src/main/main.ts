@@ -596,7 +596,7 @@ function ensureSessionEndReceiverWindow(): void {
     skipTaskbar: true,
     focusable: false,
     frame: false,
-    transparent: true,
+    transparent: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true
