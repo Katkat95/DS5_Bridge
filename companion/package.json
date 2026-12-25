@@ -92,7 +92,7 @@
     "npmRebuild": false,
     "win": {
       "icon": "../assets/controllers/ds5-bridge_app-icon-tile.ico",
-      "signAndEditExecutable": false,
+      "signExecutable": false,
       "target": [
         {
           "target": "nsis",
@@ -153,6 +153,6 @@
     "vitest": "^4.1.11"
   },
   "allowScripts": {
-    "electron@39.8.10": true
+    "electron@42.11.16": true
   }
 }
