@@ -101,15 +101,15 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
    - **Windows 10 / 11 (Full Companion):** Download and run the Windows installer or portable archive from **GitHub Releases**, then open `DS5 Bridge.exe`. Check bridge status in **Overview**, then run a library scan in **Game Profiles** to automatically match your games.
    - **Linux / SteamOS (Plug & Play + Companion Lite):**
      - Plug the paired RP2350 bridge into your PC or **Steam Deck Dock** — it works immediately as a wired DualSense using the 2 on-flash profiles (**`BOOTSEL` double-click** or **`PS + Touchpad` 2.5 s** to switch).
-     - Optional: to build/run **Companion Lite** (dongle management, profiles, LED, UF2 flashing via `libusb`, no WASAPI audio-haptics), install the udev rules and optional `usb` dependency:
+     - Optional **Companion Lite** (dongle management, profiles, LED, UF2 flashing via `libusb`, no WASAPI audio-haptics): download **`DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage`** from **GitHub Releases**, make it executable (`chmod +x`), ensure `libusb` is installed (`sudo apt install libusb-1.0-0` on Debian/Ubuntu), and install the udev rules for unprivileged USB access:
        ```bash
        sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
        sudo udevadm control --reload-rules && sudo udevadm trigger
-       cd companion && npm install && npm install --no-save usb && npm run build:lite
+       chmod +x DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage
        ```
    - **macOS (Plug & Play + Companion Lite):**
      - Plug the paired RP2350 bridge into your Mac (data cable / USB-C adapter) — macOS detects it natively as a wired DualSense (Steam, native games, Remote Play, emulators).
-     - Optional: to build/run **Companion Lite** from source (`cd companion && npm install && npm install --no-save usb && npm run build:lite`). Until builds are Apple-notarized, right-click → **Open** on first launch to clear Gatekeeper.
+     - Optional **Companion Lite**: download the **`.dmg`** from **GitHub Releases** (built automatically via CI). Until builds are Apple-notarized, right-click → **Open** on first launch (or `xattr -dr com.apple.quarantine "/Applications/DS5 Bridge.app"`).
    - **Android (USB-C OTG Plug & Play):**
      - Connect the paired RP2350 bridge to your phone or tablet using a **USB-C OTG data adapter**. It enumerates as a standard wired DualSense on supported Android versions, games, and emulators (no Companion app needed or available on Android).
 
@@ -298,15 +298,15 @@ Votre manette s'appaire en Bluetooth directement au microcontrôleur RP2350 plut
    - **Windows 10 / 11 (Companion complète) :** Téléchargez et exécutez l'installateur ou l'archive portable Windows depuis **GitHub Releases**, puis ouvrez `DS5 Bridge.exe`. Vérifiez l'état du pont dans **Overview**, puis lancez un scan de bibliothèque dans **Game Profiles** pour associer automatiquement vos jeux.
    - **Linux / SteamOS (Plug & Play + Companion Lite) :**
      - Branchez le pont RP2350 appairé sur votre PC ou **dock Steam Deck** : il fonctionne immédiatement comme une DualSense filaire grâce aux 2 profils en flash (**double-clic `BOOTSEL`** ou **`PS + Pavé tactile` 2,5 s** pour basculer).
-     - Optionnel : pour compiler/lancer **Companion Lite** (gestion du dongle, profils, LED, flash UF2 via `libusb`, sans audio-haptique WASAPI), installez les règles udev et la dépendance optionnelle `usb` :
+     - **Companion Lite** optionnelle (gestion du dongle, profils, LED, flash UF2 via `libusb`, sans audio-haptique WASAPI) : téléchargez **`DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage`** depuis **GitHub Releases**, vérifiez que `libusb` est installé (`sudo apt install libusb-1.0-0` sous Debian/Ubuntu), rendez le fichier exécutable et installez les règles udev :
        ```bash
        sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
        sudo udevadm control --reload-rules && sudo udevadm trigger
-       cd companion && npm install && npm install --no-save usb && npm run build:lite
+       chmod +x DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage
        ```
    - **macOS (Plug & Play + Companion Lite) :**
      - Branchez le pont RP2350 appairé sur votre Mac (câble données / adaptateur USB-C) : macOS le reconnaît nativement comme une DualSense filaire (Steam, jeux natifs, Remote Play, émulateurs).
-     - Optionnel : pour compiler/lancer **Companion Lite** depuis les sources (`cd companion && npm install && npm install --no-save usb && npm run build:lite`). Tant que les builds ne sont pas notarisés Apple, faites un clic droit → **Ouvrir** au premier lancement pour contourner Gatekeeper.
+     - **Companion Lite** optionnelle : téléchargez le **`.dmg`** depuis **GitHub Releases** (compilé automatiquement via CI). Tant que les builds ne sont pas notarisés Apple, faites un clic droit → **Ouvrir** au premier lancement (ou `xattr -dr com.apple.quarantine "/Applications/DS5 Bridge.app"`).
    - **Android (USB-C OTG Plug & Play) :**
      - Reliez le pont RP2350 appairé à votre smartphone ou tablette via un **adaptateur USB-C OTG compatible données**. Il s'énumère en DualSense filaire standard sur les versions d'Android, jeux et émulateurs compatibles (aucune application Companion requise ni disponible sur Android).
 

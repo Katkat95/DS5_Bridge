@@ -188,38 +188,28 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 #### How do I install and run Companion Lite on Linux / SteamOS?
 
-1. **Install udev rules** (grants unprivileged access to Sony `054c`, DS5 Bridge `1209`, and RP2040/RP2350 BOOTSEL `2e8a`):
+1. **Download the release binary:** Grab **`DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage`** from **GitHub Releases**, then make it executable:
+   ```bash
+   chmod +x DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage
+   ```
+2. **Runtime dependencies:** Ensure `libusb` is present (pre-installed on most desktops; on Debian/Ubuntu: `sudo apt install libusb-1.0-0`, on Fedora: `sudo dnf install libusb1`, on Arch/SteamOS: `libusb`).
+3. **Install udev rules** (grants unprivileged access to Sony `054c`, DS5 Bridge `1209`, and RP2040/RP2350 BOOTSEL `2e8a`):
    ```bash
    sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
    sudo udevadm control --reload-rules && sudo udevadm trigger
    ```
    *(On **SteamOS**, the root filesystem is read-only across updates; the bridge itself already works 100% standalone without these rules. Only install them if you run Companion Lite in Desktop Mode.)*
-2. **Build and launch Companion Lite** (no `.NET` or PowerShell required):
+4. **Or build from source** (no `.NET` or PowerShell required):
    ```bash
-   cd companion
-   npm install
-   npm install --no-save usb
-   npm run build:lite
-   npx electron .
+   cd companion && npm install && npm install --no-save usb && npm run build:lite && npx electron .
    ```
-3. **Optional packaging (`AppImage`):**
-   ```bash
-   npx electron-builder --linux AppImage
-   ```
-4. **UF2 BOOTSEL detection:** Automatically scans `/run/media/$USER/{RPI-RP2,RP2350}`, `/media/$USER/{RPI-RP2,RP2350}`, `/media/{RPI-RP2,RP2350}`, and `/mnt/{RPI-RP2,RP2350}`.
+5. **UF2 BOOTSEL detection:** Automatically scans `/run/media/$USER/{RPI-RP2,RP2350}`, `/media/$USER/{RPI-RP2,RP2350}`, `/media/{RPI-RP2,RP2350}`, and `/mnt/{RPI-RP2,RP2350}`.
 
 #### How do I use DS5 Bridge and Companion Lite on macOS?
 
 1. **Standalone Plug & Play:** Connect the paired RP2350 bridge via a **data-capable** USB cable/adapter (Intel & Apple Silicon supported). macOS recognizes it natively as a wired DualSense (Steam, native Mac games, Remote Play, emulators) with no kernel driver.
-2. **Build and launch Companion Lite (optional):**
-   ```bash
-   cd companion
-   npm install
-   npm install --no-save usb
-   npm run build:lite
-   npx electron .
-   ```
-   To package a `.dmg`: `npx electron-builder --mac dmg`.
+2. **Download the release binary:** Grab the **Companion Lite `.dmg`** from **GitHub Releases** (automatically built by CI). No extra dependencies are required (`libusb` is bundled inside the app).
+   - *Build from source (optional):* `cd companion && npm install && npm install --no-save usb && npm run build:lite && npx electron .`
 3. **Gatekeeper (first launch):** Until builds are signed and notarized with an Apple Developer ID, right-click the app → **Open** (or run `xattr -dr com.apple.quarantine "/Applications/DS5 Bridge.app"`).
 4. **UF2 BOOTSEL detection:** Automatically scans `/Volumes/RPI-RP2` and `/Volumes/RP2350`.
 
@@ -439,38 +429,28 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 #### Comment installer et lancer Companion Lite sous Linux / SteamOS ?
 
-1. **Installer les règles udev** (accès sans `sudo` aux VIDs Sony `054c`, DS5 Bridge `1209` et RP2040/RP2350 BOOTSEL `2e8a`) :
+1. **Télécharger le binaire de la release :** Récupérez **`DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage`** depuis **GitHub Releases**, puis rendez-le exécutable :
+   ```bash
+   chmod +x DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage
+   ```
+2. **Dépendances runtime :** Vérifiez que `libusb` est installé (présent par défaut sur la plupart des distributions ; Debian/Ubuntu : `sudo apt install libusb-1.0-0`, Fedora : `sudo dnf install libusb1`, Arch/SteamOS : `libusb`).
+3. **Installer les règles udev** (accès sans `sudo` aux VIDs Sony `054c`, DS5 Bridge `1209` et RP2040/RP2350 BOOTSEL `2e8a`) :
    ```bash
    sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
    sudo udevadm control --reload-rules && sudo udevadm trigger
    ```
    *(Sur **SteamOS**, le système de fichiers racine est en lecture seule lors des mises à jour ; le pont fonctionne déjà 100 % en autonomie sans ces règles. Installez-les uniquement si vous utilisez Companion Lite en mode Bureau.)*
-2. **Compiler et lancer Companion Lite** (aucun `.NET` ni PowerShell requis) :
+4. **Ou compiler depuis les sources** (aucun `.NET` ni PowerShell requis) :
    ```bash
-   cd companion
-   npm install
-   npm install --no-save usb
-   npm run build:lite
-   npx electron .
+   cd companion && npm install && npm install --no-save usb && npm run build:lite && npx electron .
    ```
-3. **Empaquetage optionnel (`AppImage`) :**
-   ```bash
-   npx electron-builder --linux AppImage
-   ```
-4. **Détection UF2 BOOTSEL :** Scanne automatiquement `/run/media/$USER/{RPI-RP2,RP2350}`, `/media/$USER/{RPI-RP2,RP2350}`, `/media/{RPI-RP2,RP2350}` et `/mnt/{RPI-RP2,RP2350}`.
+5. **Détection UF2 BOOTSEL :** Scanne automatiquement `/run/media/$USER/{RPI-RP2,RP2350}`, `/media/$USER/{RPI-RP2,RP2350}`, `/media/{RPI-RP2,RP2350}` et `/mnt/{RPI-RP2,RP2350}`.
 
 #### Comment utiliser DS5 Bridge et Companion Lite sur macOS ?
 
 1. **Plug & Play autonome :** Branchez le pont RP2350 appairé via un câble/adaptateur USB **compatible données** (Intel et Apple Silicon pris en charge). macOS le reconnaît nativement comme une DualSense filaire (Steam, jeux natifs Mac, Remote Play, émulateurs) sans pilote noyau.
-2. **Compiler et lancer Companion Lite (optionnel) :**
-   ```bash
-   cd companion
-   npm install
-   npm install --no-save usb
-   npm run build:lite
-   npx electron .
-   ```
-   Pour générer un `.dmg` : `npx electron-builder --mac dmg`.
+2. **Télécharger le binaire de la release :** Récupérez le **`.dmg` Companion Lite** depuis **GitHub Releases** (compilé automatiquement par la CI). Aucune dépendance externe n'est requise (`libusb` est intégré dans l'application).
+   - *Compilation depuis les sources (optionnelle) :* `cd companion && npm install && npm install --no-save usb && npm run build:lite && npx electron .`
 3. **Gatekeeper (premier lancement) :** Tant que les builds ne sont pas signés et notarisés Apple, faites un clic droit sur l'app → **Ouvrir** (ou exécutez `xattr -dr com.apple.quarantine "/Applications/DS5 Bridge.app"`).
 4. **Détection UF2 BOOTSEL :** Scanne automatiquement `/Volumes/RPI-RP2` et `/Volumes/RP2350`.
 
