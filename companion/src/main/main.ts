@@ -40,6 +40,7 @@ import {
   importCustomGameBanner,
   readBannerAsDataUrl
 } from './game-library-scanner';
+import { resolveGameArtwork, type GameArtworkResult } from './game-artwork-resolver';
 import type {
   AdaptiveTriggerPreviewEffect,
   AudioReactiveHapticsConfig,
@@ -1666,6 +1667,32 @@ function registerIpc(service: BridgeService): void {
     }
     const bannerDir = path.join(app.getPath('userData'), 'game-banners');
     return readBannerAsDataUrl(bannerPath, bannerDir);
+  });
+  ipcMain.handle('bridge:setAutoCreateEmulatorProfiles', (_event, value: boolean) => (
+    service.setAutoCreateEmulatorProfiles(Boolean(value))
+  ));
+  ipcMain.handle('bridge:resolveGameArtwork', async (
+    _event,
+    rawInput: {
+      profileId?: string;
+      gameTitle?: string;
+      allowLibretro?: boolean;
+      allowSteamGridDb?: boolean;
+      steamGridDbApiKey?: string | null;
+    }
+  ): Promise<GameArtworkResult> => {
+    const input = requireIpcRecord(rawInput, 'artworkRequest');
+    const profileId = requireIpcString(input.profileId, 'profileId');
+    const gameTitle = requireIpcString(input.gameTitle, 'gameTitle');
+    const bannerDir = path.join(app.getPath('userData'), 'game-banners');
+    return resolveGameArtwork({
+      profileId,
+      gameTitle,
+      bannerDir,
+      allowLibretro: input.allowLibretro === true,
+      allowSteamGridDb: input.allowSteamGridDb === true,
+      steamGridDbApiKey: typeof input.steamGridDbApiKey === 'string' ? input.steamGridDbApiKey : null
+    });
   });
   ipcMain.handle('bridge:setNotifyMicMute', (_event, value: boolean) => (
     service.setNotifyMicMute(Boolean(value))

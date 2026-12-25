@@ -46,5 +46,7 @@ Resolution priority (Steps 2 & 3):
 - Added `companion/src/main/game-artwork-resolver.ts` (strictly offline-first): local cache lookup → opt-in `Libretro Thumbnails` → opt-in `SteamGridDB` (Bearer API key), reusing `game-library-scanner.ts` guards (`isCanonicalBannerPathInDir`, `ALLOWED_BANNER_EXTENSIONS`, `MAX_BANNER_FILE_BYTES`, `5 s` timeout).
 - Added mocked unit tests in `companion/src/main/game-artwork-resolver.test.ts`.
 
-### Phase 3 — UI Controls (planned)
-- Opt-in toggles in Settings, local SteamGridDB API key input, and per-profile "Find Banner" action in **Game Profiles** (EN/FR).
+### Phase 3 — Main/Preload IPC & Foreground Wiring ✅
+- Wired `autoCreateEmulatorProfiles` into `BridgeService` foreground detection (`shouldAutoCreateEmulatorProfile` → `createAutoEmulatorProfile` → immediate `candidates` dispatch).
+- Exposed `bridge:setAutoCreateEmulatorProfiles` and `bridge:resolveGameArtwork` IPC handlers in `main.ts` and `preload.ts`.
+- UI toggles / SteamGridDB API key input / "Find Banner" button can now consume those IPC endpoints directly in `GameProfilesPage` / Settings.

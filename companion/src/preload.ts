@@ -311,6 +311,18 @@ const api = {
   getGameBannerDataUrl: (bannerPath: string | null): Promise<string | null> => (
     ipcRenderer.invoke('bridge:getGameBannerDataUrl', bannerPath)
   ),
+  setAutoCreateEmulatorProfiles: (value: boolean): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:setAutoCreateEmulatorProfiles', value)
+  ),
+  resolveGameArtwork: (input: {
+    profileId: string;
+    gameTitle: string;
+    allowLibretro?: boolean;
+    allowSteamGridDb?: boolean;
+    steamGridDbApiKey?: string | null;
+  }): Promise<{ bannerPath: string | null; source: 'local' | 'libretro' | 'steamgriddb' | null }> => (
+    ipcRenderer.invoke('bridge:resolveGameArtwork', input)
+  ),
   setNotifyMicMute: (value: boolean): Promise<BridgeSnapshot> => (
     ipcRenderer.invoke('bridge:setNotifyMicMute', value)
   ),

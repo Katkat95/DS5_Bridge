@@ -127,6 +127,10 @@ import {
 import { ProfileSelectionCoordinator } from '../shared/profile-selection-coordinator';
 import type { RotatingLocalLogger } from './rotating-logger';
 import { createGameProfileFromPreset } from '../shared/game-presets';
+import {
+  createAutoEmulatorProfile,
+  shouldAutoCreateEmulatorProfile
+} from './auto-profile-factory';
 import { PresetCatalogUpdater, reconcileAutoDetectedProfiles } from './preset-catalog-updater';
 import {
   detectNewUserExecutable,
@@ -3677,6 +3681,12 @@ export class BridgeService extends EventEmitter {
     return this.getSnapshot();
   }
 
+  setAutoCreateEmulatorProfiles(enabled: boolean): BridgeSnapshot {
+    this.snapshot.settings = this.settingsStore.update({ autoCreateEmulatorProfiles: enabled });
+    this.emitSnapshot();
+    return this.getSnapshot();
+  }
+
   async checkPresetCatalogUpdates(): Promise<PresetCatalogStatus> {
     const status = await this.presetCatalogUpdater.checkForUpdates();
     this.emitSnapshot();
@@ -4419,6 +4429,39 @@ export class BridgeService extends EventEmitter {
           isForeground
         });
         candidateMeta.set(profile.id, { rule: matchedRule, matchedValue });
+      }
+
+      if (
+        candidates.length === 0
+        && settings.autoCreateEmulatorProfiles
+        && fg
+        && fgResolution
+        && !fgResolution.ignored
+        && fgResolution.queryTitle
+        && shouldAutoCreateEmulatorProfile({
+          enabled: true,
+          executableName: fg.executableName,
+          queryTitle: fgResolution.queryTitle,
+          existingProfiles: settings.gameProfiles
+        })
+      ) {
+        const created = createAutoEmulatorProfile({
+          executableName: fg.executableName!,
+          title: fgResolution.queryTitle
+        });
+        const nextProfiles = [...settings.gameProfiles, created];
+        this.snapshot.settings = this.settingsStore.update({ gameProfiles: nextProfiles });
+        settings.gameProfiles = nextProfiles;
+        candidates.push({
+          profileId: created.id,
+          processId: fg.processId,
+          executableName: created.executableName ?? '',
+          isForeground: true
+        });
+        candidateMeta.set(created.id, {
+          rule: 'emulator-rom-title',
+          matchedValue: fgResolution.queryTitle
+        });
       }
 
       const decision = this.foregroundGameArbitrator.evaluate(candidates, Date.now());
