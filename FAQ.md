@@ -175,9 +175,32 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 </details>
 
-#### Does DS5 Bridge work on macOS or Android?
-- **Hardware Dongle (Plug & Play):** **Yes.** Because the RP2350 bridge enumerates as a standard wired DualSense (HID + 4-channel 48 kHz USB audio) with no kernel driver, it works natively on **macOS** (Steam, native games, Remote Play, emulators) and on **Android** via a USB-C OTG adapter (on supported Android versions, apps, and emulators).
-- **Companion App:** Full **Windows** Companion (`DS5 Bridge.exe` + `AudioHelper.exe` WASAPI audio-haptics) remains Windows-only. A **Companion Lite** foundation for **macOS / Linux / SteamOS** (dongle management, profiles, LED control, and UF2 flashing via `libusb`) is documented in [`docs/companion-lite-macos-linux.md`](./docs/companion-lite-macos-linux.md). There is currently no native Android Companion app.
+#### How do DS5 Bridge and Companion Lite work on Linux / SteamOS, macOS, and Android?
+
+- **Linux / SteamOS:**
+  - **How it works:** In standalone mode, the RP2350 enumerates as a wired DualSense with your **2 on-flash profiles** (**`BOOTSEL` double-click** or **`PS + Touchpad` 2.5 s** to switch). For dongle management, profile edits, LEDs, and UF2 flashing without Windows, the **Companion Lite** foundation uses `libusb` against the bridge's USB vendor-class (`0xFF`) control interface (no WASAPI audio-haptics).
+  - **Install udev rules & build Lite from source:**
+    ```bash
+    sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
+    sudo udevadm control --reload-rules && sudo udevadm trigger
+    cd companion && npm install && npm install --no-save usb && npm run build:lite
+    ```
+  - **UF2 BOOTSEL paths:** Automatically detected under `/run/media/$USER/{RPI-RP2,RP2350}`, `/media/$USER/{RPI-RP2,RP2350}`, `/media/...`, and `/mnt/...`.
+
+- **macOS:**
+  - **How it works:** Plug the paired RP2350 bridge in via a data-capable USB cable/adapter. macOS detects it natively as a wired DualSense (Steam, native Mac games, Remote Play, emulators).
+  - **Build Companion Lite from source (optional):**
+    ```bash
+    cd companion && npm install && npm install --no-save usb && npm run build:lite
+    ```
+    *Note:* Until macOS builds are signed and notarized with an Apple Developer ID, right-click → **Open** on first launch to clear Gatekeeper.
+  - **UF2 BOOTSEL paths:** Automatically detected under `/Volumes/RPI-RP2` and `/Volumes/RP2350`.
+
+- **Android (USB-C OTG):**
+  - **How it works:** Connect the paired RP2350 bridge to your phone or tablet with a **USB-C OTG data adapter** (charge-only cables will not work). It enumerates as a wired DualSense on supported Android versions, games, and emulators (e.g., Remote Play clients and emulators).
+  - **Companion App:** There is no native Android Companion app (Android restricts internal game audio capture and background USB Host access). Manage your 2 flash profiles beforehand on PC/Mac/Linux, then switch directly on the dongle.
+
+See the full technical specification in [`docs/companion-lite-macos-linux.md`](./docs/companion-lite-macos-linux.md).
 
 ---
 
@@ -373,9 +396,32 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 </details>
 
-#### DS5 Bridge fonctionne-t-il sur macOS ou Android ?
-- **Dongle matériel (Plug & Play) :** **Oui.** Comme le pont RP2350 s'énumère en DualSense USB filaire standard (HID + audio USB 4 canaux 48 kHz) sans pilote noyau tiers, il fonctionne nativement sur **macOS** (Steam, jeux natifs, Remote Play, émulateurs) et sur **Android** via un adaptateur USB-C OTG (selon la version d'Android, les jeux et les émulateurs compatibles).
-- **Application Companion :** La Companion complète (`DS5 Bridge.exe` + `AudioHelper.exe` audio-haptique WASAPI) reste exclusivement **Windows**. Un socle **Companion Lite** pour **macOS / Linux / SteamOS** (gestion du dongle, profils, LED et flash UF2 via `libusb`) est documenté dans [`docs/companion-lite-macos-linux.md`](./docs/companion-lite-macos-linux.md). Il n'existe pas d'application Companion native sur Android.
+#### Comment fonctionnent DS5 Bridge et Companion Lite sous Linux / SteamOS, macOS et Android ?
+
+- **Linux / SteamOS :**
+  - **Fonctionnement :** En mode autonome, le RP2350 s'énumère comme une DualSense filaire avec vos **2 profils en flash** (**double-clic `BOOTSEL`** ou **`PS + Pavé tactile` 2,5 s** pour basculer). Pour gérer le dongle, les profils, les LED et le flash UF2 sans Windows, le socle **Companion Lite** utilise `libusb` sur l'interface USB Vendor-class (`0xFF`) du pont (sans audio-haptique WASAPI).
+  - **Installer les règles udev & compiler Lite depuis les sources :**
+    ```bash
+    sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
+    sudo udevadm control --reload-rules && sudo udevadm trigger
+    cd companion && npm install && npm install --no-save usb && npm run build:lite
+    ```
+  - **Chemins UF2 BOOTSEL :** Détectés automatiquement sous `/run/media/$USER/{RPI-RP2,RP2350}`, `/media/$USER/{RPI-RP2,RP2350}`, `/media/...` et `/mnt/...`.
+
+- **macOS :**
+  - **Fonctionnement :** Branchez le pont RP2350 appairé via un câble/adaptateur USB compatible données. macOS le reconnaît nativement comme une DualSense filaire (Steam, jeux natifs Mac, Remote Play, émulateurs).
+  - **Compiler Companion Lite depuis les sources (optionnel) :**
+    ```bash
+    cd companion && npm install && npm install --no-save usb && npm run build:lite
+    ```
+    *Note :* Tant que les builds macOS ne sont pas signés et notarisés Apple, faites un clic droit → **Ouvrir** au premier lancement pour autoriser Gatekeeper.
+  - **Chemins UF2 BOOTSEL :** Détectés automatiquement sous `/Volumes/RPI-RP2` et `/Volumes/RP2350`.
+
+- **Android (USB-C OTG) :**
+  - **Fonctionnement :** Reliez le pont RP2350 appairé à votre smartphone ou tablette avec un **adaptateur USB-C OTG compatible données** (les câbles charge uniquement ne fonctionnent pas). Il s'énumère comme une DualSense filaire sur les versions d'Android, jeux et émulateurs compatibles (ex. clients Remote Play et émulateurs).
+  - **Application Companion :** Il n'existe pas d'application Companion native sur Android (Android restreint la capture audio interne des jeux et l'accès USB Host en arrière-plan). Configurez vos 2 profils en flash depuis PC/Mac/Linux, puis basculez directement sur le dongle.
+
+Consultez la spécification technique complète dans [`docs/companion-lite-macos-linux.md`](./docs/companion-lite-macos-linux.md).
 
 ---
 

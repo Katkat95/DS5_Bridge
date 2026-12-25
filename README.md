@@ -83,7 +83,7 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 - **Microcontroller Board:** Raspberry Pi **Pico 2 W** (or **Waveshare RP2350B-Plus-W**)
 - **Controller:** Sony **DualSense** or **DualSense Edge**
 - **Cable / Adapter:** Data-capable **USB-A / USB-C to Micro-B** cable (or OTG/dock adapter) to connect the Pico 2 W to your PC, **Steam Deck Dock**, or **ASUS ROG Ally** dock
-- **Host OS:** Windows 10 / 11 (x64, including **ASUS ROG Ally** on Windows) for the Companion App, or **SteamOS / Bazzite / Linux** in standalone mode
+- **Host OS:** **Windows 10 / 11 (x64)** for the full Companion App (`AudioHelper` WASAPI), or **SteamOS / Bazzite / Linux**, **macOS**, and **Android (USB-C OTG)** in standalone plug-and-play mode (with the Companion Lite foundation for Linux & macOS)
 
 #### Setup in 4 Steps
 
@@ -97,9 +97,21 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
    - On your powered-off controller, hold **`PS + Create`** for **3 seconds** until the lightbar rapidly blinks blue.
    - Wait a few seconds for the controller to pair directly to the Pico 2 W (do not pair it in Windows Bluetooth settings).
 
-3. **Install & Launch `DS5 Bridge.exe` (Windows)**
-   - Download and run the Windows installer or portable archive from **GitHub Releases**, then open `DS5 Bridge.exe`.
-   - Check bridge status in **Overview**, then run a library scan in **Game Profiles** to automatically match your games.
+3. **Use on Your Platform**
+   - **Windows 10 / 11 (Full Companion):** Download and run the Windows installer or portable archive from **GitHub Releases**, then open `DS5 Bridge.exe`. Check bridge status in **Overview**, then run a library scan in **Game Profiles** to automatically match your games.
+   - **Linux / SteamOS (Plug & Play + Companion Lite):**
+     - Plug the paired RP2350 bridge into your PC or **Steam Deck Dock** — it works immediately as a wired DualSense using the 2 on-flash profiles (**`BOOTSEL` double-click** or **`PS + Touchpad` 2.5 s** to switch).
+     - Optional: to build/run **Companion Lite** (dongle management, profiles, LED, UF2 flashing via `libusb`, no WASAPI audio-haptics), install the udev rules and optional `usb` dependency:
+       ```bash
+       sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
+       sudo udevadm control --reload-rules && sudo udevadm trigger
+       cd companion && npm install && npm install --no-save usb && npm run build:lite
+       ```
+   - **macOS (Plug & Play + Companion Lite):**
+     - Plug the paired RP2350 bridge into your Mac (data cable / USB-C adapter) — macOS detects it natively as a wired DualSense (Steam, native games, Remote Play, emulators).
+     - Optional: to build/run **Companion Lite** from source (`cd companion && npm install && npm install --no-save usb && npm run build:lite`). Until builds are Apple-notarized, right-click → **Open** on first launch to clear Gatekeeper.
+   - **Android (USB-C OTG Plug & Play):**
+     - Connect the paired RP2350 bridge to your phone or tablet using a **USB-C OTG data adapter**. It enumerates as a standard wired DualSense on supported Android versions, games, and emulators (no Companion app needed or available on Android).
 
 4. **Disable Steam Input in Steam**
 
@@ -123,9 +135,10 @@ The Companion app monitors running game processes passively in real time (`PROCE
 
 ### Full FAQ & Detailed Guides
 
-Looking for step-by-step instructions for **docked Steam Deck**, **ASUS ROG Ally** (Windows / Armoury Crate & SteamOS/Bazzite), **Linux Desktop**, **HDMI/TV audio routing**, or **`AGPL-3.0` customization rules**?
+Looking for step-by-step setup and troubleshooting for **Windows**, **Linux / SteamOS**, **docked Steam Deck**, **ASUS ROG Ally** (Windows / Armoury Crate & SteamOS/Bazzite), **macOS**, **Android (USB-C OTG)**, **Companion Lite**, **HDMI/TV audio routing**, or **`AGPL-3.0` customization rules**?
 
-👉 **[Read the Full FAQ — English & Français (FAQ.md)](./FAQ.md)**
+- 👉 **[Read the Full FAQ — English & Français (FAQ.md)](./FAQ.md)**
+- 🛠️ **[Companion Lite Architecture (macOS / Linux / SteamOS)](./docs/companion-lite-macos-linux.md)**
 
 ### Platform Support Overview
 
@@ -267,7 +280,7 @@ Votre manette s'appaire en Bluetooth directement au microcontrôleur RP2350 plut
 - **Carte microcontrôleur :** Raspberry Pi **Pico 2 W** (ou **Waveshare RP2350B-Plus-W**)
 - **Manette :** Sony **DualSense** ou **DualSense Edge**
 - **Câble / Adaptateur :** Câble **USB-A / USB-C vers Micro-B compatible données** (ou adaptateur OTG/dock) pour relier le Pico 2 W à votre PC, **dock Steam Deck** ou dock **ASUS ROG Ally**
-- **Système hôte :** Windows 10 / 11 (x64, dont **ASUS ROG Ally** sous Windows) pour l'application Companion, ou **SteamOS / Bazzite / Linux** en mode autonome
+- **Système hôte :** **Windows 10 / 11 (x64)** pour l'application Companion complète (`AudioHelper` WASAPI), ou **SteamOS / Bazzite / Linux**, **macOS** et **Android (USB-C OTG)** en mode plug-and-play autonome (avec le socle Companion Lite pour Linux & macOS)
 
 #### Installation en 4 étapes
 
@@ -281,9 +294,21 @@ Votre manette s'appaire en Bluetooth directement au microcontrôleur RP2350 plut
    - Sur votre manette éteinte, maintenez **`PS + Create`** pendant **3 secondes** jusqu'à ce que la barre lumineuse clignote rapidement en bleu.
    - Patientez quelques secondes : la manette s'appaire directement au Pico 2 W (ne l'appairez pas dans les paramètres Bluetooth de Windows).
 
-3. **Installer & lancer `DS5 Bridge.exe` (Windows)**
-   - Téléchargez et exécutez l'installateur ou l'archive portable Windows depuis **GitHub Releases**, puis ouvrez `DS5 Bridge.exe`.
-   - Vérifiez l'état du pont dans **Overview**, puis lancez un scan de bibliothèque dans **Game Profiles** pour associer automatiquement vos jeux.
+3. **Utiliser selon votre plateforme**
+   - **Windows 10 / 11 (Companion complète) :** Téléchargez et exécutez l'installateur ou l'archive portable Windows depuis **GitHub Releases**, puis ouvrez `DS5 Bridge.exe`. Vérifiez l'état du pont dans **Overview**, puis lancez un scan de bibliothèque dans **Game Profiles** pour associer automatiquement vos jeux.
+   - **Linux / SteamOS (Plug & Play + Companion Lite) :**
+     - Branchez le pont RP2350 appairé sur votre PC ou **dock Steam Deck** : il fonctionne immédiatement comme une DualSense filaire grâce aux 2 profils en flash (**double-clic `BOOTSEL`** ou **`PS + Pavé tactile` 2,5 s** pour basculer).
+     - Optionnel : pour compiler/lancer **Companion Lite** (gestion du dongle, profils, LED, flash UF2 via `libusb`, sans audio-haptique WASAPI), installez les règles udev et la dépendance optionnelle `usb` :
+       ```bash
+       sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
+       sudo udevadm control --reload-rules && sudo udevadm trigger
+       cd companion && npm install && npm install --no-save usb && npm run build:lite
+       ```
+   - **macOS (Plug & Play + Companion Lite) :**
+     - Branchez le pont RP2350 appairé sur votre Mac (câble données / adaptateur USB-C) : macOS le reconnaît nativement comme une DualSense filaire (Steam, jeux natifs, Remote Play, émulateurs).
+     - Optionnel : pour compiler/lancer **Companion Lite** depuis les sources (`cd companion && npm install && npm install --no-save usb && npm run build:lite`). Tant que les builds ne sont pas notarisés Apple, faites un clic droit → **Ouvrir** au premier lancement pour contourner Gatekeeper.
+   - **Android (USB-C OTG Plug & Play) :**
+     - Reliez le pont RP2350 appairé à votre smartphone ou tablette via un **adaptateur USB-C OTG compatible données**. Il s'énumère en DualSense filaire standard sur les versions d'Android, jeux et émulateurs compatibles (aucune application Companion requise ni disponible sur Android).
 
 4. **Désactiver Steam Input dans Steam**
 
@@ -307,9 +332,10 @@ L'application Companion surveille passivement les processus de jeu actifs (`PROC
 
 ### FAQ complète & guides détaillés
 
-Vous cherchez des guides pas à pas pour **Steam Deck docké**, **ASUS ROG Ally** (Windows / Armoury Crate & SteamOS/Bazzite), **Linux Desktop**, le **routage audio HDMI/TV** ou les **règles `AGPL-3.0`** ?
+Vous cherchez des guides pas à pas et du dépannage pour **Windows**, **Linux / SteamOS**, **Steam Deck docké**, **ASUS ROG Ally** (Windows / Armoury Crate & SteamOS/Bazzite), **macOS**, **Android (USB-C OTG)**, **Companion Lite**, le **routage audio HDMI/TV** ou les **règles `AGPL-3.0`** ?
 
-👉 **[Consulter la FAQ complète — English & Français (FAQ.md)](./FAQ.md)**
+- 👉 **[Consulter la FAQ complète — English & Français (FAQ.md)](./FAQ.md)**
+- 🛠️ **[Architecture Companion Lite (macOS / Linux / SteamOS)](./docs/companion-lite-macos-linux.md)**
 
 ### Aperçu du support multiplateforme
 
