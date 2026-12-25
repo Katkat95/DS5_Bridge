@@ -49,7 +49,7 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 ```
 
 > [!NOTE]
-> On **Steam Deck (SteamOS)** and **Linux**, the bridge runs **100% standalone** over USB using the profiles stored in the RP2350's flash memory — no companion software is required.
+> On **Steam Deck (SteamOS)**, **Linux**, **macOS**, and **Android (USB-C OTG)**, the bridge runs **100% standalone** over USB using the profiles stored in the RP2350's flash memory — no companion software is required.
 
 ### Why DS5 Bridge?
 
@@ -246,7 +246,7 @@ Votre manette s'appaire en Bluetooth directement au microcontrôleur RP2350 plut
 ```
 
 > [!NOTE]
-> Sur **Steam Deck (SteamOS)** et **Linux**, le pont fonctionne **100 % en autonomie** via USB grâce aux profils enregistrés dans la mémoire flash du RP2350 — aucun logiciel compagnon n'est nécessaire.
+> Sur **Steam Deck (SteamOS)**, **Linux**, **macOS** et **Android (USB-C OTG)**, le pont fonctionne **100 % en autonomie** via USB grâce aux profils enregistrés dans la mémoire flash du RP2350 — aucun logiciel compagnon n'est nécessaire.
 
 ### Pourquoi DS5 Bridge ?
 
