@@ -127,6 +127,22 @@ describe('Lot A/B/C/D Main & Shared Services', () => {
     expect(emu.matchBy).toBe('title-first');
     expect(emu.queryTitle).toBe('Metal Gear Solid');
 
+    const rpcs3 = resolveForegroundGameTarget('rpcs3.exe', 'RPCS3 0.0.34 | Demon\'s Souls [BLUS30443]');
+    expect(rpcs3.matchBy).toBe('title-first');
+    expect(rpcs3.queryTitle).toBe("Demon's Souls");
+
+    const cemu = resolveForegroundGameTarget('Cemu.exe', 'Cemu 2.0 - The Legend of Zelda: Breath of the Wild [EUR]');
+    expect(cemu.matchBy).toBe('title-first');
+    expect(cemu.queryTitle).toBe('The Legend of Zelda: Breath of the Wild');
+
+    const shadps4 = resolveForegroundGameTarget('shadPS4.exe', 'shadPS4 v0.5.0 | Bloodborne (CUSA03173)');
+    expect(shadps4.matchBy).toBe('title-first');
+    expect(shadps4.queryTitle).toBe('Bloodborne');
+
+    const xenia = resolveForegroundGameTarget('xenia_canary.exe', 'Red Dead Redemption | Xenia Canary');
+    expect(xenia.matchBy).toBe('title-first');
+    expect(xenia.queryTitle).toBe('Red Dead Redemption');
+
     const overlay = resolveForegroundGameTarget('LosslessScaling.exe', 'Lossless Scaling');
     expect(overlay.ignored).toBe(true);
 

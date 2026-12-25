@@ -14,8 +14,27 @@ const EMULATOR_EXECUTABLES = new Set([
   'duckstation-qt-x64-releaseltcg.exe',
   'duckstation.exe',
   'ppssppwindows64.exe',
-  'ppssppwindows.exe'
+  'ppssppwindows.exe',
+  'rpcs3.exe',
+  'cemu.exe',
+  'xenia.exe',
+  'xenia_canary.exe',
+  'shadps4.exe',
+  'ryujinx.exe',
+  'azahar.exe',
+  'azahar-qt.exe',
+  'lime3ds.exe',
+  'citra-qt.exe',
+  'citra.exe',
+  'flycast.exe',
+  'vita3k.exe',
+  'melonds.exe',
+  'mgba.exe',
+  'ares.exe',
+  'xemu.exe'
 ]);
+
+const EMULATOR_TITLE_PATTERN = /retroarch|pcsx2|dolphin|duckstation|ppsspp|rpcs3|cemu|xenia|shadps4|ryujinx|azahar|lime3ds|citra|flycast|vita3k|melonds|mgba|ares|xemu/i;
 
 const IGNORED_OVERLAY_OR_UTILITY_EXECUTABLES = new Set([
   'losslessscaling.exe',
@@ -68,8 +87,8 @@ export function extractEmulatorRomTitle(windowTitle: string): string | null {
   const parts = cleaned.split(/\s+[-|]\s+/).map((p) => p.trim()).filter(Boolean);
   let candidate = cleaned;
   if (parts.length >= 2) {
-    const firstIsEmu = /retroarch|pcsx2|dolphin|duckstation|ppsspp/i.test(parts[0]);
-    const lastIsEmu = /retroarch|pcsx2|dolphin|duckstation|ppsspp/i.test(parts[parts.length - 1]);
+    const firstIsEmu = EMULATOR_TITLE_PATTERN.test(parts[0]);
+    const lastIsEmu = EMULATOR_TITLE_PATTERN.test(parts[parts.length - 1]);
     if (firstIsEmu) {
       candidate = parts.slice(1).join(' - ');
     } else if (lastIsEmu) {
