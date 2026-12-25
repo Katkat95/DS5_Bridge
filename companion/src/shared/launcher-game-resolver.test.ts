@@ -6,7 +6,7 @@ import {
 } from './launcher-game-resolver';
 
 describe('launcher-game-resolver', () => {
-  it('filters out launcher and helper processes across all 7 ecosystems', () => {
+  it('filters out launcher and helper processes across all ecosystems', () => {
     const launchers = [
       { executableName: 'steamwebhelper.exe', expected: 'steam' },
       { executableName: 'EpicGamesLauncher.exe', expected: 'epic' },
@@ -15,7 +15,8 @@ describe('launcher-game-resolver', () => {
       { executableName: 'RiotClientServices.exe', expected: 'riot' },
       { executableName: 'HYP.exe', expected: 'hoyoverse' },
       { executableName: 'launcher.exe', processPath: 'C:\\Program Files\\HoYoPlay\\launcher.exe', expected: 'hoyoverse' },
-      { executableName: 'GalaxyClient.exe', expected: 'gog' }
+      { executableName: 'GalaxyClient.exe', expected: 'gog' },
+      { executableName: 'recomplauncher.exe', expected: 'recomplauncher' }
     ];
 
     for (const item of launchers) {

@@ -11,7 +11,8 @@ export type LauncherEcosystem =
   | 'ea'
   | 'riot'
   | 'hoyoverse'
-  | 'gog';
+  | 'gog'
+  | 'recomplauncher';
 
 export type LauncherMatchCriterion =
   | 'launcher-process-filtered'
@@ -100,7 +101,9 @@ const LAUNCHER_EXECUTABLES: ReadonlyArray<{ exe: string; launcher: LauncherEcosy
   { exe: 'galaxyclient.exe', launcher: 'gog' },
   { exe: 'galaxyclientservice.exe', launcher: 'gog' },
   { exe: 'galaxyclienthelper.exe', launcher: 'gog' },
-  { exe: 'gog_galaxy_2.0.exe', launcher: 'gog' }
+  { exe: 'gog_galaxy_2.0.exe', launcher: 'gog' },
+  // RecompLauncher
+  { exe: 'recomplauncher.exe', launcher: 'recomplauncher' }
 ];
 
 const LAUNCHER_EXE_MAP = new Map<string, LauncherEcosystem>(
@@ -113,6 +116,7 @@ const LAUNCHER_WINDOW_TITLES: ReadonlyArray<{ pattern: RegExp; launcher: Launche
   { pattern: /^battle\.net$/i, launcher: 'battlenet' },
   { pattern: /^ea(\s*app|\s*desktop)?$/i, launcher: 'ea' },
   { pattern: /^riot\s*client(\s*main)?$/i, launcher: 'riot' },
+  { pattern: /^recomp\s*launcher$/i, launcher: 'recomplauncher' },
   { pattern: /^hoyoplay$/i, launcher: 'hoyoverse' },
   { pattern: /^gog\s*galaxy$/i, launcher: 'gog' }
 ];
