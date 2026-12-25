@@ -143,7 +143,7 @@
     "electron": "^39.8.10",
     "electron-builder": "^26.8.1",
     "jsdom": "^29.1.1",
-    "lucide-react": "^0.561.0",
+    "lucide-react": "^1.95.0",
     "playwright": "^1.59.1",
     "rcedit": "^5.0.2",
     "react": "^19.2.3",
