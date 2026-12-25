@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -22,6 +23,7 @@ class ExactAudioQueue {
     static_assert(Capacity > 0);
     static_assert(Capacity <= UINT16_MAX);
     static_assert(std::is_trivially_copyable_v<T>);
+    static_assert(std::atomic<uint16_t>::is_always_lock_free);
 
 public:
     void init() {
@@ -31,7 +33,7 @@ public:
         );
         read_index_ = 0;
         write_index_ = 0;
-        count_ = 0;
+        count_.store(0, std::memory_order_relaxed);
     }
 
     __force_inline bool try_add(T const *element) {
@@ -40,20 +42,46 @@ public:
         }
 
         critical_section_enter_blocking(&critical_section_);
-        if (count_ == Capacity) {
+        const uint16_t count = count_.load(std::memory_order_relaxed);
+        if (count == Capacity) {
             critical_section_exit(&critical_section_);
             return false;
         }
         std::memcpy(&storage_[write_index_], element, sizeof(T));
         write_index_ = next_index(write_index_);
-        count_++;
+        count_.store(static_cast<uint16_t>(count + 1u), std::memory_order_release);
+        critical_section_exit(&critical_section_);
+        return true;
+    }
+
+    __force_inline bool push_overwrite(T const *element, bool *dropped_oldest = nullptr) {
+        if (dropped_oldest != nullptr) {
+            *dropped_oldest = false;
+        }
+        if (element == nullptr) {
+            return false;
+        }
+
+        critical_section_enter_blocking(&critical_section_);
+        uint16_t count = count_.load(std::memory_order_relaxed);
+        if (count == Capacity) {
+            read_index_ = next_index(read_index_);
+            count--;
+            if (dropped_oldest != nullptr) {
+                *dropped_oldest = true;
+            }
+        }
+        std::memcpy(&storage_[write_index_], element, sizeof(T));
+        write_index_ = next_index(write_index_);
+        count_.store(static_cast<uint16_t>(count + 1u), std::memory_order_release);
         critical_section_exit(&critical_section_);
         return true;
     }
 
     __force_inline bool try_remove(T *element) {
         critical_section_enter_blocking(&critical_section_);
-        if (count_ == 0) {
+        const uint16_t count = count_.load(std::memory_order_relaxed);
+        if (count == 0) {
             critical_section_exit(&critical_section_);
             return false;
         }
@@ -61,23 +89,20 @@ public:
             std::memcpy(element, &storage_[read_index_], sizeof(T));
         }
         read_index_ = next_index(read_index_);
-        count_--;
+        count_.store(static_cast<uint16_t>(count - 1u), std::memory_order_release);
         critical_section_exit(&critical_section_);
         return true;
     }
 
-    __force_inline uint16_t level() {
-        critical_section_enter_blocking(&critical_section_);
-        const uint16_t result = count_;
-        critical_section_exit(&critical_section_);
-        return result;
+    __force_inline uint16_t level() const {
+        return count_.load(std::memory_order_acquire);
     }
 
-    __force_inline bool empty() {
+    __force_inline bool empty() const {
         return level() == 0;
     }
 
-    __force_inline bool full() {
+    __force_inline bool full() const {
         return level() == Capacity;
     }
 
@@ -85,7 +110,7 @@ public:
         critical_section_enter_blocking(&critical_section_);
         read_index_ = 0;
         write_index_ = 0;
-        count_ = 0;
+        count_.store(0, std::memory_order_release);
         critical_section_exit(&critical_section_);
     }
 
@@ -99,7 +124,7 @@ private:
     critical_section_t critical_section_{};
     uint16_t read_index_ = 0;
     uint16_t write_index_ = 0;
-    uint16_t count_ = 0;
+    std::atomic<uint16_t> count_{0};
 };
 
 template <typename T, std::size_t Capacity>
@@ -108,6 +133,15 @@ __force_inline bool queue_try_add(
     T const *element
 ) {
     return queue->try_add(element);
+}
+
+template <typename T, std::size_t Capacity>
+__force_inline bool queue_push_overwrite(
+    ExactAudioQueue<T, Capacity> *queue,
+    T const *element,
+    bool *dropped_oldest = nullptr
+) {
+    return queue->push_overwrite(element, dropped_oldest);
 }
 
 template <typename T, std::size_t Capacity>

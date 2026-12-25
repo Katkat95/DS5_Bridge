@@ -1948,20 +1948,19 @@ static bool __not_in_flash_func(process_usb_audio_packet)() {
             core0_speaker_block_element = {};
             memcpy(core0_speaker_block_element.data,audio_buf,512 * 2 * 4);
             core0_speaker_block_element.generation = audio_stream_generation;
-            if (queue_is_full(&audio_fifo)){
+            bool dropped_oldest = false;
+            if (!queue_push_overwrite(&audio_fifo, &core0_speaker_block_element, &dropped_oldest)) {
                 audio_debug_log(
-                    AudioDebugAudioFifoDrop,
+                    AudioDebugAudioFifoAddFail,
                     clamp_debug_u8(queue_get_level(&audio_fifo)),
                     opus_debug_level(),
                     packetCounter,
                     pending_audio_haptics_count,
                     0
                 );
-                audio_fifo.try_remove(nullptr);
-            }
-            if (!queue_try_add(&audio_fifo,&core0_speaker_block_element)) {
+            } else if (dropped_oldest) {
                 audio_debug_log(
-                    AudioDebugAudioFifoAddFail,
+                    AudioDebugAudioFifoDrop,
                     clamp_debug_u8(queue_get_level(&audio_fifo)),
                     opus_debug_level(),
                     packetCounter,
@@ -2025,10 +2024,7 @@ static void discard_usb_audio_packets(uint8_t max_reads) {
 static void queue_silent_speaker_block() {
     core0_speaker_block_element = {};
     core0_speaker_block_element.generation = audio_stream_generation;
-    if (queue_is_full(&audio_fifo)) {
-        audio_fifo.try_remove(nullptr);
-    }
-    (void)queue_try_add(&audio_fifo, &core0_speaker_block_element);
+    (void)queue_push_overwrite(&audio_fifo, &core0_speaker_block_element);
 }
 
 static void process_idle_speaker_silence_preroll(uint32_t now) {
@@ -2280,19 +2276,19 @@ void audio_mic_add_packet(uint8_t const *data, uint16_t len) {
     static mic_packet_element packet{};
     memcpy(packet.data, data, HOST_MIC_OPUS_SIZE);
     packet.generation = current_mic_stream_generation();
-    if (queue_is_full(&mic_fifo)) {
-        mic_fifo.try_remove(nullptr);
-        const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
-        audio_debug_log(
-            AudioDebugMicPacket,
-            4,
-            clamp_debug_u8(queue_get_level(&mic_fifo)),
-            clamp_debug_u8(dropped),
-            0,
-            0
-        );
-    }
-    if (queue_try_add(&mic_fifo, &packet)) {
+    bool dropped_oldest = false;
+    if (queue_push_overwrite(&mic_fifo, &packet, &dropped_oldest)) {
+        if (dropped_oldest) {
+            const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
+            audio_debug_log(
+                AudioDebugMicPacket,
+                4,
+                clamp_debug_u8(queue_get_level(&mic_fifo)),
+                clamp_debug_u8(dropped),
+                0,
+                0
+            );
+        }
         mic_packets_received++;
         if (mic_packets_received <= 8 || mic_debug_should_log(2, 250000)) {
             audio_debug_log(
@@ -2474,8 +2470,18 @@ static bool queue_mic_decoded_samples(
     }
     mic_last_decoded_samples.store(static_cast<uint16_t>(decoded_samples), std::memory_order_relaxed);
     mic_peak_permille.store(static_cast<uint16_t>(std::min<uint32_t>((peak * 1000U) / 32768U, 1000U)), std::memory_order_relaxed);
-    if (queue_is_full(&mic_decode_fifo)) {
-        mic_decode_fifo.try_remove(nullptr);
+    if (generation != current_mic_stream_generation()) {
+        const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
+        audio_debug_log(AudioDebugMicPacket, 8, clamp_debug_u8(queue_get_level(&mic_decode_fifo)), clamp_debug_u8(dropped), 0, 0);
+        return false;
+    }
+    bool dropped_oldest = false;
+    if (!queue_push_overwrite(&mic_decode_fifo, &decoded, &dropped_oldest)) {
+        const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
+        audio_debug_log(AudioDebugMicPacket, 8, clamp_debug_u8(queue_get_level(&mic_decode_fifo)), clamp_debug_u8(dropped), 0, 0);
+        return false;
+    }
+    if (dropped_oldest) {
         const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
         if (mic_debug_should_log(7, 250000)) {
             audio_debug_log(
@@ -2487,14 +2493,6 @@ static bool queue_mic_decoded_samples(
                 0
             );
         }
-    }
-    if (
-        generation != current_mic_stream_generation()
-        || !queue_try_add(&mic_decode_fifo, &decoded)
-    ) {
-        const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
-        audio_debug_log(AudioDebugMicPacket, 8, clamp_debug_u8(queue_get_level(&mic_decode_fifo)), clamp_debug_u8(dropped), 0, 0);
-        return false;
     }
     return true;
 }
@@ -2571,11 +2569,17 @@ static bool __not_in_flash_func(core1_process_speaker)() {
         core1_speaker_dsp.process_stereo(out_buf, 480);
     }
     core1_speaker_dsp_was_bypassed = dsp_bypass;
-    static uint8_t encoded[SPEAKER_OPUS_SIZE];
+    static speaker_opus_element opus_element{};
 #if DS5_AUDIO_TRANSPORT_STATS_ENABLED
     const uint32_t encode_start_us = time_us_32();
 #endif
-    const opus_int32 encoded_bytes = opus_encode_float(encoder,out_buf,480,encoded,sizeof(encoded));
+    const opus_int32 encoded_bytes = opus_encode_float(
+        encoder,
+        out_buf,
+        480,
+        opus_element.data,
+        sizeof(opus_element.data)
+    );
 #if DS5_AUDIO_TRANSPORT_STATS_ENABLED
     audio_stats_note_opus_encode(static_cast<uint32_t>(time_us_32() - encode_start_us));
 #endif
@@ -2590,13 +2594,15 @@ static bool __not_in_flash_func(core1_process_speaker)() {
         );
         return true;
     }
-    speaker_opus_element opus_element{};
-    memcpy(opus_element.data, encoded, sizeof(opus_element.data));
-    opus_element.generation = audio_element.generation;
-    if (queue_is_full(&speaker_opus_fifo)) {
-        speaker_opus_fifo.try_remove(nullptr);
+    if (static_cast<std::size_t>(encoded_bytes) < sizeof(opus_element.data)) {
+        memset(
+            opus_element.data + encoded_bytes,
+            0,
+            sizeof(opus_element.data) - static_cast<std::size_t>(encoded_bytes)
+        );
     }
-    if (!queue_try_add(&speaker_opus_fifo, &opus_element)) {
+    opus_element.generation = audio_element.generation;
+    if (!queue_push_overwrite(&speaker_opus_fifo, &opus_element)) {
         audio_debug_log(
             AudioDebugOpusFifoAddFail,
             clamp_debug_u8(queue_get_level(&audio_fifo)),

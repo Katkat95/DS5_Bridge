@@ -246,18 +246,20 @@ void controller_output_submit_usb_payload(uint8_t const *payload, uint16_t paylo
     const bool hostSetsLightbar = controller_output_policy_host_output_sets_lightbar(outputData + 3, payloadLen);
 #ifdef ENABLE_COMPANION
     const bool triggerIntensityChanged = companion_apply_trigger_effect_intensity(outputData + 3, payloadLen);
-    uint8_t companionOutput[sizeof(outputData)]{};
-    memcpy(companionOutput, outputData, sizeof(companionOutput));
-    bool sanitizedHostOutput = triggerIntensityChanged || controller_output_policy_sanitize_host_lightbar_payload(
-        companionOutput + 3,
+#endif
+    // Apply configured ownership overrides once before forwarding, admitting,
+    // and mirroring into future 0x36 audio carriers.
+    bool sanitizedHostOutput = controller_output_policy_sanitize_host_lightbar_payload(
+        outputData + 3,
         payloadLen,
         lightbarOverride
     );
-    sanitizedHostOutput = controller_output_policy_sanitize_host_speaker_amp_report(companionOutput, sizeof(companionOutput))
+    sanitizedHostOutput = bt_sanitize_host_speaker_amp_ownership(outputData, sizeof(outputData))
         || sanitizedHostOutput;
-    sanitizedHostOutput = controller_output_policy_sanitize_host_mic_report(companionOutput, sizeof(companionOutput))
+    sanitizedHostOutput = bt_sanitize_host_mic_ownership(outputData, sizeof(outputData))
         || sanitizedHostOutput;
-    if (sanitizedHostOutput) {
+#ifdef ENABLE_COMPANION
+    if (triggerIntensityChanged || sanitizedHostOutput) {
         uint8_t forwardedHostReport[48]{};
         uint16_t forwardedLen = static_cast<uint16_t>(payloadLen + 1);
         if (forwardedLen > sizeof(forwardedHostReport)) {
@@ -266,22 +268,14 @@ void controller_output_submit_usb_payload(uint8_t const *payload, uint16_t paylo
         if (forwardedLen > 0) {
             forwardedHostReport[0] = 0x02;
             if (forwardedLen > 1) {
-                memcpy(forwardedHostReport + 1, companionOutput + 3, forwardedLen - 1);
+                memcpy(forwardedHostReport + 1, outputData + 3, forwardedLen - 1);
             }
             companion_note_host_output_report(forwardedHostReport, forwardedLen);
         }
     }
 #endif
 
-    // Apply configured ownership overrides before the one complete report is
-    // admitted. Classic-rumble gain is the sole normal rumble transform.
-    controller_output_policy_sanitize_host_lightbar_payload(
-        outputData + 3,
-        payloadLen,
-        lightbarOverride
-    );
-    bt_sanitize_host_speaker_amp_ownership(outputData, sizeof(outputData));
-    bt_sanitize_host_mic_ownership(outputData, sizeof(outputData));
+    // Classic-rumble gain is the sole normal rumble transform.
     controller_output_policy_apply_classic_rumble_gain_payload(
         outputData + 3,
         payloadLen
@@ -289,17 +283,10 @@ void controller_output_submit_usb_payload(uint8_t const *payload, uint16_t paylo
 
     uint8_t audioStateData[sizeof(outputData) - 3]{};
     if (payloadLen > 0) {
+        // Already sanitized for bridge-owned speaker, microphone, and lightbar
+        // fields; copy before bt_write_classified_output() mutates outputData.
         memcpy(audioStateData, outputData + 3, payloadLen);
     }
-    // A later 0x36 carrier mirrors the same accepted motor strength while
-    // retaining bridge-owned speaker, microphone, and lightbar fields.
-    controller_output_policy_sanitize_host_lightbar_payload(
-        audioStateData,
-        payloadLen,
-        lightbarOverride
-    );
-    controller_output_policy_sanitize_host_speaker_amp_payload(audioStateData, payloadLen);
-    controller_output_policy_sanitize_host_mic_payload(audioStateData, payloadLen);
 
     if (!bt_write_classified_output(outputData, sizeof(outputData))) {
         // Do not publish rejected output into future audio carriers.
@@ -1121,6 +1108,7 @@ int main() {
     board_init();
     ds5::stack_guard::arm_core0_stack_guard();
     ds5::brownout::brownout_guard_init();
+    // Intentionally disabled: enabling Core 0 SRAM XN prevented controller pairing.
     // (void)ds5::mpu_xn::arm_core0_sram_data_xn();
     ds5::flash_slot::flash_slot_remap_init();
     watchdog_enable(4000, true);
