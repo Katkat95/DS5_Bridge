@@ -164,6 +164,7 @@ import {
   normalizeUiTextScalePercent
 } from './settings-store';
 import type { CompanionTransport } from './companion-transport';
+import { LibUsbBridgeCensus, LibUsbCompanionTransport } from './libusb-companion-transport';
 import { WinUsbCompanionTransport } from './winusb-companion-transport';
 import { WakeOnLanService, wakeOnLanAckError, type WakeOnLanBridgeSession } from './wake-on-lan-service';
 import { WindowsWakeOnLanTargets, type WakeOnLanTargetsPort } from './wake-on-lan-targets';
@@ -1322,7 +1323,9 @@ async function runElevatedWindowsDeviceCleanup(scriptPath: string, logPath: stri
 
 export class BridgeService extends EventEmitter {
   private device: CompanionTransport | null = null;
-  private readonly bridgeCensusSource: BridgeCensusPort = new BridgeCensusClient();
+  private readonly bridgeCensusSource: BridgeCensusPort = process.platform === 'win32'
+    ? new BridgeCensusClient()
+    : new LibUsbBridgeCensus();
   private bridgeCensus: BridgeCensus | null = null;
   private lastBridgeCensusAt = 0;
   /** Set when the transport opens; the first status read then checks the census lists its path. */
@@ -5625,10 +5628,13 @@ export class BridgeService extends EventEmitter {
       if (devicePath === null) {
         return null;
       }
-      const openedDevice = await WinUsbCompanionTransport.open({
+      const openOptions = {
         retryTimeoutMs: transitionActive ? HOST_PERSONA_TRANSITION_OPEN_RETRY_MS : 0,
         devicePath
-      });
+      };
+      const openedDevice: CompanionTransport = process.platform === 'win32'
+        ? await WinUsbCompanionTransport.open(openOptions)
+        : await LibUsbCompanionTransport.open(openOptions);
       if (this.stopped) {
         try {
           openedDevice.close();
