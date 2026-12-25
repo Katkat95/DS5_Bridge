@@ -42,8 +42,9 @@ Resolution priority (Steps 2 & 3):
 - `companion/src/main/auto-profile-factory.ts`: pure helpers (`isBareEmulatorTitle`, `shouldAutoCreateEmulatorProfile`, `createAutoEmulatorProfile`, `pruneMissingAutoCreatedProfiles`).
 - `companion/src/main/auto-profile-factory.test.ts`: unit tests covering menu filtering, deduplication, catalog update protection, and deleted-ROM cleanup.
 
-### Phase 2 — `game-artwork-resolver.ts` (planned)
-- Local icon / cache lookup + opt-in `Libretro Thumbnails` and `SteamGridDB` fetchers reusing `game-library-scanner.ts` guards.
+### Phase 2 — `game-artwork-resolver.ts` ✅
+- Added `companion/src/main/game-artwork-resolver.ts` (strictly offline-first): local cache lookup → opt-in `Libretro Thumbnails` → opt-in `SteamGridDB` (Bearer API key), reusing `game-library-scanner.ts` guards (`isCanonicalBannerPathInDir`, `ALLOWED_BANNER_EXTENSIONS`, `MAX_BANNER_FILE_BYTES`, `5 s` timeout).
+- Added mocked unit tests in `companion/src/main/game-artwork-resolver.test.ts`.
 
 ### Phase 3 — UI Controls (planned)
 - Opt-in toggles in Settings, local SteamGridDB API key input, and per-profile "Find Banner" action in **Game Profiles** (EN/FR).
