@@ -20,6 +20,12 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
   - Added cross-platform UF2 BOOTSEL drive discovery (`defaultDriveRoots()` in `pico-firmware-updater.ts`) for **macOS** (`/Volumes/{RPI-RP2,RP2350}`) and **Linux / SteamOS** (`/run/media/$USER/...`, `/media/$USER/...`, `/media/...`, `/mnt/...`) with unit tests.
   - Added the `libusb` backend (`LibUsbBridgeCensus` and `LibUsbCompanionTransport` in `libusb-companion-transport.ts`) matching `WinUsbBridgeTransport.cs` control/bulk transfers (`0xC1`/`0x31`, `0x41`/`0x32`, 64 B Bulk OUT) with lazy `require('usb')` loading and unit tests.
   - Added unprivileged Linux/SteamOS udev rules (`tools/linux/99-ds5-bridge.rules`), `build:lite` script and `mac` (`dmg`) / `linux` (`AppImage`) `electron-builder` targets in `companion/package.json`, and architecture documentation (`docs/companion-lite-macos-linux.md`).
+- **Emulators, RecompLauncher & Opt-In Auto-Profiles / Artwork**
+  - Filtered `RecompLauncher` (`recomplauncher.exe`) as a launcher in `launcher-game-resolver.ts`.
+  - Added emulator ROM title detection for `RPCS3`, `Cemu`, `Xenia`, `shadPS4`, `Ryujinx`, `Azahar`, `Lime3DS`, `Citra`, `Flycast`, `Vita3K`, `melonDS`, `mGBA`, `ares`, and `xemu` in `game-detection-rules.ts`.
+  - Added opt-in `autoCreateEmulatorProfiles` (default `false`), `sourceKind` (`catalog` / `auto-rom` / `auto-recomp` / `manual`), `sourceFilePath`, `reconcileAutoDetectedProfiles()` catalog-update protection, `auto-profile-factory.ts` (including `pruneMissingAutoCreatedProfiles()`), and offline-first `game-artwork-resolver.ts` (local cache, opt-in `Libretro Thumbnails`, opt-in `SteamGridDB` Bearer API key).
+  - Wired `bridge:setAutoCreateEmulatorProfiles` and `bridge:resolveGameArtwork` IPC handlers in `main.ts`, `preload.ts`, and `bridge-service.ts`, and documented the design in `docs/auto-profiles-and-artwork.md`.
+- **Multi-Platform Documentation**: Updated `README.md` (EN/FR) and `FAQ.md` (EN/FR) with **Platforms** badge, standalone note, platform-specific **Quick Start** instructions, and setup guides for **Windows**, **Linux / SteamOS**, **macOS**, and **Android (USB-C OTG)**.
 
 #### Changed
 - **RP2350 Firmware Hot-Path Optimizations**
@@ -148,6 +154,12 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
   - Détection multiplateforme des lecteurs BOOTSEL UF2 (`defaultDriveRoots()` dans `pico-firmware-updater.ts`) pour **macOS** (`/Volumes/{RPI-RP2,RP2350}`) et **Linux / SteamOS** (`/run/media/$USER/...`, `/media/$USER/...`, `/media/...`, `/mnt/...`), avec tests unitaires.
   - Ajout du backend `libusb` (`LibUsbBridgeCensus` et `LibUsbCompanionTransport` dans `libusb-companion-transport.ts`) reproduisant à l'identique les transferts contrôle/bulk de `WinUsbBridgeTransport.cs` (`0xC1`/`0x31`, `0x41`/`0x32`, Bulk OUT 64 o) avec chargement différé (`require('usb')`) et tests unitaires.
   - Ajout des règles udev Linux/SteamOS sans `sudo` (`tools/linux/99-ds5-bridge.rules`), du script `build:lite`, des cibles `electron-builder` `mac` (`dmg`) / `linux` (`AppImage`) dans `companion/package.json` et de la documentation d'architecture (`docs/companion-lite-macos-linux.md`).
+- **Émulateurs, RecompLauncher & Auto-profils / Bannières opt-in**
+  - Filtrage de `RecompLauncher` (`recomplauncher.exe`) comme launcher dans `launcher-game-resolver.ts`.
+  - Ajout de la détection du titre de ROM pour `RPCS3`, `Cemu`, `Xenia`, `shadPS4`, `Ryujinx`, `Azahar`, `Lime3DS`, `Citra`, `Flycast`, `Vita3K`, `melonDS`, `mGBA`, `ares` et `xemu` dans `game-detection-rules.ts`.
+  - Ajout de `autoCreateEmulatorProfiles` (opt-in, `false` par défaut), `sourceKind` (`catalog` / `auto-rom` / `auto-recomp` / `manual`), `sourceFilePath`, la protection de `reconcileAutoDetectedProfiles()` lors d'`Update Game Presets Catalog`, `auto-profile-factory.ts` (avec `pruneMissingAutoCreatedProfiles()`), et `game-artwork-resolver.ts` strictement offline-first (cache local, `Libretro Thumbnails` opt-in, `SteamGridDB` opt-in avec clé API Bearer).
+  - Câblage IPC `bridge:setAutoCreateEmulatorProfiles` et `bridge:resolveGameArtwork` dans `main.ts`, `preload.ts` et `bridge-service.ts`, et documentation dans `docs/auto-profiles-and-artwork.md`.
+- **Documentation multiplateforme** : mise à jour de `README.md` (EN/FR) et `FAQ.md` (EN/FR) avec le badge **Platforms**, la note autonome, le **Démarrage rapide** par plateforme et les guides d'installation pour **Windows**, **Linux / SteamOS**, **macOS** et **Android (USB-C OTG)**.
 
 #### Modifié
 - **Optimisations des chemins chauds du firmware RP2350**
