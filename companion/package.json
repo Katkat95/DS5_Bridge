@@ -13,6 +13,7 @@
     "build:audio-helper": "node scripts/run-dotnet-sdk.mjs publish native/AudioHelper/AudioHelper.csproj -c Release -r win-x64 --self-contained true -o native/AudioHelper/bin/publish/win-x64",
     "build:firmware-tools": "powershell -NoProfile -ExecutionPolicy Bypass -File ../tools/build-pico-universal-flash-nuke.ps1",
     "build:app": "npm run localize:check && tsc -p tsconfig.main.json && vite build",
+    "build:lite": "npm run build:app",
     "localize:extract": "node scripts/generate-localization-master.mjs",
     "localize:check": "node scripts/generate-localization-master.mjs --check",
     "presets:export": "node scripts/export-presets-release.mjs",
@@ -99,6 +100,20 @@
             "x64"
           ]
         }
+      ]
+    },
+    "mac": {
+      "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
+      "category": "public.app-category.utilities",
+      "target": [
+        "dmg"
+      ]
+    },
+    "linux": {
+      "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
+      "category": "Utility",
+      "target": [
+        "AppImage"
       ]
     },
     "nsis": {

@@ -52,12 +52,20 @@ Because this interface is vendor-class, **`node-hid` alone cannot talk to the Co
 - Updated `WinUsbCompanionTransport` (`implements CompanionTransport`) and `BridgeService` internal references to depend on `CompanionTransport`.
 - Zero behavioral change on `win32`; all Windows transport tests stay identical.
 
-### Phase 3 — `libusb` Backend (`LibUsbBridgeCensus` + `LibUsbCompanionTransport`)
-- Implement `BridgeCensusPort` using `libusb` enumeration matching the vendor-class (`0xFF`) bridge interface on VIDs `0x054C` / `0x1209`.
-- Implement `CompanionTransport` using `libusb` control transfers with `VENDOR_BRIDGE_CONTROL_GET_REPORT (0x31)` and `VENDOR_BRIDGE_CONTROL_SET_REPORT (0x32)` (plus Bulk OUT for `write()`).
-- Wire platform selection in `bridge-service.ts` (`win32` → `WinUsbCompanionTransport` / `BridgeCensusClient`; `darwin` / `linux` → `LibUsb*`).
+### Phase 3 — `libusb` Backend (`LibUsbBridgeCensus` + `LibUsbCompanionTransport`) ✅
+- Added `companion/src/main/libusb-companion-transport.ts` implementing:
+  - `LibUsbBridgeCensus` (`BridgeCensusPort`) scanning vendor-class (`0xFF`) bridge interfaces with a Bulk OUT endpoint on VIDs `0x054C` / `0x1209`.
+  - `LibUsbCompanionTransport` (`CompanionTransport`) mirroring `WinUsbBridgeTransport.cs` byte-for-byte (`GET_REPORT`: `0xC1`/`0x31`/`wValue=reportId`, `SET_REPORT`: `0x41`/`0x32`/`wValue=report[0]`, Bulk OUT 64 B `write()`).
+  - Lazy `require('usb')` loading so Windows builds and CI tests never require `node-usb`.
+- Wired platform selection in `bridge-service.ts` (`win32` → `WinUsb*`; `darwin`/`linux` → `LibUsb*`).
+- Verified with unit tests in `companion/src/main/libusb-companion-transport.test.ts`.
 
-### Phase 4 — Platform Permissions & Packaging
-- **Linux / SteamOS**: ship `tools/linux/99-ds5-bridge.rules` (udev rules granting user access to VID `054c` and `1209` without `sudo`).
-- **macOS**: document Gatekeeper first-launch note (right-click → Open) until signed/notarized.
-- **`companion/package.json`**: add `build:lite` (runs `build:app` without `build:audio-helper` or `build:firmware-tools`) and `electron-builder` targets for `mac` (`dmg`) and `linux` (`AppImage`).
+### Phase 4 — Platform Permissions & Packaging ✅
+- **Linux / SteamOS**: added `tools/linux/99-ds5-bridge.rules` (udev rules granting unprivileged access to VIDs `054c`, `1209`, and RP2040/RP2350 BOOTSEL `2e8a`).
+  ```bash
+  sudo cp tools/linux/99-ds5-bridge.rules /etc/udev/rules.d/
+  sudo udevadm control --reload-rules && sudo udevadm trigger
+  ```
+- **macOS**: until builds are signed and notarized with an Apple Developer ID, users must right-click → **Open** on first launch to clear Gatekeeper.
+- **`companion/package.json`**: added `build:lite` (runs `build:app` without `.NET` or `PowerShell`) and `electron-builder` targets for `mac` (`dmg`) and `linux` (`AppImage`).
+- **Runtime dependency note**: install the optional `usb` (`libusb`) package on macOS/Linux before launching Companion Lite (`npm install --no-save usb`).
