@@ -394,9 +394,8 @@ static class AudioHelperTestHaptics
         }
 
         var pcm = BuildTestPcm(format, hapticsGainPercent);
-        var waveProvider = new BufferedWaveProvider(format)
+        var waveProvider = new BufferedWaveProvider(format, TimeSpan.FromSeconds(1))
         {
-            BufferDuration = TimeSpan.FromSeconds(1),
             DiscardOnBufferOverflow = false,
             ReadFully = true
         };
@@ -1213,9 +1212,8 @@ sealed class AudioHelper : IDisposable
         hapticsMirrorFormat = targetFormat;
         hapticsMirrorScratch = new byte[Math.Max(targetFormat.BlockAlign, targetFormat.BlockAlign * AudioConstants.PicoInputBlockFrames)];
         hapticsMirrorScratchLength = 0;
-        hapticsMirrorBuffer = new BufferedWaveProvider(targetFormat)
+        hapticsMirrorBuffer = new BufferedWaveProvider(targetFormat, TimeSpan.FromMilliseconds(80))
         {
-            BufferDuration = TimeSpan.FromMilliseconds(80),
             DiscardOnBufferOverflow = true,
             ReadFully = true
         };
