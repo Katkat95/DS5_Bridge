@@ -437,6 +437,15 @@ add_executable(trigger_mechanical_telemetry_test
 target_include_directories(trigger_mechanical_telemetry_test PRIVATE ../../src)
 add_test(NAME trigger_mechanical_telemetry_test COMMAND trigger_mechanical_telemetry_test)
 
+add_executable(exact_audio_queue_test
+    exact_audio_queue_test.cpp
+)
+target_include_directories(exact_audio_queue_test PRIVATE
+    stubs/exact_audio_queue
+    ../../src
+)
+add_test(NAME exact_audio_queue_test COMMAND exact_audio_queue_test)
+
 add_test(NAME opus_section_placement_test COMMAND ${CMAKE_COMMAND}
     -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/opus-section-placement-test
     -P ${CMAKE_CURRENT_LIST_DIR}/opus_section_placement_test.cmake)

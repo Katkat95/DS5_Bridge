@@ -2470,13 +2470,13 @@ static bool queue_mic_decoded_samples(
     }
     mic_last_decoded_samples.store(static_cast<uint16_t>(decoded_samples), std::memory_order_relaxed);
     mic_peak_permille.store(static_cast<uint16_t>(std::min<uint32_t>((peak * 1000U) / 32768U, 1000U)), std::memory_order_relaxed);
-    if (generation != current_mic_stream_generation()) {
-        const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
-        audio_debug_log(AudioDebugMicPacket, 8, clamp_debug_u8(queue_get_level(&mic_decode_fifo)), clamp_debug_u8(dropped), 0, 0);
-        return false;
-    }
     bool dropped_oldest = false;
-    if (!queue_push_overwrite(&mic_decode_fifo, &decoded, &dropped_oldest)) {
+    if (!queue_push_overwrite_if(
+        &mic_decode_fifo,
+        &decoded,
+        [generation]() { return generation == current_mic_stream_generation(); },
+        &dropped_oldest
+    )) {
         const uint32_t dropped = mic_packets_dropped.fetch_add(1, std::memory_order_relaxed) + 1u;
         audio_debug_log(AudioDebugMicPacket, 8, clamp_debug_u8(queue_get_level(&mic_decode_fifo)), clamp_debug_u8(dropped), 0, 0);
         return false;
@@ -2583,7 +2583,7 @@ static bool __not_in_flash_func(core1_process_speaker)() {
 #if DS5_AUDIO_TRANSPORT_STATS_ENABLED
     audio_stats_note_opus_encode(static_cast<uint32_t>(time_us_32() - encode_start_us));
 #endif
-    if (encoded_bytes < 0) {
+    if (encoded_bytes < 0 || static_cast<std::size_t>(encoded_bytes) > sizeof(opus_element.data)) {
         audio_debug_log(
             AudioDebugOpusFifoAddFail,
             clamp_debug_u8(queue_get_level(&audio_fifo)),
@@ -2633,10 +2633,19 @@ static void __not_in_flash_func(core1_entry)() {
         encoder = nullptr;
     }
     if (encoder != nullptr) {
-        opus_encoder_ctl(encoder,OPUS_SET_EXPERT_FRAME_DURATION(OPUS_FRAMESIZE_10_MS));
-        opus_encoder_ctl(encoder,OPUS_SET_BITRATE(200 * 8 * 100));
-        opus_encoder_ctl(encoder,OPUS_SET_VBR(false));
-        opus_encoder_ctl(encoder,OPUS_SET_COMPLEXITY(0)); // max 4
+        const int ctl_err_frame = opus_encoder_ctl(encoder, OPUS_SET_EXPERT_FRAME_DURATION(OPUS_FRAMESIZE_10_MS));
+        const int ctl_err_bitrate = opus_encoder_ctl(encoder, OPUS_SET_BITRATE(200 * 8 * 100));
+        const int ctl_err_vbr = opus_encoder_ctl(encoder, OPUS_SET_VBR(false));
+        const int ctl_err_complexity = opus_encoder_ctl(encoder, OPUS_SET_COMPLEXITY(0)); // max 4
+        if (ctl_err_frame != OPUS_OK || ctl_err_bitrate != OPUS_OK || ctl_err_vbr != OPUS_OK || ctl_err_complexity != OPUS_OK) {
+            DS5_LOG(
+                "[Audio] OpusEncoder ctl failed (%d, %d, %d, %d)\n",
+                ctl_err_frame,
+                ctl_err_bitrate,
+                ctl_err_vbr,
+                ctl_err_complexity
+            );
+        }
     }
     resampler_audio.SetMode(true,0,false);
     resampler_audio.SetRates(51200,48000);

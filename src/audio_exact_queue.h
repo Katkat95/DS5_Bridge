@@ -17,7 +17,9 @@
 //
 // Producers also remove the oldest element when full. A shared striped Pico
 // spinlock preserves that cross-core behavior without consuming one of the
-// scarce dynamically claimable spinlocks.
+// scarce dynamically claimable spinlocks. All mutations and reads of storage_
+// and indices stay serialized under critical_section_; level()/empty()/full()
+// perform a lock-free atomic acquire read of count_ for advisory checks only.
 template <typename T, std::size_t Capacity>
 class ExactAudioQueue {
     static_assert(Capacity > 0);
@@ -63,6 +65,39 @@ public:
         }
 
         critical_section_enter_blocking(&critical_section_);
+        uint16_t count = count_.load(std::memory_order_relaxed);
+        if (count == Capacity) {
+            read_index_ = next_index(read_index_);
+            count--;
+            if (dropped_oldest != nullptr) {
+                *dropped_oldest = true;
+            }
+        }
+        std::memcpy(&storage_[write_index_], element, sizeof(T));
+        write_index_ = next_index(write_index_);
+        count_.store(static_cast<uint16_t>(count + 1u), std::memory_order_release);
+        critical_section_exit(&critical_section_);
+        return true;
+    }
+
+    template <typename Predicate>
+    __force_inline bool push_overwrite_if(
+        T const *element,
+        Predicate &&should_push,
+        bool *dropped_oldest = nullptr
+    ) {
+        if (dropped_oldest != nullptr) {
+            *dropped_oldest = false;
+        }
+        if (element == nullptr) {
+            return false;
+        }
+
+        critical_section_enter_blocking(&critical_section_);
+        if (!should_push()) {
+            critical_section_exit(&critical_section_);
+            return false;
+        }
         uint16_t count = count_.load(std::memory_order_relaxed);
         if (count == Capacity) {
             read_index_ = next_index(read_index_);
@@ -142,6 +177,16 @@ __force_inline bool queue_push_overwrite(
     bool *dropped_oldest = nullptr
 ) {
     return queue->push_overwrite(element, dropped_oldest);
+}
+
+template <typename T, std::size_t Capacity, typename Predicate>
+__force_inline bool queue_push_overwrite_if(
+    ExactAudioQueue<T, Capacity> *queue,
+    T const *element,
+    Predicate &&should_push,
+    bool *dropped_oldest = nullptr
+) {
+    return queue->push_overwrite_if(element, should_push, dropped_oldest);
 }
 
 template <typename T, std::size_t Capacity>

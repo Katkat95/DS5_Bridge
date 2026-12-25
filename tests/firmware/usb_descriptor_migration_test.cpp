@@ -1992,6 +1992,13 @@ void assert_watchdog_and_bootsel_flash_safety(std::filesystem::path const &root)
             == std::string::npos
         || audio_exact_queue_h.find("next_striped_spin_lock_num()")
             == std::string::npos
+        || audio_exact_queue_h.find("std::atomic<uint16_t>::is_always_lock_free")
+            == std::string::npos
+        || audio_exact_queue_h.find("std::atomic<uint16_t> count_{0};")
+            == std::string::npos
+        || audio_exact_queue_h.find("memory_order_acquire") == std::string::npos
+        || audio_exact_queue_h.find("memory_order_release") == std::string::npos
+        || audio_exact_queue_h.find("push_overwrite_if(") == std::string::npos
         || audio_exact_queue_h.find("count == Capacity") == std::string::npos
         || cmake.find("verify_core1_sram.cmake") == std::string::npos
         || cmake.find(".text.tud_audio_n_available=.time_critical.tud_audio_n_available")

@@ -249,7 +249,7 @@ void controller_output_submit_usb_payload(uint8_t const *payload, uint16_t paylo
 #endif
     // Apply configured ownership overrides once before forwarding, admitting,
     // and mirroring into future 0x36 audio carriers.
-    bool sanitizedHostOutput = controller_output_policy_sanitize_host_lightbar_payload(
+    [[maybe_unused]] bool sanitizedHostOutput = controller_output_policy_sanitize_host_lightbar_payload(
         outputData + 3,
         payloadLen,
         lightbarOverride
@@ -1109,6 +1109,8 @@ int main() {
     ds5::stack_guard::arm_core0_stack_guard();
     ds5::brownout::brownout_guard_init();
     // Intentionally disabled: enabling Core 0 SRAM XN prevented controller pairing.
+    // Note: arm_core0_stack_guard() only sets msplim (no MPU region 0 collision).
+    // TODO: trace the RAM-executed fault during BT pairing before re-enabling XN.
     // (void)ds5::mpu_xn::arm_core0_sram_data_xn();
     ds5::flash_slot::flash_slot_remap_init();
     watchdog_enable(4000, true);
