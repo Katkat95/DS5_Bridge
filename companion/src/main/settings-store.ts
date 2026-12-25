@@ -240,6 +240,7 @@ export const DEFAULT_SETTINGS: CompanionSettings = {
   globalShortcutFullscreenPolicy: 'suspend-in-fullscreen',
   globalShortcuts: DEFAULT_GLOBAL_SHORTCUTS.map((binding) => ({ ...binding })),
   gameAutoDetectEnabled: true,
+  autoCreateEmulatorProfiles: false,
   presetCatalogAutoCheckEnabled: true,
   gameInitialScanDone: false,
   activeGameProfileId: null,
@@ -1148,6 +1149,9 @@ function normalizeSettings(
     gameAutoDetectEnabled: typeof value?.gameAutoDetectEnabled === 'boolean'
       ? value.gameAutoDetectEnabled
       : DEFAULT_SETTINGS.gameAutoDetectEnabled,
+    autoCreateEmulatorProfiles: typeof value?.autoCreateEmulatorProfiles === 'boolean'
+      ? value.autoCreateEmulatorProfiles
+      : DEFAULT_SETTINGS.autoCreateEmulatorProfiles,
     presetCatalogAutoCheckEnabled: typeof value?.presetCatalogAutoCheckEnabled === 'boolean'
       ? value.presetCatalogAutoCheckEnabled
       : DEFAULT_SETTINGS.presetCatalogAutoCheckEnabled,
@@ -1236,6 +1240,15 @@ function normalizeGameProfile(value: unknown, index: number, allowedBannerDir?: 
     ...(executableAliases && executableAliases.length > 0 ? { executableAliases } : {}),
     bannerPath,
     autoDetected: Boolean(candidate.autoDetected),
+    ...(candidate.sourceKind === 'catalog'
+      || candidate.sourceKind === 'auto-rom'
+      || candidate.sourceKind === 'auto-recomp'
+      || candidate.sourceKind === 'manual'
+      ? { sourceKind: candidate.sourceKind }
+      : {}),
+    ...(typeof candidate.sourceFilePath === 'string' && candidate.sourceFilePath.trim().length > 0
+      ? { sourceFilePath: candidate.sourceFilePath.trim() }
+      : {}),
     ...(candidate.userCustomized ? { userCustomized: true } : {}),
     lightbarColor: normalizeColor(candidate.lightbarColor),
     lightbarBrightnessPercent: clampInt(candidate.lightbarBrightnessPercent, 0, 100, DEFAULT_SETTINGS.lightbarBrightnessPercent),
@@ -1356,6 +1369,7 @@ export class SettingsStore {
     const firmwareLogDirectory = this.settings.firmwareLogDirectory;
     const gameProfiles = this.settings.gameProfiles;
     const gameAutoDetectEnabled = this.settings.gameAutoDetectEnabled;
+    const autoCreateEmulatorProfiles = this.settings.autoCreateEmulatorProfiles;
     const presetCatalogAutoCheckEnabled = this.settings.presetCatalogAutoCheckEnabled;
     const gameInitialScanDone = this.settings.gameInitialScanDone;
     const notifyGameProfileChange = this.settings.notifyGameProfileChange;
@@ -1365,6 +1379,7 @@ export class SettingsStore {
       firmwareLogDirectory,
       gameProfiles,
       gameAutoDetectEnabled,
+      autoCreateEmulatorProfiles,
       presetCatalogAutoCheckEnabled,
       gameInitialScanDone,
       notifyGameProfileChange,

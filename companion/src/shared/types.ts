@@ -50,6 +50,8 @@ export function isUiTextScalePercent(value: unknown): value is UiTextScalePercen
 
 export type GameProfileSupportTier = 'native' | 'calibrated';
 
+export type GameProfileSourceKind = 'catalog' | 'auto-rom' | 'auto-recomp' | 'manual';
+
 export interface GameProfile {
   id: string;
   name: string;
@@ -60,6 +62,8 @@ export interface GameProfile {
   executableAliases?: string[];
   bannerPath?: string | null;
   autoDetected?: boolean;
+  sourceKind?: GameProfileSourceKind;
+  sourceFilePath?: string | null;
   userCustomized?: boolean;
   lightbarColor: string;
   lightbarBrightnessPercent: number;
@@ -175,6 +179,7 @@ export interface CompanionSettings {
   globalShortcutFullscreenPolicy: GlobalShortcutFullscreenPolicy;
   globalShortcuts: GlobalShortcutBinding[];
   gameAutoDetectEnabled: boolean;
+  autoCreateEmulatorProfiles: boolean;
   presetCatalogAutoCheckEnabled: boolean;
   gameInitialScanDone: boolean;
   activeGameProfileId: string | null;

@@ -299,6 +299,9 @@ export function reconcileAutoDetectedProfiles(
     if (!profile.autoDetected || profile.userCustomized) {
       return profile;
     }
+    if (profile.sourceKind === 'auto-rom' || profile.sourceKind === 'auto-recomp') {
+      return profile;
+    }
     if (options.pinnedProfileId && profile.id === options.pinnedProfileId) {
       return profile;
     }
