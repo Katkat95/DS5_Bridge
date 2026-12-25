@@ -12,7 +12,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## English
 
-### [Unreleased]
+### [1.3.0] - 2026-12-25
 
 #### Added
 - **Companion Lite Foundation (macOS / Linux / SteamOS)**
@@ -25,7 +25,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
   - Added emulator ROM title detection for `RPCS3`, `Cemu`, `Xenia`, `shadPS4`, `Ryujinx`, `Azahar`, `Lime3DS`, `Citra`, `Flycast`, `Vita3K`, `melonDS`, `mGBA`, `ares`, and `xemu` in `game-detection-rules.ts`.
   - Added opt-in `autoCreateEmulatorProfiles` (default `false`), `sourceKind` (`catalog` / `auto-rom` / `auto-recomp` / `manual`), `sourceFilePath`, `reconcileAutoDetectedProfiles()` catalog-update protection, `auto-profile-factory.ts` (including `pruneMissingAutoCreatedProfiles()`), and offline-first `game-artwork-resolver.ts` (local cache, opt-in `Libretro Thumbnails`, opt-in `SteamGridDB` Bearer API key).
   - Wired `bridge:setAutoCreateEmulatorProfiles` and `bridge:resolveGameArtwork` IPC handlers in `main.ts`, `preload.ts`, and `bridge-service.ts`, and documented the design in `docs/auto-profiles-and-artwork.md`.
-- **Multi-Platform Documentation**: Updated `README.md` (EN/FR) and `FAQ.md` (EN/FR) with **Platforms** badge, standalone note, platform-specific **Quick Start** instructions, and setup guides for **Windows**, **Linux / SteamOS**, **macOS**, and **Android (USB-C OTG)**.
+- **Multi-Platform Documentation**: Updated `README.md` (EN/FR) and `FAQ.md` (EN/FR) with **Platforms** badge, standalone note, platform-specific **Quick Start** instructions, feature comparison table (**Windows Companion** vs **Companion Lite** vs **Android**), and full step-by-step setup guides for **Windows**, **Linux / SteamOS**, **macOS**, and **Android (USB-C OTG)**.
 
 #### Changed
 - **RP2350 Firmware Hot-Path Optimizations**
@@ -146,7 +146,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## Français
 
-### [Unreleased]
+### [1.3.0] - 2026-12-25
 
 #### Ajouté
 - **Socle Companion Lite (macOS / Linux / SteamOS)**
@@ -159,7 +159,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
   - Ajout de la détection du titre de ROM pour `RPCS3`, `Cemu`, `Xenia`, `shadPS4`, `Ryujinx`, `Azahar`, `Lime3DS`, `Citra`, `Flycast`, `Vita3K`, `melonDS`, `mGBA`, `ares` et `xemu` dans `game-detection-rules.ts`.
   - Ajout de `autoCreateEmulatorProfiles` (opt-in, `false` par défaut), `sourceKind` (`catalog` / `auto-rom` / `auto-recomp` / `manual`), `sourceFilePath`, la protection de `reconcileAutoDetectedProfiles()` lors d'`Update Game Presets Catalog`, `auto-profile-factory.ts` (avec `pruneMissingAutoCreatedProfiles()`), et `game-artwork-resolver.ts` strictement offline-first (cache local, `Libretro Thumbnails` opt-in, `SteamGridDB` opt-in avec clé API Bearer).
   - Câblage IPC `bridge:setAutoCreateEmulatorProfiles` et `bridge:resolveGameArtwork` dans `main.ts`, `preload.ts` et `bridge-service.ts`, et documentation dans `docs/auto-profiles-and-artwork.md`.
-- **Documentation multiplateforme** : mise à jour de `README.md` (EN/FR) et `FAQ.md` (EN/FR) avec le badge **Platforms**, la note autonome, le **Démarrage rapide** par plateforme et les guides d'installation pour **Windows**, **Linux / SteamOS**, **macOS** et **Android (USB-C OTG)**.
+- **Documentation multiplateforme** : mise à jour de `README.md` (EN/FR) et `FAQ.md` (EN/FR) avec le badge **Platforms**, la note autonome, le **Démarrage rapide** par plateforme, le tableau comparatif (**Companion Windows** vs **Companion Lite** vs **Android**) et les guides complets pas à pas pour **Windows**, **Linux / SteamOS**, **macOS** et **Android (USB-C OTG)**.
 
 #### Modifié
 - **Optimisations des chemins chauds du firmware RP2350**
