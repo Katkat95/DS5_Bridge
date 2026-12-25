@@ -1,0 +1,63 @@
+# Companion Lite (macOS / Linux / SteamOS) — Architecture & Plan
+
+This document specifies how to add a lightweight **Companion Lite** build for **macOS** and **Linux / SteamOS** covering dongle management, profiles, LED control, and UF2 firmware flashing — **without modifying the RP2350 firmware** and without porting the Windows-only WASAPI audio-haptics engine (`AudioHelper.exe`).
+
+## Scope
+
+### Included in Companion Lite
+- Dongle discovery & connection management (status, board target, active A/B slot, diagnostics)
+- Hardware profiles, game profile settings, LED / lightbar policy, shortcuts, and calibration UI
+- Local and one-click UF2 firmware flashing (`SHA-256` verification, slot budget check, BOOTSEL detection)
+- Preset catalog updates (Ed25519 + `SHA-256` verification)
+
+### Explicitly Windows-only (disabled gracefully outside `win32`)
+- `AudioHelper.exe` (.NET 9 + WASAPI loopback audio-driven HD haptics)
+- Windows foreground game auto-detection (`PROCESS_QUERY_LIMITED_INFORMATION`)
+- Windows Wake-on-LAN adapter inspection
+- `tools/windows/clean-ds5bridge-devices.ps1`
+
+## Critical Hardware Finding: Vendor-Class USB (`0xFF`), Not HID
+
+The RP2350 firmware exposes the Companion control bridge as a **USB Vendor-class (`0xFF`) Bulk OUT + Control** interface, not a HID interface (`src/usb_descriptors.c`):
+
+- `VENDOR_BRIDGE_CONTROL_GET_REPORT = 0x31` (control IN, `wIndex = bridge_interface_number`, max 64 bytes)
+- `VENDOR_BRIDGE_CONTROL_SET_REPORT = 0x32` (control OUT, `wIndex = bridge_interface_number`, max 64 bytes)
+- Buffer size: `vendor_bridge_control_buffer[64]`
+- Vendor IDs: `0x054C` (DualSense / DualSense Edge / DS4 personas) and `0x1209` (bridge-only / XUSB360 persona)
+
+Because this interface is vendor-class, **`node-hid` alone cannot talk to the Companion control channel**. Non-Windows builds must use **`libusb`** (e.g., via the npm `usb` package or a small native helper).
+
+## Existing Clean Seams in `companion/`
+
+| Area | Current file | Existing seam |
+| --- | --- | --- |
+| UI / React / i18n | `companion/src/renderer/**` | Already 100% cross-platform |
+| Protocol / crypto / catalog | `companion/src/shared/**` | Pure TypeScript, already cross-platform |
+| Dongle census | `companion/src/main/bridge-census-client.ts` | Already abstracted behind `BridgeCensusPort` (`list()`, `isResident()`, `stop()`) |
+| Bridge transport | `companion/src/main/winusb-companion-transport.ts` | Minimal contract: `path`, `getFeatureReport()`, `sendFeatureReport()`, `write()`, `close()`, `'close'` event |
+| UF2 BOOTSEL drive scan | `companion/src/main/pico-firmware-updater.ts` | Isolated in `defaultDriveRoots()` |
+| OS feature guards | `main.ts`, `bridge-service.ts`, `game-library-scanner.ts`, `wake-on-lan-targets.ts` | Already guarded by `process.platform !== 'win32'` |
+
+## Implementation Phases
+
+### Phase 1 — Cross-platform UF2 bootloader mount detection ✅
+- `defaultDriveRoots(platform, env)` in `companion/src/main/pico-firmware-updater.ts` now returns:
+  - **Windows (`win32`)**: `D:\` through `Z:\`
+  - **macOS (`darwin`)**: `/Volumes/RPI-RP2`, `/Volumes/RP2350`
+  - **Linux / SteamOS (`linux`)**: `/run/media/$USER/{RPI-RP2,RP2350}`, `/media/$USER/{RPI-RP2,RP2350}`, `/mnt/{RPI-RP2,RP2350}` (plus `/media/{RPI-RP2,RP2350}`)
+- Verified with unit tests in `companion/src/main/pico-firmware-updater.test.ts`.
+
+### Phase 2 — Extract `CompanionTransport` interface ✅
+- Added `companion/src/main/companion-transport.ts` defining `CompanionTransport` and `CompanionTransportOpenOptions` matching `WinUsbCompanionTransport`'s public surface (`path`, `getFeatureReport`, `sendFeatureReport`, `write`, `close`, event emitter `'close'` / `'error'` / `'status'`).
+- Updated `WinUsbCompanionTransport` (`implements CompanionTransport`) and `BridgeService` internal references to depend on `CompanionTransport`.
+- Zero behavioral change on `win32`; all Windows transport tests stay identical.
+
+### Phase 3 — `libusb` Backend (`LibUsbBridgeCensus` + `LibUsbCompanionTransport`)
+- Implement `BridgeCensusPort` using `libusb` enumeration matching the vendor-class (`0xFF`) bridge interface on VIDs `0x054C` / `0x1209`.
+- Implement `CompanionTransport` using `libusb` control transfers with `VENDOR_BRIDGE_CONTROL_GET_REPORT (0x31)` and `VENDOR_BRIDGE_CONTROL_SET_REPORT (0x32)` (plus Bulk OUT for `write()`).
+- Wire platform selection in `bridge-service.ts` (`win32` → `WinUsbCompanionTransport` / `BridgeCensusClient`; `darwin` / `linux` → `LibUsb*`).
+
+### Phase 4 — Platform Permissions & Packaging
+- **Linux / SteamOS**: ship `tools/linux/99-ds5-bridge.rules` (udev rules granting user access to VID `054c` and `1209` without `sudo`).
+- **macOS**: document Gatekeeper first-launch note (right-click → Open) until signed/notarized.
+- **`companion/package.json`**: add `build:lite` (runs `build:app` without `build:audio-helper` or `build:firmware-tools`) and `electron-builder` targets for `mac` (`dmg`) and `linux` (`AppImage`).
