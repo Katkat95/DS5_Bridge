@@ -163,6 +163,7 @@ import {
   normalizeUiScalePercent,
   normalizeUiTextScalePercent
 } from './settings-store';
+import type { CompanionTransport } from './companion-transport';
 import { WinUsbCompanionTransport } from './winusb-companion-transport';
 import { WakeOnLanService, wakeOnLanAckError, type WakeOnLanBridgeSession } from './wake-on-lan-service';
 import { WindowsWakeOnLanTargets, type WakeOnLanTargetsPort } from './wake-on-lan-targets';
@@ -1320,7 +1321,7 @@ async function runElevatedWindowsDeviceCleanup(scriptPath: string, logPath: stri
 }
 
 export class BridgeService extends EventEmitter {
-  private device: WinUsbCompanionTransport | null = null;
+  private device: CompanionTransport | null = null;
   private readonly bridgeCensusSource: BridgeCensusPort = new BridgeCensusClient();
   private bridgeCensus: BridgeCensus | null = null;
   private lastBridgeCensusAt = 0;
@@ -1345,7 +1346,7 @@ export class BridgeService extends EventEmitter {
   private pollInFlight = false;
   private pollInFlightPromise: Promise<void> | null = null;
   private pollAgainRequested = false;
-  private openDevicePromise: Promise<WinUsbCompanionTransport | null> | null = null;
+  private openDevicePromise: Promise<CompanionTransport | null> | null = null;
   private postFlashReconnectActive = false;
   private stopped = false;
   private shortcutPollTimer: NodeJS.Timeout | null = null;
@@ -5593,7 +5594,7 @@ export class BridgeService extends EventEmitter {
     }
   }
 
-  private async ensureTransportOpened(): Promise<WinUsbCompanionTransport | null> {
+  private async ensureTransportOpened(): Promise<CompanionTransport | null> {
     if (this.stopped) {
       return null;
     }
@@ -5603,7 +5604,7 @@ export class BridgeService extends EventEmitter {
     if (this.openDevicePromise) {
       return this.openDevicePromise;
     }
-    const pending = (async (): Promise<WinUsbCompanionTransport | null> => {
+    const pending = (async (): Promise<CompanionTransport | null> => {
       if (this.stopped || this.device) {
         return this.device;
       }
@@ -5712,7 +5713,7 @@ export class BridgeService extends EventEmitter {
     return null;
   }
 
-  private async handleCompanionTransportClose(closedDevice: WinUsbCompanionTransport): Promise<void> {
+  private async handleCompanionTransportClose(closedDevice: CompanionTransport): Promise<void> {
     if (this.device !== closedDevice) {
       return;
     }

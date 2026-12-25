@@ -34,8 +34,36 @@ function windowsDriveRoots(): string[] {
   return Array.from({ length: 23 }, (_, index) => `${String.fromCharCode(68 + index)}:\\`);
 }
 
-function defaultDriveRoots(): string[] {
-  return process.platform === 'win32' ? windowsDriveRoots() : [];
+const PICO_BOOTLOADER_VOLUME_LABELS = ['RPI-RP2', 'RP2350'] as const;
+
+export function defaultDriveRoots(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  if (platform === 'win32') {
+    return windowsDriveRoots();
+  }
+  if (platform === 'darwin') {
+    return PICO_BOOTLOADER_VOLUME_LABELS.map((label) => path.posix.join('/Volumes', label));
+  }
+  if (platform === 'linux') {
+    const user = (env.USER || env.LOGNAME || '').trim();
+    const roots: string[] = [];
+    if (user) {
+      for (const base of ['/run/media', '/media']) {
+        for (const label of PICO_BOOTLOADER_VOLUME_LABELS) {
+          roots.push(path.posix.join(base, user, label));
+        }
+      }
+    }
+    for (const base of ['/media', '/mnt']) {
+      for (const label of PICO_BOOTLOADER_VOLUME_LABELS) {
+        roots.push(path.posix.join(base, label));
+      }
+    }
+    return roots;
+  }
+  return [];
 }
 
 function normalizeDriveRoot(root: string): string {

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { resolveAudioHelperPath } from './audio-helper';
+import type { CompanionTransport, CompanionTransportOpenOptions } from './companion-transport';
 
 type TransportReadySuccess = {
   id: 0;
@@ -33,18 +34,12 @@ type PendingRequest = {
   timeout: NodeJS.Timeout;
 };
 
-type OpenOptions = {
-  retryTimeoutMs?: number;
-  retryDelayMs?: number;
-  devicePath?: string;
-};
-
 const REQUEST_TIMEOUT_MS = 1500;
 const START_TIMEOUT_MS = 2500;
 const DEFAULT_OPEN_RETRY_DELAY_MS = 50;
 const REPORT_LENGTH = 64;
 
-export class WinUsbCompanionTransport extends EventEmitter {
+export class WinUsbCompanionTransport extends EventEmitter implements CompanionTransport {
   private nextRequestId = 1;
   private buffer = '';
   private closed = false;
@@ -73,7 +68,7 @@ export class WinUsbCompanionTransport extends EventEmitter {
     });
   }
 
-  static async open(options: OpenOptions = {}): Promise<WinUsbCompanionTransport> {
+  static async open(options: CompanionTransportOpenOptions = {}): Promise<WinUsbCompanionTransport> {
     const retryTimeoutMs = Math.max(0, options.retryTimeoutMs ?? 0);
     const retryDelayMs = Math.max(1, options.retryDelayMs ?? DEFAULT_OPEN_RETRY_DELAY_MS);
     const startedAt = Date.now();

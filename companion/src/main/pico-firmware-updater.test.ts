@@ -17,6 +17,7 @@ import {
   FIRMWARE_SLOT_BUDGET_BYTES,
   PICO_UNIVERSAL_FLASH_NUKE_FILE,
   PICO_UNIVERSAL_FLASH_NUKE_SHA256_FILE,
+  defaultDriveRoots,
   findPicoBootloaderDrive,
   flashPicoFirmwareUf2,
   flashVerifiedFirmwareUf2Bytes,
@@ -50,6 +51,24 @@ afterEach(() => {
 });
 
 describe('Pico firmware updater', () => {
+  it('returns platform-appropriate default UF2 bootloader drive roots', () => {
+    const winRoots = defaultDriveRoots('win32');
+    expect(winRoots).toContain('D:\\');
+    expect(winRoots).toContain('Z:\\');
+    expect(winRoots).not.toContain('C:\\');
+
+    expect(defaultDriveRoots('darwin')).toEqual([
+      '/Volumes/RPI-RP2',
+      '/Volumes/RP2350'
+    ]);
+
+    const linuxRoots = defaultDriveRoots('linux', { USER: 'deck' });
+    expect(linuxRoots).toContain('/run/media/deck/RP2350');
+    expect(linuxRoots).toContain('/run/media/deck/RPI-RP2');
+    expect(linuxRoots).toContain('/media/deck/RP2350');
+    expect(linuxRoots).toContain('/mnt/RP2350');
+  });
+
   it('finds a mounted Pico UF2 bootloader drive by INFO_UF2.TXT', async () => {
     const emptyDrive = tempDir();
     const picoDrive = tempDir();
