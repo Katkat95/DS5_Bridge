@@ -12,6 +12,26 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## English
 
+### [Unreleased]
+
+#### Added
+- **Companion Lite Foundation (macOS / Linux / SteamOS)**
+  - Extracted the shared `CompanionTransport` interface (`companion/src/main/companion-transport.ts`) decoupling `BridgeService` from `WinUsbCompanionTransport`.
+  - Added cross-platform UF2 BOOTSEL drive discovery (`defaultDriveRoots()` in `pico-firmware-updater.ts`) for **macOS** (`/Volumes/{RPI-RP2,RP2350}`) and **Linux / SteamOS** (`/run/media/$USER/...`, `/media/$USER/...`, `/media/...`, `/mnt/...`) with unit tests.
+  - Added the `libusb` backend (`LibUsbBridgeCensus` and `LibUsbCompanionTransport` in `libusb-companion-transport.ts`) matching `WinUsbBridgeTransport.cs` control/bulk transfers (`0xC1`/`0x31`, `0x41`/`0x32`, 64 B Bulk OUT) with lazy `require('usb')` loading and unit tests.
+  - Added unprivileged Linux/SteamOS udev rules (`tools/linux/99-ds5-bridge.rules`), `build:lite` script and `mac` (`dmg`) / `linux` (`AppImage`) `electron-builder` targets in `companion/package.json`, and architecture documentation (`docs/companion-lite-macos-linux.md`).
+
+#### Changed
+- **RP2350 Firmware Hot-Path Optimizations**
+  - Made `ExactAudioQueue::count_` a lock-free `std::atomic<uint16_t>` (`is_always_lock_free` asserted) to eliminate idle spinlock polling on Core 1, and added atomic `push_overwrite()` across all 5 audio/mic FIFO call sites in `src/audio.cpp` (with mic `generation` check moved before insertion).
+  - Encoded Opus speaker frames directly into `static speaker_opus_element opus_element.data` (removing the intermediate `encoded[200]` buffer and copy).
+  - Deduplicated host lightbar, speaker-amp, and mic ownership sanitization in `controller_output_submit_usb_payload()` (`src/main.cpp`), removing the `companionOutput` copy and 6 redundant calls (`-176 B` flash, `-172 B` static RAM, `+188 B` post-startup heap headroom).
+  - Documented why `arm_core0_sram_data_xn()` remains intentionally disabled (pairing regression).
+  - Updated `usb_descriptor_migration_test.cpp` capacity assertion for the atomic `ExactAudioQueue` implementation.
+
+#### Fixed
+- **French Windows Toast Localization**: Added `localizeToastBody()` in `companion/src/main/main.ts` (matching `trayLocaleLabels()`) so Windows notifications follow the selected `fr` / `system` locale without altering English unit tests.
+
 ### [1.2.4] - 2026-12-07
 
 #### Fixed
@@ -119,6 +139,26 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 ---
 
 ## Français
+
+### [Unreleased]
+
+#### Ajouté
+- **Socle Companion Lite (macOS / Linux / SteamOS)**
+  - Extraction de l'interface commune `CompanionTransport` (`companion/src/main/companion-transport.ts`) afin de découpler `BridgeService` de `WinUsbCompanionTransport`.
+  - Détection multiplateforme des lecteurs BOOTSEL UF2 (`defaultDriveRoots()` dans `pico-firmware-updater.ts`) pour **macOS** (`/Volumes/{RPI-RP2,RP2350}`) et **Linux / SteamOS** (`/run/media/$USER/...`, `/media/$USER/...`, `/media/...`, `/mnt/...`), avec tests unitaires.
+  - Ajout du backend `libusb` (`LibUsbBridgeCensus` et `LibUsbCompanionTransport` dans `libusb-companion-transport.ts`) reproduisant à l'identique les transferts contrôle/bulk de `WinUsbBridgeTransport.cs` (`0xC1`/`0x31`, `0x41`/`0x32`, Bulk OUT 64 o) avec chargement différé (`require('usb')`) et tests unitaires.
+  - Ajout des règles udev Linux/SteamOS sans `sudo` (`tools/linux/99-ds5-bridge.rules`), du script `build:lite`, des cibles `electron-builder` `mac` (`dmg`) / `linux` (`AppImage`) dans `companion/package.json` et de la documentation d'architecture (`docs/companion-lite-macos-linux.md`).
+
+#### Modifié
+- **Optimisations des chemins chauds du firmware RP2350**
+  - Passage de `ExactAudioQueue::count_` en `std::atomic<uint16_t>` lock-free (`is_always_lock_free` vérifié à la compilation) pour supprimer la contention de spinlock au repos sur Core 1, et ajout de `push_overwrite()` atomique sur les 5 points d'insertion audio/micro de `src/audio.cpp` (avec vérification de `generation` déplacée avant l'écriture sur `mic_decode_fifo`).
+  - Encodage Opus haut-parleur directement dans `static speaker_opus_element opus_element.data` (suppression du buffer intermédiaire `encoded[200]` et de sa copie).
+  - Déduplication des sanitisations `lightbar`, `speaker_amp` et `mic` dans `controller_output_submit_usb_payload()` (`src/main.cpp`), supprimant la copie `companionOutput` et 6 appels redondants (`-176 o` flash, `-172 o` RAM statique, `+188 o` de marge heap après démarrage).
+  - Commentaire explicite documentant pourquoi `arm_core0_sram_data_xn()` reste volontairement désactivé (souci d'appairage manette).
+  - Mise à jour de l'assertion de capacité dans `usb_descriptor_migration_test.cpp` pour refléter le `count_` atomique d'`ExactAudioQueue`.
+
+#### Corrigé
+- **Localisation française des notifications Windows** : ajout de `localizeToastBody()` dans `companion/src/main/main.ts` (selon le même modèle que `trayLocaleLabels()`) afin que les toasts Windows suivent la langue `fr` / `system` sans casser les tests unitaires anglais.
 
 ### [1.2.4] - 2026-12-07
 

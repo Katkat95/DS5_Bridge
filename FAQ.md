@@ -171,7 +171,13 @@ Then reload rules:
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
+*(For Companion Lite USB access on Linux / SteamOS, see the ready-to-use rule file [`tools/linux/99-ds5-bridge.rules`](./tools/linux/99-ds5-bridge.rules).)*
+
 </details>
+
+#### Does DS5 Bridge work on macOS or Android?
+- **Hardware Dongle (Plug & Play):** **Yes.** Because the RP2350 bridge enumerates as a standard wired DualSense (HID + 4-channel 48 kHz USB audio) with no kernel driver, it works natively on **macOS** (Steam, native games, Remote Play, emulators) and on **Android** via a USB-C OTG adapter (on supported Android versions, apps, and emulators).
+- **Companion App:** Full **Windows** Companion (`DS5 Bridge.exe` + `AudioHelper.exe` WASAPI audio-haptics) remains Windows-only. A **Companion Lite** foundation for **macOS / Linux / SteamOS** (dongle management, profiles, LED control, and UF2 flashing via `libusb`) is documented in [`docs/companion-lite-macos-linux.md`](./docs/companion-lite-macos-linux.md). There is currently no native Android Companion app.
 
 ---
 
@@ -363,7 +369,13 @@ Rechargez ensuite les règles :
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
+*(Pour l'accès USB de Companion Lite sous Linux / SteamOS, vous pouvez utiliser directement [`tools/linux/99-ds5-bridge.rules`](./tools/linux/99-ds5-bridge.rules).)*
+
 </details>
+
+#### DS5 Bridge fonctionne-t-il sur macOS ou Android ?
+- **Dongle matériel (Plug & Play) :** **Oui.** Comme le pont RP2350 s'énumère en DualSense USB filaire standard (HID + audio USB 4 canaux 48 kHz) sans pilote noyau tiers, il fonctionne nativement sur **macOS** (Steam, jeux natifs, Remote Play, émulateurs) et sur **Android** via un adaptateur USB-C OTG (selon la version d'Android, les jeux et les émulateurs compatibles).
+- **Application Companion :** La Companion complète (`DS5 Bridge.exe` + `AudioHelper.exe` audio-haptique WASAPI) reste exclusivement **Windows**. Un socle **Companion Lite** pour **macOS / Linux / SteamOS** (gestion du dongle, profils, LED et flash UF2 via `libusb`) est documenté dans [`docs/companion-lite-macos-linux.md`](./docs/companion-lite-macos-linux.md). Il n'existe pas d'application Companion native sur Android.
 
 ---
 

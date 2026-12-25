@@ -127,6 +127,15 @@ Looking for step-by-step instructions for **docked Steam Deck**, **ASUS ROG Ally
 
 👉 **[Read the Full FAQ — English & Français (FAQ.md)](./FAQ.md)**
 
+### Platform Support Overview
+
+| Platform | RP2350 Dongle (Plug & Play) | Companion App | Notes |
+| :--- | :---: | :---: | :--- |
+| **Windows 10 / 11** | **Full** | **Full** (`DS5 Bridge.exe` + `AudioHelper`) | WASAPI audio-haptics, 2,000+ calibrated presets, auto game detection, one-click UF2 updates. |
+| **SteamOS / Linux** | **Full** | **Lite foundation** (`libusb` / `AppImage`) | 2 on-flash profiles out of the box; unprivileged udev rules in [`tools/linux/99-ds5-bridge.rules`](./tools/linux/99-ds5-bridge.rules). |
+| **macOS** | **Full** | **Lite foundation** (`libusb` / `dmg`) | Native wired DualSense enumeration; see [`docs/companion-lite-macos-linux.md`](./docs/companion-lite-macos-linux.md). |
+| **Android (USB-C OTG)** | **Supported** | — | Works as a wired DualSense depending on Android version, games, and emulators. |
+
 ### Hardware Compatibility & Limits
 
 | Hardware / Scenario | Support & Behavior | Notes & Limits |
@@ -301,6 +310,15 @@ L'application Companion surveille passivement les processus de jeu actifs (`PROC
 Vous cherchez des guides pas à pas pour **Steam Deck docké**, **ASUS ROG Ally** (Windows / Armoury Crate & SteamOS/Bazzite), **Linux Desktop**, le **routage audio HDMI/TV** ou les **règles `AGPL-3.0`** ?
 
 👉 **[Consulter la FAQ complète — English & Français (FAQ.md)](./FAQ.md)**
+
+### Aperçu du support multiplateforme
+
+| Plateforme | Dongle RP2350 (Plug & Play) | Application Companion | Notes |
+| :--- | :---: | :---: | :--- |
+| **Windows 10 / 11** | **Complet** | **Complète** (`DS5 Bridge.exe` + `AudioHelper`) | Audio-haptique WASAPI, +2 000 presets calibrés, détection auto des jeux, mises à jour UF2 en un clic. |
+| **SteamOS / Linux** | **Complet** | **Socle Lite** (`libusb` / `AppImage`) | 2 profils en flash prêts à l'emploi ; règles udev sans `sudo` dans [`tools/linux/99-ds5-bridge.rules`](./tools/linux/99-ds5-bridge.rules). |
+| **macOS** | **Complet** | **Socle Lite** (`libusb` / `dmg`) | Énumération DualSense filaire native ; voir [`docs/companion-lite-macos-linux.md`](./docs/companion-lite-macos-linux.md). |
+| **Android (USB-C OTG)** | **Pris en charge** | — | Fonctionne comme une DualSense filaire selon la version d'Android, les jeux et les émulateurs. |
 
 ### Matrice de compatibilité matérielle & limites
 
