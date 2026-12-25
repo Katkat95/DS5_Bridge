@@ -994,11 +994,56 @@ function ensureWindowsNotificationShortcut(): void {
   }
 }
 
+function localizeToastBody(body: string, localePreference: string | undefined): string {
+  const isFrench = localePreference === 'fr'
+    || (localePreference === 'system' && app.getLocale().toLowerCase().startsWith('fr'));
+  if (!isFrench) {
+    return body;
+  }
+
+  const batteryState = (raw: string): string => raw.replace('(charging)', '(en charge)');
+
+  if (body === 'Controller connected') return 'Manette connectée';
+  if (body.startsWith('Controller connected — battery ')) {
+    const rest = body.slice('Controller connected — battery '.length);
+    return `Manette connectée — batterie ${batteryState(rest)}`;
+  }
+  if (body === 'Controller disconnected') return 'Manette déconnectée';
+  if (body.startsWith('Controller battery low: ')) {
+    return `Batterie manette faible : ${body.slice('Controller battery low: '.length)}`;
+  }
+  if (body === 'Controller battery level is not available yet') {
+    return 'Niveau de batterie indisponible pour le moment';
+  }
+  if (body.startsWith('Controller battery: ')) {
+    const rest = body.slice('Controller battery: '.length);
+    return `Batterie manette : ${batteryState(rest)}`;
+  }
+  if (body === 'Controller mic muted') return 'Micro manette coupé';
+  if (body === 'Controller mic unmuted') return 'Micro manette activé';
+  if (body === 'Notifications are working.') return 'Les notifications fonctionnent.';
+  if (body === 'Restored default controller profile') return 'Profil par défaut restauré';
+  if (body.startsWith('Game profile active: ')) {
+    return `Profil de jeu actif : ${body.slice('Game profile active: '.length)}`;
+  }
+  if (body.startsWith('Switched to ') && body.endsWith(' mode')) {
+    return `Passage en mode ${body.slice('Switched to '.length, -' mode'.length)}`;
+  }
+  if (body === 'Hardware profile: Steam Deck Dock (Audio Off)') {
+    return 'Profil matériel : Steam Deck Dock (Audio Off)';
+  }
+  if (body === 'Hardware profile: PC Windows (Speaker DSP)') {
+    return 'Profil matériel : PC Windows (Speaker DSP)';
+  }
+  return body;
+}
+
 function showBridgeNotification(toast: BridgeToast, silent = false): void {
   if (Notification.isSupported()) {
+    const uiLocale = bridgeService?.getSnapshot().settings.uiLocale;
     const notification = new Notification({
       title: toast.title,
-      body: toast.body,
+      body: localizeToastBody(toast.body, uiLocale),
       icon: createRuntimeIcon(),
       silent
     });
