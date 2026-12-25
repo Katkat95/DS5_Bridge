@@ -897,9 +897,11 @@ function pathShowsOtherHostPersona(path: string | null, mode: HostPersonaMode): 
     .some(([persona, usbIds]) => persona !== mode && lowered.includes(usbIds));
 }
 
-/** "80%", or "80% (charging)" while the controller charges. */
+/** "80%", "80% (charging)", or "80% (connected to power)". */
 function controllerBatteryText(batteryPercent: number, rawPowerState: number): string {
-  return rawPowerState === 0x01 ? `${batteryPercent}% (charging)` : `${batteryPercent}%`;
+  if (rawPowerState === 0x01) return `${batteryPercent}% (charging)`;
+  if (rawPowerState === 0x02) return `${batteryPercent}% (connected to power)`;
+  return `${batteryPercent}%`;
 }
 
 function hostPersonaModeLabel(mode: HostPersonaMode): string {
@@ -1429,6 +1431,7 @@ export class BridgeService extends EventEmitter {
   private previousControllerConnected: boolean | null = null;
   /** Set while the connect toast waits for the first battery level. */
   private connectToastDeadline: number | null = null;
+  private previousRawPowerState: number | null = null;
   private lowBatteryToastActive = false;
   private lastHardwareProfileMode: HardwareProfileMode | null = null;
   private gameProcessPollTimer: NodeJS.Timeout | null = null;
@@ -5829,6 +5832,40 @@ export class BridgeService extends EventEmitter {
     }
     this.lowBatteryToastActive = lowBattery;
 
+    if (controllerConnected) {
+      if (
+        settings.notifyLowBattery
+        && this.previousRawPowerState !== null
+        && this.previousRawPowerState !== status.rawPowerState
+      ) {
+        const batterySuffix = status.batteryPercent === null
+          ? ''
+          : ` \u2014 battery ${status.batteryPercent}%`;
+        if (status.rawPowerState === 0x01) {
+          this.emit('toast', {
+            title: 'DS5 Bridge',
+            body: `Controller charging${batterySuffix}`
+          } satisfies BridgeToast);
+        } else if (this.previousRawPowerState === 0x01 && status.rawPowerState === 0x02) {
+          this.emit('toast', {
+            title: 'DS5 Bridge',
+            body: `Controller fully charged${batterySuffix}`
+          } satisfies BridgeToast);
+        } else if (
+          (this.previousRawPowerState === 0x01 || this.previousRawPowerState === 0x02)
+          && status.rawPowerState === 0x00
+        ) {
+          this.emit('toast', {
+            title: 'DS5 Bridge',
+            body: `Controller charging stopped${batterySuffix}`
+          } satisfies BridgeToast);
+        }
+      }
+      this.previousRawPowerState = status.rawPowerState;
+    } else {
+      this.previousRawPowerState = null;
+    }
+
     if (
       settings.notifyHardwareProfileChange
       && this.lastHardwareProfileMode !== null
@@ -5854,6 +5891,7 @@ export class BridgeService extends EventEmitter {
     }
     this.previousControllerConnected = false;
     this.connectToastDeadline = null;
+    this.previousRawPowerState = null;
     this.lowBatteryToastActive = false;
     this.lastHardwareProfileMode = null;
   }

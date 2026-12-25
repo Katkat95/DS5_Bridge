@@ -69,6 +69,11 @@ import type {
   VisualFeedbackMode
 } from '../shared/types';
 import { GlobalShortcutCoordinator } from './global-shortcuts';
+import {
+  formatTrayTooltipBatteryLine,
+  getTrayLocaleLabels,
+  localizeToastBody
+} from './main-locale';
 import { OsdFeedbackCoordinator, dispatchVisualFeedback } from './osd-feedback';
 
 const APP_NAME = 'DS5 Bridge';
@@ -233,9 +238,13 @@ function trayTooltipForSnapshot(snapshot: BridgeSnapshot): string {
 
   const name = trayControllerName(snapshot.status.controllerType);
   const powerState = trayBatteryPowerState(snapshot.status.rawPowerState);
-  const batteryLine = snapshot.status.batteryPercent === null
-    ? trayTooltipWithoutBatteryPercent(name, powerState)
-    : trayTooltipWithBatteryPercent(name, snapshot.status.batteryPercent, powerState);
+  const batteryLine = formatTrayTooltipBatteryLine(
+    name,
+    snapshot.status.batteryPercent,
+    powerState,
+    snapshot.settings.uiLocale,
+    app.getLocale()
+  );
   const persona = trayPersonaLabel(snapshot.status.hostPersonaMode ?? snapshot.settings.hostPersonaMode);
   const activeGame = trayActiveGameName(snapshot);
   const contextLine = activeGame ? `${persona} \u00B7 ${activeGame}` : persona;
@@ -248,27 +257,6 @@ function trayBatteryPowerState(rawPowerState: number | undefined): TrayBatteryPo
   if (rawPowerState === 0x01) return 'charging';
   if (rawPowerState === 0x02) return 'external-power';
   return 'battery';
-}
-
-function trayTooltipWithoutBatteryPercent(
-  name: string,
-  powerState: TrayBatteryPowerState
-): string {
-  if (powerState === 'charging') return `${name} \u2014 Charging`;
-  if (powerState === 'external-power') return `${name} \u2014 Connected to power`;
-  return name;
-}
-
-function trayTooltipWithBatteryPercent(
-  name: string,
-  batteryPercent: number,
-  powerState: TrayBatteryPowerState
-): string {
-  if (powerState === 'charging') return `${name} \u2014 ${batteryPercent}% (charging)`;
-  if (powerState === 'external-power') {
-    return `${name} \u2014 ${batteryPercent}% (connected to power)`;
-  }
-  return `${name} \u2014 ${batteryPercent}%`;
 }
 
 function batteryTrayIcon(
@@ -319,33 +307,6 @@ function updateTrayIcon(snapshot: BridgeSnapshot): void {
   }
 }
 
-function trayLocaleLabels(localePreference: string | undefined) {
-  const isFrench = localePreference === 'fr'
-    || (localePreference === 'system' && app.getLocale().toLowerCase().startsWith('fr'));
-  if (isFrench) {
-    return {
-      gamePrefix: 'Jeu',
-      personaPrefix: 'Persona',
-      quietMode: 'Mode Silencieux (Audio Off)',
-      hardwareProfile: 'Profil matériel',
-      pcWindows: 'PC Windows',
-      steamDeckDock: 'Steam Deck Dock',
-      openApp: `Ouvrir ${APP_NAME}`,
-      quit: 'Quitter'
-    };
-  }
-  return {
-    gamePrefix: 'Game',
-    personaPrefix: 'Persona',
-    quietMode: 'Quiet Mode (Audio Off)',
-    hardwareProfile: 'Hardware Profile',
-    pcWindows: 'PC Windows',
-    steamDeckDock: 'Steam Deck Dock',
-    openApp: `Open ${APP_NAME}`,
-    quit: 'Quit'
-  };
-}
-
 function updateTrayMenu(snapshot: BridgeSnapshot): void {
   if (!tray) {
     return;
@@ -361,7 +322,7 @@ function updateTrayMenu(snapshot: BridgeSnapshot): void {
     return;
   }
   lastTrayMenuKey = menuKey;
-  const labels = trayLocaleLabels(uiLocale);
+  const labels = getTrayLocaleLabels(uiLocale, app.getLocale());
 
   const template: Electron.MenuItemConstructorOptions[] = [];
   if (activeGame) {
@@ -410,7 +371,7 @@ function updateTrayMenu(snapshot: BridgeSnapshot): void {
   });
   template.push(
     { type: 'separator' },
-    { label: labels.openApp, click: showWindowCentered },
+    { label: labels.openApp(APP_NAME), click: showWindowCentered },
     { type: 'separator' },
     { label: labels.quit, click: () => app.quit() }
   );
@@ -995,56 +956,12 @@ function ensureWindowsNotificationShortcut(): void {
   }
 }
 
-function localizeToastBody(body: string, localePreference: string | undefined): string {
-  const isFrench = localePreference === 'fr'
-    || (localePreference === 'system' && app.getLocale().toLowerCase().startsWith('fr'));
-  if (!isFrench) {
-    return body;
-  }
-
-  const batteryState = (raw: string): string => raw.replace('(charging)', '(en charge)');
-
-  if (body === 'Controller connected') return 'Manette connectée';
-  if (body.startsWith('Controller connected — battery ')) {
-    const rest = body.slice('Controller connected — battery '.length);
-    return `Manette connectée — batterie ${batteryState(rest)}`;
-  }
-  if (body === 'Controller disconnected') return 'Manette déconnectée';
-  if (body.startsWith('Controller battery low: ')) {
-    return `Batterie manette faible : ${body.slice('Controller battery low: '.length)}`;
-  }
-  if (body === 'Controller battery level is not available yet') {
-    return 'Niveau de batterie indisponible pour le moment';
-  }
-  if (body.startsWith('Controller battery: ')) {
-    const rest = body.slice('Controller battery: '.length);
-    return `Batterie manette : ${batteryState(rest)}`;
-  }
-  if (body === 'Controller mic muted') return 'Micro manette coupé';
-  if (body === 'Controller mic unmuted') return 'Micro manette activé';
-  if (body === 'Notifications are working.') return 'Les notifications fonctionnent.';
-  if (body === 'Restored default controller profile') return 'Profil par défaut restauré';
-  if (body.startsWith('Game profile active: ')) {
-    return `Profil de jeu actif : ${body.slice('Game profile active: '.length)}`;
-  }
-  if (body.startsWith('Switched to ') && body.endsWith(' mode')) {
-    return `Passage en mode ${body.slice('Switched to '.length, -' mode'.length)}`;
-  }
-  if (body === 'Hardware profile: Steam Deck Dock (Audio Off)') {
-    return 'Profil matériel : Steam Deck Dock (Audio Off)';
-  }
-  if (body === 'Hardware profile: PC Windows (Speaker DSP)') {
-    return 'Profil matériel : PC Windows (Speaker DSP)';
-  }
-  return body;
-}
-
 function showBridgeNotification(toast: BridgeToast, silent = false): void {
   if (Notification.isSupported()) {
     const uiLocale = bridgeService?.getSnapshot().settings.uiLocale;
     const notification = new Notification({
       title: toast.title,
-      body: localizeToastBody(toast.body, uiLocale),
+      body: localizeToastBody(toast.body, uiLocale, app.getLocale()),
       icon: createRuntimeIcon(),
       silent
     });

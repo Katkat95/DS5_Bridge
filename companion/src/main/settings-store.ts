@@ -228,7 +228,7 @@ export const DEFAULT_SETTINGS: CompanionSettings = {
   speakerVolumeShortcutEnabled: DEFAULT_CONTROLLER_PROFILE_SETTINGS.speakerVolumeShortcutEnabled,
   pollingRateMode: DEFAULT_CONTROLLER_PROFILE_SETTINGS.pollingRateMode,
   hostPersonaMode: 'dualsense',
-  notifyControllerConnection: false,
+  notifyControllerConnection: true,
   notifyLowBattery: true,
   notifyPersonaChange: true,
   notifyHardwareProfileChange: true,

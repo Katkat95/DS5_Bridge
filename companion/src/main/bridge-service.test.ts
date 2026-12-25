@@ -117,6 +117,7 @@ import { SettingsStore } from './settings-store';
 type StatusOverrides = {
   controllerConnected?: boolean;
   batteryPercent?: number;
+  rawPowerState?: number;
   speakerVolumePercent?: number;
   speakerGainLevel?: number;
   idleDisconnectTimeoutMinutes?: number;
@@ -347,7 +348,7 @@ function statusReport(overrides: StatusOverrides = {}): number[] {
   report[7] = overrides.controllerConnected ?? true ? 1 : 0;
   report[8] = 1;
   report[9] = overrides.batteryPercent ?? 78;
-  report[10] = 1;
+  report[10] = overrides.rawPowerState ?? 1;
   report[11] = 1;
   report[12] = 1;
   writeU16(report, 13, 100);
@@ -4192,6 +4193,34 @@ describe('BridgeService', () => {
     device.status = statusReport({ controllerConnected: true, batteryPercent: 20, uptimeSeconds: 14 });
     await poll(service);
     expect(toasts).toHaveLength(2);
+  });
+
+  it('emits charging, fully charged, and charging stopped toasts on power-state transitions', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: true, batteryPercent: 55, rawPowerState: 0x00 });
+    const toasts: Array<{ title: string; body: string }> = [];
+    service.on('toast', (toast) => toasts.push(toast));
+    await service.setNotifyControllerConnection(false);
+    await service.setNotifyLowBattery(true);
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+    expect(toasts).toEqual([]);
+
+    device.status = statusReport({ controllerConnected: true, batteryPercent: 55, rawPowerState: 0x01, uptimeSeconds: 11 });
+    await poll(service);
+    expect(toasts.at(-1)?.body).toBe('Controller charging — battery 55%');
+
+    device.status = statusReport({ controllerConnected: true, batteryPercent: 100, rawPowerState: 0x02, uptimeSeconds: 12 });
+    await poll(service);
+    expect(toasts.at(-1)?.body).toBe('Controller fully charged — battery 100%');
+
+    device.status = statusReport({ controllerConnected: true, batteryPercent: 100, rawPowerState: 0x00, uptimeSeconds: 13 });
+    await poll(service);
+    expect(toasts.at(-1)?.body).toBe('Controller charging stopped — battery 100%');
+    expect(toasts).toHaveLength(3);
   });
 
   it('emits a test notification toast on demand', async () => {

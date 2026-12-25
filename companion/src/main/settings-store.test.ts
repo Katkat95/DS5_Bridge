@@ -85,7 +85,7 @@ describe('SettingsStore', () => {
     expect(settings.lightbarColor).toBe('#0000ff');
     expect(settings.showBatteryPercentTrayIcon).toBe(true);
     expect(settings.notifyLowBattery).toBe(true);
-    expect(settings.notifyControllerConnection).toBe(false);
+    expect(settings.notifyControllerConnection).toBe(true);
     expect(settings.lightbarBrightnessPercent).toBe(80);
     expect(settings.wakeOnConnectEnabled).toBe(true);
   });

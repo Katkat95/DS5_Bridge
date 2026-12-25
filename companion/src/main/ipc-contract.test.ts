@@ -125,11 +125,7 @@ describe('IPC contract', () => {
     expect(mainSource).toContain('function trayTooltipForSnapshot(snapshot: BridgeSnapshot): string');
     expect(mainSource).toContain('if (!snapshot.status?.controllerConnected)');
     expect(mainSource).toContain('return APP_NAME;');
-    expect(mainSource).toContain("`${name} \\u2014 ${batteryPercent}%`");
-    expect(mainSource).toContain("`${name} \\u2014 ${batteryPercent}% (charging)`");
-    expect(mainSource).toContain(
-      "`${name} \\u2014 ${batteryPercent}% (connected to power)`"
-    );
+    expect(mainSource).toContain('formatTrayTooltipBatteryLine(');
     expect(mainSource).toContain('updateTrayPresentation(bridgeService.getSnapshot())');
     expect(mainSource).toContain("bridgeService.on('snapshot', (snapshot) => {");
     expect(mainSource).toContain('updateTrayPresentation(snapshot);');
