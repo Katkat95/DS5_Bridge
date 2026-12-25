@@ -1992,7 +1992,7 @@ void assert_watchdog_and_bootsel_flash_safety(std::filesystem::path const &root)
             == std::string::npos
         || audio_exact_queue_h.find("next_striped_spin_lock_num()")
             == std::string::npos
-        || audio_exact_queue_h.find("count_ == Capacity") == std::string::npos
+        || audio_exact_queue_h.find("count == Capacity") == std::string::npos
         || cmake.find("verify_core1_sram.cmake") == std::string::npos
         || cmake.find(".text.tud_audio_n_available=.time_critical.tud_audio_n_available")
             == std::string::npos
