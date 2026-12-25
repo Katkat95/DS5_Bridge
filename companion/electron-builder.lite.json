@@ -1,0 +1,56 @@
+{
+  "appId": "io.github.sundaymoments.ds5bridge",
+  "productName": "DS5 Bridge",
+  "artifactName": "DS5-Bridge-Companion-Lite-v${version}-${os}-${arch}.${ext}",
+  "directories": {
+    "output": "artifacts/lite"
+  },
+  "files": [
+    "dist/**/*",
+    "package.json",
+    "node_modules/node-hid/**/*",
+    "node_modules/pkg-prebuilds/**/*",
+    "node_modules/usb/**/*",
+    "!node_modules/usb/**/*.cpp",
+    "!node_modules/usb/**/*.h",
+    "!node_modules/usb/**/*.c",
+    "!node_modules/usb/**/src/**"
+  ],
+  "extraResources": [
+    {
+      "from": "../assets/controllers",
+      "to": "assets/controllers",
+      "filter": [
+        "ds5-bridge_app-icon-tile.png",
+        "ds5-bridge_mark.png"
+      ]
+    },
+    {
+      "from": "../tools/linux",
+      "to": "tools/linux",
+      "filter": [
+        "99-ds5-bridge.rules"
+      ]
+    }
+  ],
+  "asar": true,
+  "asarUnpack": [
+    "node_modules/node-hid/prebuilds/**/*.node",
+    "node_modules/usb/prebuilds/**/*.node"
+  ],
+  "npmRebuild": false,
+  "mac": {
+    "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
+    "category": "public.app-category.utilities",
+    "target": [
+      "dmg"
+    ]
+  },
+  "linux": {
+    "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
+    "category": "Utility",
+    "target": [
+      "AppImage"
+    ]
+  }
+}

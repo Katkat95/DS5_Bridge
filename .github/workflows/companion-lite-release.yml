@@ -1,0 +1,74 @@
+name: Build Companion Lite artifacts
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Existing release tag to attach Companion Lite artifacts to (e.g. v1.3.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-lite:
+    name: Build Companion Lite (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux AppImage
+            os: ubuntu-latest
+            builder_args: --linux AppImage --publish never
+            artifact_glob: companion/artifacts/lite/*.AppImage
+          - label: macOS dmg
+            os: macos-latest
+            builder_args: --mac dmg --publish never
+            artifact_glob: companion/artifacts/lite/*.dmg
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+
+      - name: Install Linux libusb build/runtime dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libusb-1.0-0 libudev1
+
+      - name: Install companion dependencies
+        working-directory: companion
+        run: npm ci
+
+      - name: Install optional usb (libusb) package
+        working-directory: companion
+        run: npm install --no-save usb
+
+      - name: Build Companion Lite
+        working-directory: companion
+        run: npm run build:lite
+
+      - name: Package Companion Lite (${{ matrix.label }})
+        working-directory: companion
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --config electron-builder.lite.json ${{ matrix.builder_args }}
+
+      - name: Upload artifact to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event.release.tag_name || inputs.tag_name }}
+        run: |
+          if [ -n "$TAG_NAME" ]; then
+            gh release upload "$TAG_NAME" ${{ matrix.artifact_glob }} --clobber
+          fi
