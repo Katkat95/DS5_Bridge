@@ -90,6 +90,17 @@
       "node_modules/node-hid/prebuilds/**/*.node"
     ],
     "npmRebuild": false,
+    "electronLanguages": [
+      "en-US",
+      "es",
+      "es-419",
+      "pt-BR",
+      "it",
+      "fr",
+      "pl",
+      "ko",
+      "zh-CN"
+    ],
     "win": {
       "icon": "../assets/controllers/ds5-bridge_app-icon-tile.ico",
       "signExecutable": false,

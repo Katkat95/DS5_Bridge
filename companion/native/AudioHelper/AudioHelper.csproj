@@ -21,6 +21,9 @@
     <DebugSymbols>false</DebugSymbols>
     <DebugType>none</DebugType>
     <EnableSourceLink>false</EnableSourceLink>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <PathMap>$(MSBuildProjectDirectory)=/_/companion/native/AudioHelper</PathMap>
   </PropertyGroup>
 
