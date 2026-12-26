@@ -46,7 +46,7 @@ function ShellHarness({ onSelect = vi.fn(), initialTab = 'overview' as ControlTa
       textScale={100}
       activeTab={activeTab}
       sidebarDevice={<ShellSidebarDevice device={device} onOpenDevices={() => setActiveTab('devices')} />}
-      windowBarCenter={<button type="button" className="kitsune-promotion-banner">Explore</button>}
+      windowBarCenter={<button type="button" className="window-bar-center-probe">Explore</button>}
       windowBarTools={<><ShellSupportBadge badgeUrl="kofi.png" onOpen={vi.fn()} /><span className="tool-probe" /></>}
       pages={<div className="control-page active" id={controlPanelIdFor(activeTab)}>{activeTab}</div>}
       overlays={<div className="overlay-probe" />}
@@ -70,7 +70,7 @@ describe('MainAppShell', () => {
     const shell = host.querySelector('.shell')!;
     expect(shell.getAttribute('data-theme')).toBe('dark');
     expect(shell.getAttribute('data-text-scale')).toBe('100');
-    expect(shell.querySelector('.window-bar .window-bar-center .kitsune-promotion-banner')).not.toBeNull();
+    expect(shell.querySelector('.window-bar .window-bar-center .window-bar-center-probe')).not.toBeNull();
     expect(shell.querySelector('.window-bar .bridge-tools .tool-probe')).not.toBeNull();
     expect([...shell.querySelectorAll('.window-actions button')].map((button) => button.getAttribute('aria-label')))
       .toEqual(['Minimize', 'Fullscreen', 'Hide to tray']);

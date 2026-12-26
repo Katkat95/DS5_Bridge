@@ -79,13 +79,6 @@
   background: var(--surface-control-hover);
 }
 
-/* Both Kitsune Input offers dim the app the same way; their panels are in
- * features/kitsune-promotion/kitsune-launch-offer.css. */
-.kitsune-promotion-backdrop {
-  z-index: 130;
-  background: rgb(0 0 0 / 0.6);
-}
-
 .remap-profile-modal {
   width: min(420px, calc(100vw - 48px));
 }
