@@ -479,6 +479,7 @@ static ds5::bt::BtRadioTelemetry bt_radio_telemetry;
 static ds5::bt::BtL2capWatchdog bt_l2cap_watchdog;
 static ds5::bt::BtAclCreditTracker bt_acl_credits;
 static ds5::bt::BtRangeReconnectCoordinator bt_range_reconnect;
+static uint8_t bt_last_disconnect_reason_code = 0;
 static ds5::bt::BtReconnectBackoff bt_reconnect_backoff;
 static hci_con_handle_t acl_handle = HCI_CON_HANDLE_INVALID;
 static uint16_t hid_control_cid;
@@ -1735,6 +1736,18 @@ bool bt_stale_link_key_purged() {
 
 bool bt_assisted_repairing_active() {
     return bt_link_key_purge_state.assisted_repairing_active();
+}
+
+uint8_t bt_last_disconnect_reason() {
+    return bt_last_disconnect_reason_code;
+}
+
+uint32_t bt_range_loss_events() {
+    return bt_range_reconnect.stats().range_loss_events;
+}
+
+uint32_t bt_fast_reconnect_completions() {
+    return bt_range_reconnect.stats().fast_reconnect_completions;
 }
 
 bool bt_afh_band_degraded() {
@@ -3902,6 +3915,7 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             usb_handle_controller_transport_disconnect(expected_disconnect);
             reset_controller_input_report_cache();
             const uint8_t reason = hci_event_disconnection_complete_get_reason(packet);
+            bt_last_disconnect_reason_code = reason;
             const auto transition_action = bt_range_reconnect.on_disconnect(
                 reason,
                 expected_disconnect,
