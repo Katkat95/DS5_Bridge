@@ -869,10 +869,17 @@ function buildSystemAudioHapticsHelperEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
+function assertWindowsAudioHelperSupported(): void {
+  if (process.platform !== 'win32') {
+    throw new Error('Windows AudioHelper (WASAPI) is only available on Windows.');
+  }
+}
+
 async function runAudioHelperCommand(
   args: string[],
   timeoutMs = HELPER_COMMAND_TIMEOUT_MS
 ): Promise<{ stdout: string; stderr: string }> {
+  assertWindowsAudioHelperSupported();
   const commands = resolveAudioHelperCommands(args);
   let lastError: Error | null = null;
   for (const command of commands) {
@@ -1269,6 +1276,7 @@ export function resolveAudioHelperCommands(args: string[]): AudioHelperCommand[]
 }
 
 function resolveHelperPath(): string {
+  assertWindowsAudioHelperSupported();
   return resolveAudioHelperPath();
 }
 
