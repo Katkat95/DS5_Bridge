@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 const preloadSource = readFileSync(new URL('../preload.ts', import.meta.url), 'utf8');
 const mainSource = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
 const bridgeServiceSource = readFileSync(new URL('./bridge-service.ts', import.meta.url), 'utf8');
+const virtualKeysSource = readFileSync(new URL('./bridge-virtual-keys.ts', import.meta.url), 'utf8');
 const bootloaderCoordinatorSource = readFileSync(
   new URL('./pico-bootloader-authorization-coordinator.ts', import.meta.url),
   'utf8'
@@ -59,17 +60,17 @@ describe('IPC contract', () => {
   });
 
   it('maps chord keyboard shortcuts to Windows virtual-key codes', () => {
-    const keyCodeStart = bridgeServiceSource.indexOf('const VIRTUAL_KEY_CODES');
+    const keyCodeStart = virtualKeysSource.indexOf('const VIRTUAL_KEY_CODES');
     expect(keyCodeStart).toBeGreaterThanOrEqual(0);
-    const keyCodeEnd = bridgeServiceSource.indexOf('const MEDIA_ACTION_KEY_CODES', keyCodeStart);
+    const keyCodeEnd = virtualKeysSource.indexOf('const MEDIA_ACTION_KEY_CODES', keyCodeStart);
     expect(keyCodeEnd).toBeGreaterThan(keyCodeStart);
-    const keyCodeSource = bridgeServiceSource.slice(keyCodeStart, keyCodeEnd);
+    const keyCodeSource = virtualKeysSource.slice(keyCodeStart, keyCodeEnd);
 
     expect(keyCodeSource).toContain('PRINTSCREEN: 0x2c');
     expect(keyCodeSource).toContain('PRTSC: 0x2c');
     expect(keyCodeSource).toContain('PRTSCN: 0x2c');
     expect(keyCodeSource).toContain('VIRTUAL_KEY_CODES[`NUMPAD${index}`] = 0x60 + index');
-    expect(bridgeServiceSource).toContain('function normalizeVirtualKeyName');
+    expect(virtualKeysSource).toContain('function normalizeVirtualKeyName');
   });
 
   it('exposes Pico firmware mount, flash, and nuke actions', () => {
