@@ -39,6 +39,17 @@
     "node_modules/usb/prebuilds/**/*.node"
   ],
   "npmRebuild": false,
+  "electronLanguages": [
+    "en-US",
+    "es",
+    "es-419",
+    "pt-BR",
+    "it",
+    "fr",
+    "pl",
+    "ko",
+    "zh-CN"
+  ],
   "mac": {
     "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
     "category": "public.app-category.utilities",
