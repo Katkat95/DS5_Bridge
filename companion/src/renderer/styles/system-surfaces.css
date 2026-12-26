@@ -173,8 +173,8 @@
 
 .device-diagnostics dl > div {
   display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
 }
 
 .device-diagnostics .debug-entry {

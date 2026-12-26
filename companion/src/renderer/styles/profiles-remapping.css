@@ -140,7 +140,8 @@
 .system-profile-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  column-gap: 24px;
+  row-gap: 14px;
 }
 
 .system-profile-summary-group {

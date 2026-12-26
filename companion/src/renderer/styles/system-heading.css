@@ -1,6 +1,6 @@
 .system-heading {
   display: grid;
-  grid-template-columns: var(--feature-left-column) var(--feature-right-column);
+  grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.15fr);
   align-items: start;
   gap: var(--card-gap);
 }
