@@ -215,16 +215,23 @@ describe('Wake-on-LAN Settings rendered behavior', () => {
     await render({}, false);
     expect(wakeSwitch().disabled).toBe(true);
     expect(disclosure().textContent).toContain('Ireland isn’t available on this bridge’s radio.');
-    act(() => wakeSwitch().click());
+    await act(async () => {
+      wakeSwitch().click();
+    });
     expect(api.setWakeOnLanEnabled).not.toHaveBeenCalled();
     // An older configuration left it enabled: turning it off stays available.
     vi.mocked(api.getWakeOnLan).mockResolvedValue({ ...saved, enabled: true, stage: 'waiting-for-sleep' });
     await render({ connectionKey: 'reconnected' }, false);
     expect(wakeSwitch().disabled).toBe(false);
-    await act(async () => wakeSwitch().click());
+    await act(async () => {
+      wakeSwitch().click();
+      await Promise.resolve();
+    });
     expect(api.setWakeOnLanEnabled).toHaveBeenCalledExactlyOnceWith(false);
     // Forget also stays available.
-    act(() => disclosure().click());
+    await act(async () => {
+      disclosure().click();
+    });
     expect(actions()?.disabled).toBe(false);
   });
 
@@ -293,7 +300,9 @@ describe('Wake-on-LAN Settings rendered behavior', () => {
     expect(disclosure().getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('.wake-on-lan-state')?.textContent).toBe('Setup required');
     expect(container.querySelector('form')).toBeNull();
-    act(() => disclosure().click());
+    await act(async () => {
+      disclosure().click();
+    });
     expect(disclosure().getAttribute('aria-expanded')).toBe('true');
     expect(container.textContent).toContain('The bridge arms itself whenever this PC sleeps or shuts down, even with DS5 Bridge closed.');
     expect(container.querySelector('.wake-on-lan-readiness-title')?.textContent).toBe('Before you rely on it');

@@ -311,12 +311,14 @@ describe('Settings page', () => {
     expect(host.querySelector('.settings-unavailable-reason')).toBeNull();
   });
 
-  it('names firmware that cannot use a setting', () => {
+  it('names firmware that cannot use a setting', async () => {
     const host = render(<Harness
       model={baseModel({ support: { usbSuspendDisconnect: true, wakeOnConnect: false, sleepController: true } })}
       actions={createActions()}
     />);
-    act(() => sectionButton(host, 'Wake PC').click());
+    await act(async () => {
+      sectionButton(host, 'Wake PC').click();
+    });
     expect(rowSwitch(host, 'Wake PC on Controller').disabled).toBe(true);
     expect(host.querySelector('.settings-unavailable-reason')?.textContent).toBe('Not supported by this bridge firmware.');
   });
