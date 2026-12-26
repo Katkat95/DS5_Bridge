@@ -3492,6 +3492,15 @@ export class BridgeService extends EventEmitter {
         if (!matchedRule) {
           continue;
         }
+        if (
+          profile.targetControllerType
+          && profile.targetControllerType !== 'any'
+          && this.snapshot.status?.controllerType
+          && this.snapshot.status.controllerType !== 'unknown'
+          && this.snapshot.status.controllerType !== profile.targetControllerType
+        ) {
+          continue;
+        }
 
         const processId = isForeground && fg
           ? fg.processId

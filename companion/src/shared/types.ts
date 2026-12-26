@@ -76,6 +76,8 @@ export interface GameProfile {
   pollingRateMode: PollingRateMode;
   hostPersonaMode: HostPersonaMode | null;
   competitiveFastPath?: boolean;
+  /** Optional controller-model filter for auto-detection ('any' by default). */
+  targetControllerType?: 'any' | 'dualsense' | 'dualsense-edge';
 }
 
 export type PresetCatalogSource = 'embedded' | 'cache-up-to-date' | 'update-available';

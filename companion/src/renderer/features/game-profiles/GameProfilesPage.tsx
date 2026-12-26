@@ -98,6 +98,7 @@ function hasCalibrationChanges(original: GameProfile | null, edited: GameProfile
     || original.pollingRateMode !== edited.pollingRateMode
     || original.hostPersonaMode !== edited.hostPersonaMode
     || Boolean(original.competitiveFastPath) !== Boolean(edited.competitiveFastPath)
+    || (original.targetControllerType ?? 'any') !== (edited.targetControllerType ?? 'any')
   );
 }
 
@@ -669,6 +670,11 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                     ) : null;
                   })()}
                   {heroProfile.competitiveFastPath ? <span className="game-profile-badge">Competitive Fast-Path</span> : null}
+                  {heroProfile.targetControllerType && heroProfile.targetControllerType !== 'any' ? (
+                    <span className="game-profile-badge">
+                      {heroProfile.targetControllerType === 'dualsense-edge' ? 'DualSense Edge' : 'DualSense'}
+                    </span>
+                  ) : null}
                   {(() => {
                     const sourceLabel = profileSourceLabel(heroProfile);
                     return sourceLabel ? (
@@ -774,6 +780,11 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                       ) : null;
                     })()}
                     {profile.competitiveFastPath ? <span className="game-profile-badge">Competitive Fast-Path</span> : null}
+                    {profile.targetControllerType && profile.targetControllerType !== 'any' ? (
+                      <span className="game-profile-badge">
+                        {profile.targetControllerType === 'dualsense-edge' ? 'DualSense Edge' : 'DualSense'}
+                      </span>
+                    ) : null}
                     {(() => {
                       const sourceLabel = profileSourceLabel(profile);
                       return sourceLabel ? (
@@ -1012,6 +1023,21 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                   <option value="250">250 Hz</option>
                   <option value="500">500 Hz</option>
                   <option value="1000">1000 Hz</option>
+                </select>
+              </label>
+
+              <label className="game-profile-field">
+                <span>Controller</span>
+                <select
+                  value={editingProfile.targetControllerType ?? 'any'}
+                  onChange={(e) => setEditingProfile({
+                    ...editingProfile,
+                    targetControllerType: e.target.value as 'any' | 'dualsense' | 'dualsense-edge'
+                  })}
+                >
+                  <option value="any">Any</option>
+                  <option value="dualsense">DualSense</option>
+                  <option value="dualsense-edge">DualSense Edge</option>
                 </select>
               </label>
 
