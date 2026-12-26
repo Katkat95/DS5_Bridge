@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   analogByteToUnit,
   radialDeadzonePreview,
-  stickPositionPercent
+  recommendedDeadzonePercent,
+  stickPositionPercent,
+  stickRadialOffsetPercent
 } from './radial-deadzone-preview';
 
 describe('radial deadzone preview', () => {
@@ -36,5 +38,13 @@ describe('radial deadzone preview', () => {
   it('maps unit coordinates into the circular field', () => {
     expect(stickPositionPercent({ x: -1, y: 1 })).toEqual({ left: '0%', top: '100%' });
     expect(stickPositionPercent({ x: 0, y: 0 })).toEqual({ left: '50%', top: '50%' });
+  });
+
+  it('computes live radial offset and suggested deadzone with margin', () => {
+    expect(stickRadialOffsetPercent(128, 128)).toBe(0);
+    expect(recommendedDeadzonePercent(128, 128)).toBe(0);
+    expect(stickRadialOffsetPercent(140, 128)).toBe(9);
+    expect(recommendedDeadzonePercent(140, 128)).toBe(11);
+    expect(recommendedDeadzonePercent(255, 255)).toBe(50);
   });
 });

@@ -57,3 +57,18 @@ export function stickPositionPercent(position: StickPreviewPosition): { left: st
     top: `${(clamp(position.y, -1, 1) + 1) * 50}%`
   };
 }
+
+export function stickRadialOffsetPercent(rawX: number, rawY: number): number {
+  const x = analogByteToUnit(rawX);
+  const y = analogByteToUnit(rawY);
+  return Math.min(100, Math.round(Math.hypot(x, y) * 100));
+}
+
+export function recommendedDeadzonePercent(
+  rawX: number,
+  rawY: number,
+  marginPercent = 2
+): number {
+  const offset = stickRadialOffsetPercent(rawX, rawY);
+  return offset === 0 ? 0 : normalizeRadialDeadzonePercent(offset + marginPercent);
+}

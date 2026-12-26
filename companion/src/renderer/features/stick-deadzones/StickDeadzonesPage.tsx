@@ -3,7 +3,12 @@ import { IconViewfinder } from '@tabler/icons-react';
 import { RADIAL_DEADZONE_MAX_PERCENT } from '@shared/protocol';
 import type { BridgeSnapshot } from '@shared/types';
 import { sliderTickClass } from '../../common/slider-ticks';
-import { radialDeadzonePreview, stickPositionPercent } from './radial-deadzone-preview';
+import {
+  radialDeadzonePreview,
+  recommendedDeadzonePercent,
+  stickPositionPercent,
+  stickRadialOffsetPercent
+} from './radial-deadzone-preview';
 import type { StickDeadzonesController } from './use-stick-deadzones-controller';
 
 const RADIAL_DEADZONE_PRESETS = [0, 5, 10, 20] as const;
@@ -48,6 +53,18 @@ export function StickDeadzonesPage({ active, controller, stickInputPreview, lock
                 value
               )
             : null;
+          const liveDriftPercent = rawAxes
+            ? stickRadialOffsetPercent(
+                side === 'left' ? rawAxes.lx : rawAxes.rx,
+                side === 'left' ? rawAxes.ly : rawAxes.ry
+              )
+            : null;
+          const suggestedDeadzone = rawAxes
+            ? recommendedDeadzonePercent(
+                side === 'left' ? rawAxes.lx : rawAxes.rx,
+                side === 'left' ? rawAxes.ly : rawAxes.ry
+              )
+            : null;
           const disabled = locked || controller.commitPending;
           return (
             <section className="feature-card deadzone-card" key={side}>
@@ -85,6 +102,11 @@ export function StickDeadzonesPage({ active, controller, stickInputPreview, lock
                 <div className="deadzone-preview-copy">
                   <strong>{value}%</strong>
                   <span>{value === 0 ? 'Native input' : 'Center radius'}</span>
+                  {liveDriftPercent !== null && suggestedDeadzone !== null && (
+                    <span data-l10n="off">
+                      {`Drift: ${liveDriftPercent}% · Suggested: ${suggestedDeadzone}%`}
+                    </span>
+                  )}
                   <div className="deadzone-position-legend" aria-label="Stick position legend">
                     <span><i className="physical" />Physical</span>
                     <span><i className="output" />Output</span>
@@ -137,6 +159,18 @@ export function StickDeadzonesPage({ active, controller, stickInputPreview, lock
                     {preset === 0 ? 'Off' : `${preset}%`}
                   </button>
                 ))}
+                {suggestedDeadzone !== null && suggestedDeadzone !== value && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      controller.preview(side, suggestedDeadzone);
+                      void controller.commit(side, suggestedDeadzone);
+                    }}
+                  >
+                    Apply Suggested
+                  </button>
+                )}
               </div>
             </section>
           );
