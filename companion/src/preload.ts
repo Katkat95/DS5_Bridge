@@ -248,6 +248,9 @@ const api = {
   setNotifyHardwareProfileChange: (value: boolean): Promise<BridgeSnapshot> => (
     ipcRenderer.invoke('bridge:setNotifyHardwareProfileChange', value)
   ),
+  setHardwareProfile: (mode: 'pc-windows' | 'steam-deck-dock'): Promise<BridgeSnapshot> => (
+    ipcRenderer.invoke('bridge:setHardwareProfile', mode)
+  ),
   setNotifyGameProfileChange: (value: boolean): Promise<BridgeSnapshot> => (
     ipcRenderer.invoke('bridge:setNotifyGameProfileChange', value)
   ),

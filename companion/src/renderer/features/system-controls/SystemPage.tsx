@@ -442,6 +442,29 @@ export function SystemPage({
                     onChange={setHostPersonaMode}
                   />
                 </div>
+                <div className="device-row device-control-row">
+                  <span>Hardware Profile</span>
+                  <div className="dual-selector" role="group" aria-label="Hardware Profile">
+                    <button
+                      type="button"
+                      className={(snapshot.status?.hardwareProfileMode ?? 'pc-windows') === 'pc-windows' ? 'active' : ''}
+                      aria-pressed={(snapshot.status?.hardwareProfileMode ?? 'pc-windows') === 'pc-windows'}
+                      disabled={!connected || pendingAction !== null}
+                      onClick={() => void window.bridge.setHardwareProfile('pc-windows')}
+                    >
+                      PC Windows
+                    </button>
+                    <button
+                      type="button"
+                      className={snapshot.status?.hardwareProfileMode === 'steam-deck-dock' ? 'active' : ''}
+                      aria-pressed={snapshot.status?.hardwareProfileMode === 'steam-deck-dock'}
+                      disabled={!connected || pendingAction !== null}
+                      onClick={() => void window.bridge.setHardwareProfile('steam-deck-dock')}
+                    >
+                      Steam Deck Dock
+                    </button>
+                  </div>
+                </div>
                 <div className="device-row device-status-row">
                   <span>Status</span>
                   <strong className={`health-label ${systemHealthTone}`} title={healthTitle(snapshot)}>

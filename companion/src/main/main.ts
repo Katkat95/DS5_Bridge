@@ -1533,6 +1533,9 @@ function registerIpc(service: BridgeService): void {
   ipcMain.handle('bridge:setNotifyHardwareProfileChange', (_event, value: boolean) => (
     service.setNotifyHardwareProfileChange(Boolean(value))
   ));
+  ipcMain.handle('bridge:setHardwareProfile', (_event, mode: 'pc-windows' | 'steam-deck-dock') => (
+    service.setHardwareProfile(mode === 'steam-deck-dock' ? 'steam-deck-dock' : 'pc-windows')
+  ));
   ipcMain.handle('bridge:setNotifyGameProfileChange', (_event, value: boolean) => (
     service.setNotifyGameProfileChange(Boolean(value))
   ));
