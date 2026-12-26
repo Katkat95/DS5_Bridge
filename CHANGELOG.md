@@ -12,6 +12,24 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## English
 
+### [1.3.2] - 2026-12-26
+
+#### Added
+- **Radio Disconnect & Reconnect Telemetry**: Exposed `bt_last_disconnect_reason()`, `bt_range_loss_events()`, and `bt_fast_reconnect_completions()` in `src/bt.h` / `src/bt.cpp`, encoded them in unused bytes `47..55` of `REPORT_ID.RADIO_TELEMETRY` (`0x14`) without breaking protocol `1.25`, polled them every `2 s` in `BridgeService`, and displayed a localized **Radio Telemetry** row in `SystemPage` → **Diagnostics**.
+- **Game Profiles & Calibration**: Added `Auto ROM` / `Auto Recomp` / `Manual` / `Customized` source badges, exposed the **Competitive Fast-Path** override toggle and badge, added an optional `targetControllerType` (`Any` / `DualSense` / `DualSense Edge`) auto-detection filter, and added live radial stick drift readout with one-click **Apply Suggested** deadzone calibration in `StickDeadzonesPage`.
+- **Companion UX & Quick Controls**: Added a localized **Desktop Mode / Game Mode** quick toggle in the system tray (`quiet` ↔ `balanced`), a **Hardware Profile** quick toggle (**PC Windows** / **Steam Deck Dock**) in `SystemPage` (`bridge:setHardwareProfile`), indicative battery runtime estimation and dynamic status tones in `OverviewPage`, and a guided **Companion Lite** setup banner (`libusb` / Linux `udev`) with one-click **Copy** on `DevicesPage`.
+
+#### Changed
+- **Code Modularization & Cleanup**: Extracted 11 pure, unit-tested helper modules out of `bridge-service.ts` (`-932` net lines: transport errors, protocol encoders, config normalizers, virtual keys, debug/trace formatters, persona helpers, presets, firmware version helpers, diagnostics factory, shortcut events, and Windows cleanup helpers).
+- **Bundle, Fonts & Dependencies**: Replaced the sole `lucide-react` icon (`Radar`) with `IconRadar` (`@tabler/icons-react`) and uninstalled `lucide-react` (`-2,218` Vite modules), moved `@fontsource/montserrat` to `devDependencies`, trimmed unused `Inter` subsets and redundant Montserrat `.woff` files (`fonts.css`, `-195.8 KB`), split the preset catalog into a dedicated `game-presets-catalog` chunk (`GameProfilesPage`: `896.45 KB → 24.06 KB`), and removed unused Kitsune SVG assets and dead `.kitsune-promotion-*` CSS rules/tokens (`-279` lines).
+- **Companion Lite CI & Packaging**: Added explicit `node node_modules/electron/install.js` and `electronLanguages` trimming to `companion-lite-release.yml` / `electron-builder.lite.json`, isolated Windows-only `extraResources` under `build.win`, and added dedicated `mac`/`linux` `artifactName` templates in `companion/package.json`.
+
+#### Fixed
+- **Firmware Range-Loss Reconnect**: Reset `bt_reconnect_backoff` on `ImmediateBridgeOnlyAndFastReconnect` in `src/bt.cpp` so a stale rejection backoff (up to `8 s`) cannot delay immediate DualSense reconnection after a radio range loss (`0x08` / `0x22`).
+- **Companion Lite Hardening**: Extended `isBridgeTransportError()` for `libusb` errors, added explicit `process.platform === 'win32'` guards in `audio-helper.ts`, improved the missing-`libusb` error message, exposed `hostPlatform` in `BridgeSnapshot` to hide Windows Emergency Repair and disable WASAPI audio-haptics polling off Windows, and added explicit `sandbox: true` on `sessionEndReceiverWindow`.
+- **System Tab Visual Layout (FR)**: Widened `.system-heading` right column (preventing `Personnalisé` truncation), increased `.system-profile-summary` column gap (`10px → 24px`), widened Diagnostics label column (`74px → 112px`), aligned all `.device-control-row` controls to `320px` with a 2-column `dual-selector`, fixed `.device-list` row count (`repeat(5, ...)`), and localized **Radio Telemetry**.
+- **Changelog & Tests**: Fixed `CHANGELOG.md` comparison links (`v1.2.1`–`v1.3.1`) and FR UI button/filter labels, pointed `ipc-contract.test.ts` to `bridge-virtual-keys.ts`, and wrapped async state updates in `act()` in `SettingsPage.rendered.test.tsx` / `WakeOnLanSettings.rendered.test.tsx`.
+
 ### [1.3.1] - 2026-12-26
 
 #### Added
@@ -166,6 +184,24 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## Français
 
+### [1.3.2] - 2026-12-26
+
+#### Ajouté
+- **Télémétrie radio de déconnexion & reconnexion** : exposition de `bt_last_disconnect_reason()`, `bt_range_loss_events()` et `bt_fast_reconnect_completions()` dans `src/bt.h` / `src/bt.cpp`, encodage rétrocompatible dans les octets libres `47..55` de `REPORT_ID.RADIO_TELEMETRY` (`0x14`) sans casser le protocole `1.25`, polling toutes les `2 s` dans `BridgeService`, et affichage localisé **Télémétrie radio** dans **Système** → **Diagnostic**.
+- **Profils de jeux & calibration** : ajout des badges de source (`ROM auto`, `Recomp auto`, `Manuel`, `Personnalisés`), exposition du switch et du badge **Mode compétitif Fast-Path**, ajout du filtre optionnel `targetControllerType` (`Toutes` / `DualSense` / `DualSense Edge`), et affichage de la dérive radiale en direct avec bouton **Appliquer la suggestion** dans `StickDeadzonesPage`.
+- **Ergonomie Companion & raccourcis rapides** : ajout du raccourci localisé **Mode Bureau / Mode Jeu** dans le menu tray (`quiet` ↔ `balanced`), ajout du sélecteur **Profil matériel** (**PC Windows** / **Dock Steam Deck**) dans `SystemPage` (`bridge:setHardwareProfile`), estimation indicative de l’autonomie batterie et ton dynamique dans `OverviewPage`, et bannière d’onboarding **Companion Lite** (`libusb` / règles `udev` Linux) avec bouton **Copy** sur `DevicesPage`.
+
+#### Modifié
+- **Modularisation & nettoyage du code** : extraction de 11 modules purs et testés hors de `bridge-service.ts` (`-932` lignes nettes : erreurs de transport, encodeurs protocole, normaliseurs de config, touches virtuelles, formateurs debug/trace, helpers persona, presets, versions firmware, factory diagnostics, événements raccourcis et nettoyage Windows).
+- **Bundle, polices & dépendances** : remplacement de l’unique icône `lucide-react` (`Radar`) par `IconRadar` (`@tabler/icons-react`) et désinstallation de `lucide-react` (`-2 218` modules Vite), déplacement de `@fontsource/montserrat` dans `devDependencies`, suppression des subsets `Inter` inutilisés et des `.woff` redondants (`fonts.css`, `-195,8 Ko`), découpage du catalogue en chunk dédié `game-presets-catalog` (`GameProfilesPage` : `896,45 Ko → 24,06 Ko`), et suppression des SVG Kitsune orphelins ainsi que des règles/tokens CSS morts `.kitsune-promotion-*` (`-279` lignes).
+- **CI & packaging Companion Lite** : ajout de `node node_modules/electron/install.js` et de `electronLanguages` dans `companion-lite-release.yml` / `electron-builder.lite.json`, isolation des `extraResources` Windows sous `build.win`, et `artifactName` dédié `mac`/`linux` dans `companion/package.json`.
+
+#### Corrigé
+- **Reconnexion rapide firmware après perte de portée** : réinitialisation de `bt_reconnect_backoff` sur `ImmediateBridgeOnlyAndFastReconnect` dans `src/bt.cpp` pour éviter qu’un backoff résiduel (jusqu’à `8 s`) ne retarde la reconnexion immédiate de la DualSense (`0x08` / `0x22`).
+- **Durcissement Companion Lite** : reconnaissance des erreurs `libusb` dans `isBridgeTransportError()`, garde `process.platform === 'win32'` dans `audio-helper.ts`, message d’erreur `libusb` explicite, exposition de `hostPlatform` dans `BridgeSnapshot` pour masquer la réparation d’urgence Windows et couper le polling audio-haptique WASAPI hors Windows, et `sandbox: true` explicite sur `sessionEndReceiverWindow`.
+- **Mise en page onglet Système (FR)** : élargissement de la colonne droite de `.system-heading` (évite la troncature `Personn...`), espacement `.system-profile-summary` (`10px → 24px`), élargissement des labels *Diagnostic* (`74px → 112px`), alignement à `320px` des contrôles `.device-control-row` avec grille 2 colonnes sur `.dual-selector`, correction de `.device-list` (`repeat(5, ...)`), et localisation de **Télémétrie radio**.
+- **Changelog & tests** : liens de comparaison `CHANGELOG.md` corrigés (`v1.2.1`–`v1.3.1`) et libellés FR alignés, `ipc-contract.test.ts` pointé vers `bridge-virtual-keys.ts`, et mises à jour asynchrones enveloppées dans `act()` dans `SettingsPage.rendered.test.tsx` / `WakeOnLanSettings.rendered.test.tsx`.
+
 ### [1.3.1] - 2026-12-26
 
 #### Ajouté
@@ -318,7 +354,8 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ---
 
-[Unreleased]: https://github.com/Katkat95/DS5_Bridge/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/Katkat95/DS5_Bridge/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/Katkat95/DS5_Bridge/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/Katkat95/DS5_Bridge/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.4...v1.3.0
 [1.2.4]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.3...v1.2.4

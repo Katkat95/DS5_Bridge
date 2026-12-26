@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: Existing release tag to attach Companion Lite artifacts to (e.g. v1.3.1)
+        description: Existing release tag to attach Companion Lite artifacts to (e.g. v1.3.2)
         required: true
         type: string
 
