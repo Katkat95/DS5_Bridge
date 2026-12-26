@@ -295,7 +295,7 @@ Votre manette s'appaire en Bluetooth directement au microcontrôleur RP2350 plut
    - Patientez quelques secondes : la manette s'appaire directement au Pico 2 W (ne l'appairez pas dans les paramètres Bluetooth de Windows).
 
 3. **Utiliser selon votre plateforme**
-   - **Windows 10 / 11 (Companion complète) :** Téléchargez et exécutez l'installateur ou l'archive portable Windows depuis **GitHub Releases**, puis ouvrez `DS5 Bridge.exe`. Vérifiez l'état du pont dans **Overview**, puis lancez un scan de bibliothèque dans **Game Profiles** pour associer automatiquement vos jeux.
+   - **Windows 10 / 11 (Companion complète) :** Téléchargez et exécutez l'installateur ou l'archive portable Windows depuis **GitHub Releases**, puis ouvrez `DS5 Bridge.exe`. Vérifiez l'état du pont dans **Vue d'ensemble**, puis lancez un scan de bibliothèque dans **Profils de jeux** pour associer automatiquement vos jeux.
    - **Linux / SteamOS (Plug & Play + Companion Lite) :**
      - Branchez le pont RP2350 appairé sur votre PC ou **dock Steam Deck** : il fonctionne immédiatement comme une DualSense filaire grâce aux 2 profils en flash (**double-clic `BOOTSEL`** ou **`PS + Pavé tactile` 2,5 s** pour basculer).
      - **Companion Lite** optionnelle (gestion du dongle, profils, LED, flash UF2 via `libusb`, sans audio-haptique WASAPI) : téléchargez **`DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage`** depuis **GitHub Releases**, vérifiez que `libusb` est installé (`sudo apt install libusb-1.0-0` sous Debian/Ubuntu), rendez le fichier exécutable et installez les règles udev :
