@@ -2015,6 +2015,9 @@ uint16_t build_radio_telemetry(uint8_t *buffer, uint16_t reqlen) {
     buffer[44] = trigger_mech.raw_byte_41;
     buffer[45] = trigger_mech.raw_byte_42;
     buffer[46] = trigger_mech.raw_byte_47;
+    buffer[47] = bt_last_disconnect_reason();
+    write_u32(buffer + 48, bt_range_loss_events());
+    write_u32(buffer + 52, bt_fast_reconnect_completions());
     return COMPANION_PAYLOAD_SIZE;
 }
 

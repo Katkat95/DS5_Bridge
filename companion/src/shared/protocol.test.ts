@@ -861,6 +861,9 @@ describe('companion protocol', () => {
     writeU32(report, 23, 1);
     writeU32(report, 27, 4);
     writeU32(report, 31, 9);
+    report[48] = 0x08;
+    writeU32(report, 49, 3);
+    writeU32(report, 53, 2);
 
     expect(parseRadioTelemetryReport(report)).toEqual({
       controllerConnected: true,
@@ -878,6 +881,9 @@ describe('companion protocol', () => {
       rxPacketLossCount: 1,
       afhDegradedEvents: 4,
       throttledDeferrals: 9,
+      lastDisconnectReason: 0x08,
+      rangeLossEvents: 3,
+      fastReconnectCompletions: 2,
       protocolVersion: `${PROTOCOL_MAJOR}.${PROTOCOL_MINOR}`
     });
   });

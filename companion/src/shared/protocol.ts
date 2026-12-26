@@ -577,6 +577,9 @@ export interface BridgeRadioTelemetryPayload {
   rxPacketLossCount: number;
   afhDegradedEvents: number;
   throttledDeferrals: number;
+  lastDisconnectReason?: number;
+  rangeLossEvents?: number;
+  fastReconnectCompletions?: number;
   protocolVersion: string;
 }
 
@@ -1514,6 +1517,9 @@ export function parseRadioTelemetryReport(
     rxPacketLossCount: readU32(report, 23),
     afhDegradedEvents: readU32(report, 27),
     throttledDeferrals: readU32(report, 31),
+    lastDisconnectReason: report[48] ?? 0,
+    rangeLossEvents: readU32(report, 49),
+    fastReconnectCompletions: readU32(report, 53),
     protocolVersion: `${report[5]}.${report[6]}`
   };
 }

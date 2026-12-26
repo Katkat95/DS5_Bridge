@@ -37,6 +37,7 @@ import {
   parseFeedbackTraceReport,
   parseFirmwareLogReport,
   parseCompanionInputReport,
+  parseRadioTelemetryReport,
   parseResetEvidenceReport,
   parseStatusReport,
   readReportProtocolVersion,
@@ -63,6 +64,7 @@ import type {
   BridgeAckPayload,
   BridgeBoardTarget,
   BridgePresetId,
+  BridgeRadioTelemetryPayload,
   ChordAssignment,
   ChordFunction,
   HardwareProfileMode,
@@ -517,6 +519,8 @@ export class BridgeService extends EventEmitter {
   private competitiveFastPathActive = false;
   private shortcutFeaturePollRetryAt = 0;
   private resetEvidence: ResetEvidencePayload | null = null;
+  private radioTelemetry: BridgeRadioTelemetryPayload | null = null;
+  private lastRadioTelemetryPollAt = 0;
   private shortcutActionQueue: Promise<void> = Promise.resolve();
   private readonly shortcutActionHandlers: Record<ShortcutEvent, () => Promise<void>> = {
     [SHORTCUT_EVENT.CONTROLLER_VOLUME_DOWN]: () => this.applyControllerVolumeShortcut(-10),
@@ -674,6 +678,19 @@ export class BridgeService extends EventEmitter {
     } catch {
       // Supplementary, and absent from firmware before 2.0.
       return null;
+    }
+  }
+
+  private async readRadioTelemetry(): Promise<BridgeRadioTelemetryPayload | null> {
+    if (!this.device) {
+      return null;
+    }
+    try {
+      return parseRadioTelemetryReport(
+        await this.device.getFeatureReport(REPORT_ID.RADIO_TELEMETRY, REPORT_LENGTH)
+      );
+    } catch {
+      return this.radioTelemetry;
     }
   }
 
@@ -4619,6 +4636,10 @@ export class BridgeService extends EventEmitter {
       // Captured once per bridge boot, so read it once per session.
       this.resetEvidence = await this.readResetEvidence();
     }
+    if (this.device && Date.now() - this.lastRadioTelemetryPollAt >= 2000) {
+      this.lastRadioTelemetryPollAt = Date.now();
+      this.radioTelemetry = await this.readRadioTelemetry();
+    }
     this.lastUptimeSeconds = status.uptimeSeconds;
 
     let settings = this.applyBoundControllerProfile();
@@ -4651,6 +4672,7 @@ export class BridgeService extends EventEmitter {
         rawDevices,
         deviceIdentity,
         resetEvidence: this.resetEvidence,
+        radioTelemetry: this.radioTelemetry,
         protocolCompatibility: this.protocolCompatibility,
         activeSlot: status.activeSlot ?? null
       }),
@@ -5735,6 +5757,8 @@ export class BridgeService extends EventEmitter {
     this.syncSystemAudioHapticsLinkState();
     this.wiredHandoffArbiter.reset();
     this.resetEvidence = null;
+    this.radioTelemetry = null;
+    this.lastRadioTelemetryPollAt = 0;
     this.connectedBridgeUniqueId = null;
     this.connectedControllerMac = null;
     this.bindingAppliedForMac = null;

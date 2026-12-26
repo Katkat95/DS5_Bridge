@@ -327,6 +327,14 @@ export function SystemPage({
                   </div>
                   <div><dt>Last ACK</dt><dd>{ackText}</dd></div>
                   <div><dt>HID Path</dt><dd>{snapshot.diagnostics.hidPath ?? '--'}</dd></div>
+                  {snapshot.diagnostics.radioTelemetry && (
+                    <div className="debug-entry">
+                      <dt>Radio Telemetry</dt>
+                      <dd data-l10n="off">
+                        {`RSSI: ${snapshot.diagnostics.radioTelemetry.smoothedRssiDbm ?? '--'} dBm · Last HCI: 0x${(snapshot.diagnostics.radioTelemetry.lastDisconnectReason ?? 0).toString(16).padStart(2, '0').toUpperCase()} · Range loss: ${snapshot.diagnostics.radioTelemetry.rangeLossEvents ?? 0} · Fast reconnects: ${snapshot.diagnostics.radioTelemetry.fastReconnectCompletions ?? 0}`}
+                      </dd>
+                    </div>
+                  )}
                   <div className="debug-entry firmware-log-entry">
                     <dt>Firmware UART Log</dt>
                     <dd>
