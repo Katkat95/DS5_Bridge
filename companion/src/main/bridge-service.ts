@@ -204,6 +204,12 @@ import {
   formatFeedbackTraceEvent,
   formatTriggerTraceEvent
 } from './bridge-debug-formatters';
+import {
+  controllerBatteryText,
+  hostPersonaModeLabel,
+  normalizeHostPersonaMode,
+  pathShowsOtherHostPersona
+} from './bridge-persona-helpers';
 import { LibUsbBridgeCensus, LibUsbCompanionTransport } from './libusb-companion-transport';
 import { WinUsbCompanionTransport } from './winusb-companion-transport';
 import { WakeOnLanService, wakeOnLanAckError, type WakeOnLanBridgeSession } from './wake-on-lan-service';
@@ -515,42 +521,6 @@ function parseShortcutEvent(event: number): InputShortcutEvent | null {
     default:
       return null;
   }
-}
-
-function normalizeHostPersonaMode(mode: HostPersonaMode): HostPersonaMode {
-  if (mode === 'dualsense-edge' || mode === 'xbox' || mode === 'ds4') {
-    return mode;
-  }
-  return 'dualsense';
-}
-
-// The USB IDs each persona attaches with (usb_descriptors.c). Without a
-// controller the bridge attaches bridge-only (1209:DB08) in every persona.
-const HOST_PERSONA_USB_IDS: Record<HostPersonaMode, string> = {
-  dualsense: 'vid_054c&pid_0ce6',
-  'dualsense-edge': 'vid_054c&pid_0df2',
-  ds4: 'vid_054c&pid_09cc',
-  xbox: 'vid_1209&pid_db05'
-};
-
-/** True when the path is a persona's attachment other than `mode`'s. */
-function pathShowsOtherHostPersona(path: string | null, mode: HostPersonaMode): boolean {
-  const lowered = path?.toLowerCase() ?? '';
-  return Object.entries(HOST_PERSONA_USB_IDS)
-    .some(([persona, usbIds]) => persona !== mode && lowered.includes(usbIds));
-}
-
-/** "80%", "80% (charging)", or "80% (connected to power)". */
-function controllerBatteryText(batteryPercent: number, rawPowerState: number): string {
-  if (rawPowerState === 0x01) return `${batteryPercent}% (charging)`;
-  if (rawPowerState === 0x02) return `${batteryPercent}% (connected to power)`;
-  return `${batteryPercent}%`;
-}
-
-function hostPersonaModeLabel(mode: HostPersonaMode): string {
-  if (mode === 'dualsense-edge') return 'DualSense Edge';
-  if (mode === 'ds4') return 'DualShock 4';
-  return mode === 'xbox' ? 'Xbox Controller' : 'DualSense';
 }
 
 function delay(milliseconds: number): Promise<void> {
