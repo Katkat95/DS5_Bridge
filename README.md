@@ -37,7 +37,7 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 ```text
 ┌──────────────────────────┐        Bluetooth        ┌───────────────────────────────┐        USB HID + 48 kHz Audio        ┌────────────────────────────────────┐
 │  DualSense / Edge        │ ◄─────────────────────► │  Raspberry Pi Pico 2 W        │ ◄──────────────────────────────────► │  Windows PC · Steam Deck Dock ·    │
-│  (Wireless, 1000 Hz)     │   L2CAP HID + Haptics   │  (RP2350 · 2 flash profiles)  │   Native USB enumeration (0 drivers) │  ROG Ally Dock · Linux             │
+│  (Wireless, 1000 Hz)     │   L2CAP HID + Haptics   │  (RP2350 · 2 flash profiles)  │   Native USB enumeration (0 drivers) │  ROG Ally · Linux · macOS · Android │
 └──────────────────────────┘                         └───────────────────────────────┘                                      └────────────────────────────────────┘
                                                                     ▲
                                                                     │ USB Vendor HID (optional, Windows)
@@ -234,7 +234,7 @@ Votre manette s'appaire en Bluetooth directement au microcontrôleur RP2350 plut
 ```text
 ┌──────────────────────────┐        Bluetooth        ┌───────────────────────────────┐        USB HID + Audio 48 kHz        ┌────────────────────────────────────┐
 │  DualSense / Edge        │ ◄─────────────────────► │  Raspberry Pi Pico 2 W        │ ◄──────────────────────────────────► │  PC Windows · Dock Steam Deck ·    │
-│  (Sans fil, 1000 Hz)     │   L2CAP HID + Haptique  │  (RP2350 · 2 profils flash)   │   Énumération USB native (0 pilote)  │  Dock ROG Ally · Linux             │
+│  (Sans fil, 1000 Hz)     │   L2CAP HID + Haptique  │  (RP2350 · 2 profils flash)   │   Énumération USB native (0 pilote)  │  ROG Ally · Linux · macOS · Android │
 └──────────────────────────┘                         └───────────────────────────────┘                                      └────────────────────────────────────┘
                                                                     ▲
                                                                     │ USB Vendor HID (optionnel, Windows)
