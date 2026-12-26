@@ -97,6 +97,7 @@ function hasCalibrationChanges(original: GameProfile | null, edited: GameProfile
     || original.rightStickRadialDeadzonePercent !== edited.rightStickRadialDeadzonePercent
     || original.pollingRateMode !== edited.pollingRateMode
     || original.hostPersonaMode !== edited.hostPersonaMode
+    || Boolean(original.competitiveFastPath) !== Boolean(edited.competitiveFastPath)
   );
 }
 
@@ -667,6 +668,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                       <span className={`game-profile-badge ${tier}`}>{supportTierLabel(tier)}</span>
                     ) : null;
                   })()}
+                  {heroProfile.competitiveFastPath ? <span className="game-profile-badge">Competitive Fast-Path</span> : null}
                   {(() => {
                     const sourceLabel = profileSourceLabel(heroProfile);
                     return sourceLabel ? (
@@ -771,6 +773,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                         <span className={`game-profile-badge ${tier}`}>{supportTierLabel(tier)}</span>
                       ) : null;
                     })()}
+                    {profile.competitiveFastPath ? <span className="game-profile-badge">Competitive Fast-Path</span> : null}
                     {(() => {
                       const sourceLabel = profileSourceLabel(profile);
                       return sourceLabel ? (
@@ -1064,6 +1067,21 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                   aria-checked={editingProfile.quietMode}
                   className={`switch ${editingProfile.quietMode ? 'on' : ''}`}
                   onClick={() => setEditingProfile({ ...editingProfile, quietMode: !editingProfile.quietMode })}
+                />
+              </label>
+
+              <label className="game-profile-field">
+                <span>Competitive Fast-Path</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label="Competitive Fast-Path"
+                  aria-checked={Boolean(editingProfile.competitiveFastPath)}
+                  className={`switch ${editingProfile.competitiveFastPath ? 'on' : ''}`}
+                  onClick={() => setEditingProfile({
+                    ...editingProfile,
+                    competitiveFastPath: !editingProfile.competitiveFastPath
+                  })}
                 />
               </label>
             </div>
