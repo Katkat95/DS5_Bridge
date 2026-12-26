@@ -30,6 +30,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 - **Bootloader Combo Responsiveness**: Lowered `CONFIRMATION_POLL_MS` from `200 ms` (5 Hz) to `50 ms` (20 Hz).
 - **Audio Test Error Badge**: Stripped raw Electron IPC prefixes, fixed badge tone to `bad` when an error occurs, and ensured long messages truncate cleanly.
 - **Test Isolation**: Cleared `services` and `tempDirs` arrays in `bridge-service.test.ts` `afterEach`.
+- **Release CI Packaging**: Upgraded `ds5-bridge_app-icon-tile.png` to `512×512` for macOS `.dmg` builds and explicitly installed the Electron runtime (`node node_modules/electron/install.js`) in `.github/workflows/release.yml`.
 
 ### [1.3.0] - 2026-12-25
 
@@ -183,6 +184,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 - **Réactivité du combo bootloader** : passage de `CONFIRMATION_POLL_MS` de `200 ms` (5 Hz) à `50 ms` (20 Hz).
 - **Badge d'erreur du test audio** : suppression du préfixe IPC brut Electron, correction du ton en `bad` en cas d'erreur, et troncature propre des messages longs.
 - **Isolation des tests** : nettoyage de `services` et `tempDirs` dans le `afterEach` de `bridge-service.test.ts`.
+- **CI de release** : passage de `ds5-bridge_app-icon-tile.png` en `512×512` pour le `.dmg` macOS et installation explicite du runtime Electron (`node node_modules/electron/install.js`) dans `.github/workflows/release.yml`.
 
 ### [1.3.0] - 2026-12-25
 
