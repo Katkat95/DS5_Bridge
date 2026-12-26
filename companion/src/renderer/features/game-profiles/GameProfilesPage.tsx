@@ -6,11 +6,11 @@ import {
   IconEdit,
   IconFolderOpen,
   IconPlus,
+  IconRadar,
   IconRefresh,
   IconTrash,
   IconX
 } from '@tabler/icons-react';
-import { Radar } from 'lucide-react';
 import {
   GAME_PROFILE_TEMPLATES,
   createGameProfileFromPreset,
@@ -558,7 +558,7 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
               onClick={() => void window.bridge.setGameAutoDetectEnabled(!gameAutoDetectEnabled)}
             >
               <span className={`game-profiles-autodetect-led ${gameAutoDetectEnabled ? 'on' : ''}`} aria-hidden="true" />
-              <Radar size={15} />
+              <IconRadar size={15} />
               {gameAutoDetectEnabled ? 'Auto-detect: On' : 'Auto-detect: Off'}
             </button>
           </div>
