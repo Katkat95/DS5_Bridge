@@ -168,6 +168,7 @@ import {
   normalizeUiTextScalePercent
 } from './settings-store';
 import type { CompanionTransport } from './companion-transport';
+import { isBridgeTransportError, isProtocolMismatch } from './bridge-transport-errors';
 import { LibUsbBridgeCensus, LibUsbCompanionTransport } from './libusb-companion-transport';
 import { WinUsbCompanionTransport } from './winusb-companion-transport';
 import { WakeOnLanService, wakeOnLanAckError, type WakeOnLanBridgeSession } from './wake-on-lan-service';
@@ -417,20 +418,6 @@ function firmwareUpdateAvailable(
     currentVersion: version,
     availableVersion: BUNDLED_FIRMWARE_VERSION
   };
-}
-
-function isBridgeTransportError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /WinUSB bridge (?:GET_REPORT|SET_REPORT|sendFeatureReport|getFeatureReport) failed/i.test(message)
-    || /WinUSB bridge helper request timed out/i.test(message)
-    || /libusb bridge (?:GET_REPORT|SET_REPORT|transport is closed)/i.test(message)
-    || /LIBUSB_(?:ERROR_(?:NO_DEVICE|IO|PIPE|TIMEOUT|NOT_FOUND)|TRANSFER_(?:ERROR|NO_DEVICE|STALL|TIMED_OUT))/i.test(message)
-    || /A device attached to the system is not functioning/i.test(message)
-    || /No companion bridge is connected/i.test(message);
-}
-
-function isProtocolMismatch(error: unknown): error is ProtocolError {
-  return error instanceof ProtocolError && error.code === 'bad-version';
 }
 
 function emptyDiagnostics(rawDevices: HidDeviceSummary[]): BridgeDiagnostics {
