@@ -9,6 +9,8 @@ export type TrayLocaleLabels = {
   gamePrefix: string;
   personaPrefix: string;
   quietMode: string;
+  desktopMode: string;
+  gameMode: string;
   hardwareProfile: string;
   pcWindows: string;
   steamDeckDock: string;
@@ -56,6 +58,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: 'Game',
       personaPrefix: 'Persona',
       quietMode: 'Quiet Mode (Audio Off)',
+      desktopMode: 'Desktop Mode (Quiet + Dim LED)',
+      gameMode: 'Game Mode (Balanced)',
       hardwareProfile: 'Hardware Profile',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',
@@ -98,6 +102,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: 'Jeu',
       personaPrefix: 'Persona',
       quietMode: 'Mode Silencieux (Audio Off)',
+      desktopMode: 'Mode Bureau (Silencieux + LED faible)',
+      gameMode: 'Mode Jeu (Équilibré)',
       hardwareProfile: 'Profil mat\u00e9riel',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',
@@ -140,6 +146,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: 'Juego',
       personaPrefix: 'Persona',
       quietMode: 'Modo silencioso (Audio Off)',
+      desktopMode: 'Modo escritorio (Silencioso + LED tenue)',
+      gameMode: 'Modo juego (Equilibrado)',
       hardwareProfile: 'Perfil de hardware',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',
@@ -182,6 +190,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: 'Juego',
       personaPrefix: 'Persona',
       quietMode: 'Modo silencioso (Audio Off)',
+      desktopMode: 'Modo escritorio (Silencioso + LED tenue)',
+      gameMode: 'Modo juego (Equilibrado)',
       hardwareProfile: 'Perfil de hardware',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',
@@ -224,6 +234,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: 'Jogo',
       personaPrefix: 'Persona',
       quietMode: 'Modo silencioso (Audio Off)',
+      desktopMode: 'Modo área de trabalho (Silencioso + LED fraco)',
+      gameMode: 'Modo jogo (Equilibrado)',
       hardwareProfile: 'Perfil de hardware',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',
@@ -266,6 +278,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: 'Gioco',
       personaPrefix: 'Persona',
       quietMode: 'Modalit\u00e0 silenziosa (Audio Off)',
+      desktopMode: 'Modalit\u00e0 desktop (Silenzioso + LED bassa)',
+      gameMode: 'Modalit\u00e0 gioco (Bilanciata)',
       hardwareProfile: 'Profilo hardware',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',
@@ -308,6 +322,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: 'Gra',
       personaPrefix: 'Persona',
       quietMode: 'Tryb cichy (Audio Off)',
+      desktopMode: 'Tryb pulpitu (Cichy + przyciemniona LED)',
+      gameMode: 'Tryb gry (Zrównoważony)',
       hardwareProfile: 'Profil sprz\u0119towy',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',
@@ -350,6 +366,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: '\uac8c\uc784',
       personaPrefix: '\ud398\ub974\uc18c\ub098',
       quietMode: '\ubb34\uc74c \ubaa8\ub4dc (Audio Off)',
+      desktopMode: '데스크톱 모드 (무음 + 약한 LED)',
+      gameMode: '게임 모드 (균형)',
       hardwareProfile: '\ud558\ub4dc\uc6e8\uc5b4 \ud504\ub85c\ud544',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',
@@ -392,6 +410,8 @@ const MESSAGES: Record<UiLocaleId, MainLocaleMessages> = {
       gamePrefix: '\u6e38\u620f',
       personaPrefix: '\u6a21\u5f0f',
       quietMode: '\u9759\u97f3\u6a21\u5f0f (Audio Off)',
+      desktopMode: '桌面模式 (静音 + 低亮度灯条)',
+      gameMode: '游戏模式 (均衡)',
       hardwareProfile: '\u786c\u4ef6\u914d\u7f6e',
       pcWindows: 'PC Windows',
       steamDeckDock: 'Steam Deck Dock',

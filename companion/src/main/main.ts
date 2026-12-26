@@ -313,11 +313,12 @@ function updateTrayMenu(snapshot: BridgeSnapshot): void {
   }
   const connected = Boolean(snapshot.state === 'connected' && snapshot.status);
   const quietMode = Boolean(snapshot.status?.quietModeEnabled);
+  const desktopModeActive = snapshot.settings.selectedPresetId === 'quiet';
   const hwProfile = snapshot.status?.hardwareProfileMode ?? 'pc-windows';
   const persona = trayPersonaLabel(snapshot.status?.hostPersonaMode ?? snapshot.settings.hostPersonaMode);
   const activeGame = trayActiveGameName(snapshot);
   const uiLocale = snapshot.settings.uiLocale;
-  const menuKey = `${uiLocale}|${connected}|${quietMode}|${hwProfile}|${persona}|${activeGame ?? ''}`;
+  const menuKey = `${uiLocale}|${connected}|${quietMode}|${desktopModeActive}|${hwProfile}|${persona}|${activeGame ?? ''}`;
   if (menuKey === lastTrayMenuKey) {
     return;
   }
@@ -330,6 +331,16 @@ function updateTrayMenu(snapshot: BridgeSnapshot): void {
   }
   template.push({ label: `${labels.personaPrefix}: ${persona}`, enabled: false });
   template.push({ type: 'separator' });
+  template.push({
+    label: desktopModeActive ? labels.gameMode : labels.desktopMode,
+    enabled: connected,
+    click: () => {
+      const nextPreset = desktopModeActive ? 'balanced' : 'quiet';
+      void bridgeService?.applyPreset(nextPreset).catch((error) => {
+        console.warn('Tray applyPreset failed:', error);
+      });
+    }
+  });
   template.push({
     label: labels.quietMode,
     type: 'checkbox',
