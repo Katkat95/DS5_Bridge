@@ -188,9 +188,9 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 #### How do I install and run Companion Lite on Linux / SteamOS?
 
-1. **Download the release binary:** Grab **`DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage`** from **GitHub Releases**, then make it executable:
+1. **Download the release binary:** Grab **`DS5-Bridge-Companion-Lite-v1.3.1-linux-x86_64.AppImage`** from **GitHub Releases**, then make it executable:
    ```bash
-   chmod +x DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage
+   chmod +x DS5-Bridge-Companion-Lite-v1.3.1-linux-x86_64.AppImage
    ```
 2. **Runtime dependencies:** Ensure `libusb` is present (pre-installed on most desktops; on Debian/Ubuntu: `sudo apt install libusb-1.0-0`, on Fedora: `sudo dnf install libusb1`, on Arch/SteamOS: `libusb`).
 3. **Install udev rules** (grants unprivileged access to Sony `054c`, DS5 Bridge `1209`, and RP2040/RP2350 BOOTSEL `2e8a`):
@@ -429,9 +429,9 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 #### Comment installer et lancer Companion Lite sous Linux / SteamOS ?
 
-1. **Télécharger le binaire de la release :** Récupérez **`DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage`** depuis **GitHub Releases**, puis rendez-le exécutable :
+1. **Télécharger le binaire de la release :** Récupérez **`DS5-Bridge-Companion-Lite-v1.3.1-linux-x86_64.AppImage`** depuis **GitHub Releases**, puis rendez-le exécutable :
    ```bash
-   chmod +x DS5-Bridge-Companion-Lite-v1.3.0-linux-x86_64.AppImage
+   chmod +x DS5-Bridge-Companion-Lite-v1.3.1-linux-x86_64.AppImage
    ```
 2. **Dépendances runtime :** Vérifiez que `libusb` est installé (présent par défaut sur la plupart des distributions ; Debian/Ubuntu : `sudo apt install libusb-1.0-0`, Fedora : `sudo dnf install libusb1`, Arch/SteamOS : `libusb`).
 3. **Installer les règles udev** (accès sans `sudo` aux VIDs Sony `054c`, DS5 Bridge `1209` et RP2040/RP2350 BOOTSEL `2e8a`) :
