@@ -12,6 +12,7 @@
 #include "haptics_test_signal.h"
 #include "persona/host_persona.h"
 #include "runtime_fail_fast.h"
+#include "mic_dsp.h"
 #include "mpu_xn_target.h"
 #include "speaker_dsp.h"
 #include "stack_guard_m33_target.h"
@@ -2525,6 +2526,14 @@ static bool __not_in_flash_func(core1_process_mic)() {
         audio_debug_log(AudioDebugMicPacket, 0, clamp_debug_u8(decoded_samples < 0 ? -decoded_samples : decoded_samples), clamp_debug_u8(dropped), 0, 0);
         return true;
     }
+
+    static ds5::mic_dsp::MicDsp core1_mic_dsp;
+    static uint32_t core1_mic_dsp_generation = 0;
+    if (mic_packet.generation != core1_mic_dsp_generation) {
+        core1_mic_dsp.reset();
+        core1_mic_dsp_generation = mic_packet.generation;
+    }
+    core1_mic_dsp.process_mono(decoded_mono, static_cast<std::size_t>(decoded_samples));
 
     (void)queue_mic_decoded_samples(
         decoded_mono,
