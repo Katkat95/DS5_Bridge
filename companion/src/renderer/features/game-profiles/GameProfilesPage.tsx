@@ -37,6 +37,13 @@ function supportTierLabel(tier: GameProfileSupportTier): string {
   return tier === 'native' ? 'DualSense Native' : 'Genre Calibrated';
 }
 
+function profileSourceLabel(profile: GameProfile): string | null {
+  if (profile.sourceKind === 'auto-rom') return 'Auto ROM';
+  if (profile.sourceKind === 'auto-recomp') return 'Auto Recomp';
+  if (profile.sourceKind === 'manual') return 'Manual';
+  return null;
+}
+
 function isDualSenseNativeConfig(profile: GameProfile): boolean {
   return (
     profile.hostPersonaMode === 'dualsense'
@@ -660,6 +667,13 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                       <span className={`game-profile-badge ${tier}`}>{supportTierLabel(tier)}</span>
                     ) : null;
                   })()}
+                  {(() => {
+                    const sourceLabel = profileSourceLabel(heroProfile);
+                    return sourceLabel ? (
+                      <span className="game-profile-badge">{sourceLabel}</span>
+                    ) : null;
+                  })()}
+                  {heroProfile.userCustomized ? <span className="game-profile-badge">Customized</span> : null}
                 </div>
                 <div className="game-profile-hero-title-row">
                   <h3>{heroProfile.name}</h3>
@@ -757,6 +771,13 @@ export function GameProfilesPage({ active, snapshot, busy }: GameProfilesPagePro
                         <span className={`game-profile-badge ${tier}`}>{supportTierLabel(tier)}</span>
                       ) : null;
                     })()}
+                    {(() => {
+                      const sourceLabel = profileSourceLabel(profile);
+                      return sourceLabel ? (
+                        <span className="game-profile-badge">{sourceLabel}</span>
+                      ) : null;
+                    })()}
+                    {profile.userCustomized ? <span className="game-profile-badge">Customized</span> : null}
                   </div>
                 </div>
 
