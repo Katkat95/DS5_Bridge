@@ -1678,7 +1678,8 @@ export class BridgeService extends EventEmitter {
         ? this.stickInputPreview
         : null,
       bootloaderConfirmation: this.bootloaderConfirmation,
-      presetCatalogStatus: this.presetCatalogUpdater.getStatus()
+      presetCatalogStatus: this.presetCatalogUpdater.getStatus(),
+      hostPlatform: process.platform
     });
   }
 

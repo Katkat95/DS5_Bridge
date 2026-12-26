@@ -99,6 +99,7 @@ export function SystemPage({
     setHostPersonaMode,
     restoreDefaults
   } = controller;
+  const isWindows = !snapshot.hostPlatform || snapshot.hostPlatform === 'win32';
 
   useEffect(() => {
     if (!deviceCleanupConfirmVisible && !controllerProfileDialogMode) {
@@ -140,16 +141,18 @@ export function SystemPage({
             <p>Configure bridge behavior and defaults.</p>
           </div>
           <div className="profile-controls">
-            <button
-              className="heading-icon-action emergency-repair-button"
-              type="button"
-              title="Emergency device repair"
-              aria-label="Emergency device repair"
-              disabled={pendingAction !== null}
-              onClick={openDeviceCleanupConfirm}
-            >
-              <IconTool size={20} />
-            </button>
+            {isWindows && (
+              <button
+                className="heading-icon-action emergency-repair-button"
+                type="button"
+                title="Emergency device repair"
+                aria-label="Emergency device repair"
+                disabled={pendingAction !== null}
+                onClick={openDeviceCleanupConfirm}
+              >
+                <IconTool size={20} />
+              </button>
+            )}
             <CustomSelect
               value={selectedControllerProfileId}
               disabled={!connected || pendingAction !== null}

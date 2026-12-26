@@ -352,6 +352,8 @@ export interface BridgeSnapshot {
   globalShortcutStatus?: GlobalShortcutStatus | null;
   /** Set while the user must enter a face-button sequence to allow UF2 mode. */
   bootloaderConfirmation?: BootloaderConfirmationPresentation | null;
+  /** Runtime host OS platform ('win32', 'darwin', 'linux'); non-win32 runs Companion Lite. */
+  hostPlatform?: string;
 }
 
 export type GlobalShortcutActionId =
