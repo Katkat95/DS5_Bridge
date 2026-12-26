@@ -12,6 +12,25 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ## English
 
+### [1.3.1] - 2026-12-26
+
+#### Added
+- **RP2350 Audio DSP**: Added zero-allocation 100 Hz Butterworth high-pass filter (`src/mic_dsp.h`) for the DualSense microphone (cuts handling bumps and trigger vibrations without gating speech) and a gentle `+2.5 dB @ 2.5 kHz` (`Q = 1.8`) presence peaking EQ in `SpeakerDsp` (`src/speaker_dsp.h`).
+- **Windows Charging & Full-Charge Notifications**: Added `rawPowerState` transition toasts (`charging`, `fully charged`, `charging stopped`) in `bridge-service.ts`, enabled `notifyControllerConnection` by default, and centralized 9-language localization for Windows toasts, tray menu labels, and tray tooltips (`main-locale.ts`).
+- **New DS5 Bridge Brand Icon**: Replaced generic purple logo with a minimalist geometric DualSense silhouette + wireless signal arcs (`assets/controllers/ds5-bridge_*.{png,ico}`, 16–256 multi-size ICO).
+
+#### Changed
+- **Companion Size & Dependency Updates**: Merged `npm-minor-and-patch` (Electron 42.11.16, electron-builder 26.18.1), `Concentus 2.2.3` (migrated to `OpusCodecFactory` + `Span<>`), `NAudio 2.4.0` (adapted `BufferedWaveProvider` constructor), `HidSharp 2.6.4`, trimmed Chromium `locales/` (`47.2 MB → 5.8 MB`), and switched `AudioHelper` to compressed single-file publish (`140.3 MB → 54.9 MB`).
+- **Build Configuration**: Switched `electron-builder` from `signAndEditExecutable: false` to `signExecutable: false` so icons and metadata stay embedded in `DS5 Bridge.exe`, and aligned `allowScripts` with `electron@42.11.16`.
+
+#### Fixed
+- **Firmware Hardening**: Added lock-free predicate `push_overwrite_if()` in `ExactAudioQueue` to close the `mic_stream_generation` TOCTOU window, checked `opus_encoder_ctl()` returns and `encoded_bytes` upper bound, marked `sanitizedHostOutput` `[[maybe_unused]]`, and added compiled unit tests in `exact_audio_queue_test.cpp`.
+- **Disconnect Toast on Sleep**: Called `noteControllerUnavailableForToasts()` in `publishError()` for bridge transport errors so the disconnect notification fires immediately when the controller sleeps.
+- **Speaker Test MP3 in Single-File Publish**: Added `<ExcludeFromSingleFile>true</ExcludeFromSingleFile>` for `test-speaker-tone-silence-tail.mp3` in `AudioHelper.csproj`.
+- **Bootloader Combo Responsiveness**: Lowered `CONFIRMATION_POLL_MS` from `200 ms` (5 Hz) to `50 ms` (20 Hz).
+- **Audio Test Error Badge**: Stripped raw Electron IPC prefixes, fixed badge tone to `bad` when an error occurs, and ensured long messages truncate cleanly.
+- **Test Isolation**: Cleared `services` and `tempDirs` arrays in `bridge-service.test.ts` `afterEach`.
+
 ### [1.3.0] - 2026-12-25
 
 #### Added
@@ -145,6 +164,25 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 ---
 
 ## Français
+
+### [1.3.1] - 2026-12-26
+
+#### Ajouté
+- **DSP audio RP2350** : ajout d'un filtre passe-haut Butterworth 100 Hz sans allocation (`src/mic_dsp.h`) pour le micro DualSense (coupe les bruits de manipulation et vibrations de gâchettes sans muter la voix) et d'un léger boost de présence `+2,5 dB @ 2,5 kHz` (`Q = 1,8`) dans `SpeakerDsp` (`src/speaker_dsp.h`).
+- **Notifications Windows de charge & multilingues** : ajout des notifications sur transition de `rawPowerState` (en charge, charge terminée, débranchée) dans `bridge-service.ts`, activation par défaut de `notifyControllerConnection`, et centralisation des traductions dans les 9 langues pour les toasts Windows, le menu tray et les infobulles (`main-locale.ts`).
+- **Nouvelle identité visuelle** : remplacement du logo violet générique par une silhouette DualSense minimaliste avec arcs sans fil (`assets/controllers/ds5-bridge_*.{png,ico}`, `.ico` multi-tailles `16→256`).
+
+#### Modifié
+- **Allègement & mises à jour des dépendances** : fusion de `npm-minor-and-patch` (Electron 42.11.16, electron-builder 26.18.1), `Concentus 2.2.3` (migré vers `OpusCodecFactory` + `Span<>`), `NAudio 2.4.0` (constructeur `BufferedWaveProvider` adapté), `HidSharp 2.6.4`, réduction de `locales/` Chromium (`47,2 Mo → 5,8 Mo`), et publication mono-fichier compressée d'`AudioHelper` (`140,3 Mo → 54,9 Mo`).
+- **Configuration de build** : passage de `signAndEditExecutable: false` à `signExecutable: false` pour conserver l'icône et les métadonnées dans `DS5 Bridge.exe`, et alignement de `allowScripts` sur `electron@42.11.16`.
+
+#### Corrigé
+- **Durcissement firmware** : ajout de `push_overwrite_if()` dans `ExactAudioQueue` pour fermer la fenêtre TOCTOU sur `mic_stream_generation`, vérification des retours `opus_encoder_ctl()` et de la borne haute `encoded_bytes`, ajout de `[[maybe_unused]]` sur `sanitizedHostOutput`, et ajout du test unitaire compilé `exact_audio_queue_test.cpp`.
+- **Notification de déconnexion en veille** : appel de `noteControllerUnavailableForToasts()` dans `publishError()` sur erreur de transport afin d'émettre immédiatement la notification lors de la mise en repos.
+- **MP3 de test en mono-fichier** : ajout de `<ExcludeFromSingleFile>true</ExcludeFromSingleFile>` pour `test-speaker-tone-silence-tail.mp3` dans `AudioHelper.csproj`.
+- **Réactivité du combo bootloader** : passage de `CONFIRMATION_POLL_MS` de `200 ms` (5 Hz) à `50 ms` (20 Hz).
+- **Badge d'erreur du test audio** : suppression du préfixe IPC brut Electron, correction du ton en `bad` en cas d'erreur, et troncature propre des messages longs.
+- **Isolation des tests** : nettoyage de `services` et `tempDirs` dans le `afterEach` de `bridge-service.test.ts`.
 
 ### [1.3.0] - 2026-12-25
 

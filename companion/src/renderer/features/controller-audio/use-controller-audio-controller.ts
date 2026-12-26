@@ -136,10 +136,10 @@ export function useControllerAudioController(runtime: AppRuntime, { lightbarComm
           : connected && gameStreamActive
             ? 'Game Audio Active'
             : 'Unavailable';
-  const speakerStatusTone = speakerTestLocked || speakerStatusReady
-    ? 'good'
-    : connected && (speakerTestError || speakerOutputMissing)
-        ? 'bad'
+  const speakerStatusTone = connected && (speakerTestError || speakerOutputMissing)
+    ? 'bad'
+    : speakerTestLocked || speakerStatusReady
+      ? 'good'
       : connected && gameStreamActive
         ? 'warn'
         : 'idle';
@@ -150,10 +150,10 @@ export function useControllerAudioController(runtime: AppRuntime, { lightbarComm
       : micStatusReady
         ? 'Ready'
         : 'Unavailable';
-  const micTestStatusTone = micTestLocked || micStatusReady
-    ? 'good'
-    : connected && micTestError
-      ? 'bad'
+  const micTestStatusTone = connected && micTestError
+    ? 'bad'
+    : micTestLocked || micStatusReady
+      ? 'good'
       : 'idle';
   const activeAudioTestUnavailable = showMicrophoneControl ? testMicUnavailable : testSpeakerUnavailable;
   const activeAudioTestLocked = showMicrophoneControl ? micTestLocked : speakerTestLocked;
@@ -324,7 +324,9 @@ export function useControllerAudioController(runtime: AppRuntime, { lightbarComm
         setSpeakerVolumeValue(snapSpeakerVolume(next.settings.speakerVolumePercent));
         setSpeakerOutputAvailable(true);
       } catch (error) {
-        const message = error instanceof Error ? error.message : BRIDGE_AUDIO_ENDPOINT_UNAVAILABLE;
+        const rawMessage = error instanceof Error ? error.message : BRIDGE_AUDIO_ENDPOINT_UNAVAILABLE;
+        const message = rawMessage.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, '').trim()
+          || BRIDGE_AUDIO_ENDPOINT_UNAVAILABLE;
         setSpeakerTestError(message);
         setSpeakerOutputAvailable(true);
         const next = await window.bridge.getStatus();
@@ -354,7 +356,9 @@ export function useControllerAudioController(runtime: AppRuntime, { lightbarComm
         }
         await playMicLiveListen(TEST_MIC_LISTEN_MS);
       } catch (error) {
-        const message = error instanceof Error ? error.message : BRIDGE_MIC_ENDPOINT_UNAVAILABLE;
+        const rawMessage = error instanceof Error ? error.message : BRIDGE_MIC_ENDPOINT_UNAVAILABLE;
+        const message = rawMessage.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, '').trim()
+          || BRIDGE_MIC_ENDPOINT_UNAVAILABLE;
         setMicTestError(message);
         const next = await window.bridge.getStatus();
         setSnapshot(next);

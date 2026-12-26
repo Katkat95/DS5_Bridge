@@ -11,7 +11,7 @@
 *Gâchettes adaptatives USB natives, audio 48 kHz et haptique sans fil, double profil matériel en flash et catalogue de 2 064 profils calibrés — 100 % open source et hors-ligne par défaut.*
 
 <p>
-  <a href="https://github.com/Katkat95/DS5_Bridge/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/Release-v1.3.0-f59e0b?style=flat-square" alt="Release: v1.3.0" /></a>
+  <a href="https://github.com/Katkat95/DS5_Bridge/releases/tag/v1.3.1"><img src="https://img.shields.io/badge/Release-v1.3.1-f59e0b?style=flat-square" alt="Release: v1.3.1" /></a>
   <img src="https://img.shields.io/badge/Hardware-RP2350%20%2F%20Pico%202%20W-2563eb?style=flat-square" alt="Hardware: RP2350 / Pico 2 W" />
   <img src="https://img.shields.io/badge/Platforms-Windows%20%C2%B7%20SteamOS%20%C2%B7%20Linux%20%C2%B7%20macOS%20%C2%B7%20Android-0ea5e9?style=flat-square" alt="Platforms: Windows, SteamOS, Linux, macOS, Android" />
   <img src="https://img.shields.io/badge/Profiles-2%2C064%20Calibrated-7c3aed?style=flat-square" alt="Profiles: 2,064 Calibrated" />
