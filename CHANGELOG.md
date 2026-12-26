@@ -218,7 +218,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 - **Vérificateur de release & Reconnexion post-flash** : analyse indépendante de la version firmware depuis le nom du fichier `.uf2` dans `github-release-checker.ts` / `pico-one-click-update.ts` (évitant les faux échecs/rollbacks lors d'une release Compagnon), sérialisation de `waitForPostFlashReconnect` avec `pollInFlight` / `ensureTransportOpened`, rafraîchissement census immédiat, contournement de `pollPausedUntil` et délai étendu à `40 s`.
 - **Fiabilité Electron Main & `AudioHelper` (.NET)** : ajout des listeners `'error'` sur `stdin`/`stdout`/`stderr` et le worker HID, validation stricte des entrées IPC dans `main.ts`, lancement asynchrone de l'enregistrement registre au démarrage, suppression des `TryTake` côté producteur sur `LockFreeSpscQueue`, correction mise en veille/reprise (`SuspendWasapiSessions`, `micCapture.RecordingStopped`), correction de l'ordre de destruction `Dispose()`, synchronisation atomique DSP et nettoyage `try/catch` dans `WinUsbPcmTransport`.
 - **Firmware RP2350 & CI** : passage en `std::atomic` des compteurs micro Core 1 → Core 0, mutualisation du buffer statique haut-parleur Core 0, suppression du double envoi dans `bt_set_player_led_enabled`, application de la limite de courant LED sur `send_lightbar_color_report`, et vérification CI `-DENABLE_COMPANION=OFF` dans `.github/workflows/build.yml`.
-- **UI/UX, Accessibilité & Mise en page FR** : style complet pour `.devices-guided-repairing`, correction du chevauchement des libellés sliders sur `Vue d'ensemble` et de l'ellipsis des pastilles d'état, suppression du `nowrap` sur les descriptions Audio, ajout global `:focus-visible` et `prefers-reduced-motion`, labels ARIA complets et fermeture `Échap`/clic extérieur des menus et modales, bouton `Close` sur le tutoriel initial, état débranché clair (`Aucun adaptateur détecté` + `Monter` désactivé) et chargement parallèle des bannières de jeux.
+- **UI/UX, Accessibilité & Mise en page FR** : style complet pour `.devices-guided-repairing`, correction du chevauchement des libellés sliders sur `Vue d’ensemble` et de l'ellipsis des pastilles d'état, suppression du `nowrap` sur les descriptions Audio, ajout global `:focus-visible` et `prefers-reduced-motion`, labels ARIA complets et fermeture `Échap`/clic extérieur des menus et modales, bouton `Fermer` sur le tutoriel initial, état débranché clair (`Aucun adaptateur détecté` + `Monter` désactivé) et chargement parallèle des bannières de jeux.
 
 ### [1.2.3] - 2026-12-07
 
@@ -240,7 +240,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
   - Le protocole Companion `1.25` expose la cible matérielle compilée (`boardTarget` : `pico2w-4mb` vs `waveshare-16mb`) dans `build_status`, ainsi que le décodage de `activeSlot` (`A` / `B`) et de l'état A/B `rollbackState` dans `parseStatusReport` et `BridgeDiagnostics.activeSlot`.
   - La sélection d'asset dans `github-release-checker.ts` exige désormais un `boardTarget` explicite (`DS5-Bridge-Firmware-v*.uf2` vs `DS5-Bridge-Firmware-Waveshare-v*.uf2`) et vérifie les empreintes via `SHA256SUMS.txt`.
   - `flashVerifiedFirmwareUf2Bytes` impose le garde-fou anti-devinette (`boardTarget !== null`), la vérification stricte `SHA-256` et le contrôle du budget slot par carte (`2031616` o / `8323072` o) avant le passage en `BOOTSEL`.
-  - Flux de mise à jour 1-clic opt-in (`bridge:checkFirmwareRelease`, `bridge:updatePicoFirmwareOneClick` dans `pico-one-click-update.ts`), suivi de reconnexion HID et détection de rollback post-flash (`waitForPostFlashReconnect`), et bouton `Check & Update` avec repli manuel `Flash` dans `SystemSettings.tsx`.
+  - Flux de mise à jour 1-clic opt-in (`bridge:checkFirmwareRelease`, `bridge:updatePicoFirmwareOneClick` dans `pico-one-click-update.ts`), suivi de reconnexion HID et détection de rollback post-flash (`waitForPostFlashReconnect`), et bouton `Vérifier et mettre à jour` avec repli manuel `Flasher` dans `SystemSettings.tsx`.
 - **Profils de jeu et catalogue de préréglages**
   - Ajout d'un bouton de passage en 1 clic vers le mode DualSense natif dans les profils de jeu.
   - Promotion des préréglages DualSense calibrés via PCGamingWiki, signature Ed25519 du manifeste exporté et synchronisation de nouveaux profils de jeux.
@@ -294,7 +294,7 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
   - `WasapiResilienceGuard` (reprise `Exclusive Mode` & protection sorties HDMI/DP), détecteur passif `PROCESS_QUERY_LIMITED_INFORMATION` et journal rotatif anonymisé `512 Ko / 500 lignes`.
 - **Interface Companion, Profils & Intégrité**
   - Refonte de `StatusPillsBanner` avec 3 pastilles cliquables et bascule Mode Silencieux temporaire ; menu System Tray enrichi (`CommandSetQuietMode` / `CommandSetHardwareProfile`).
-  - Filtres rapides (`All`, `Installed`, `DualSense Native`, `Genre Calibrated`, `Customized`), restauration catalogue conservant exécutable/App ID/bannière, et testeur gâchettes/haptique en direct.
+  - Filtres rapides (`Tous`, `Installés`, `DualSense natif`, `Calibré par genre`, `Personnalisés`), restauration catalogue conservant exécutable/App ID/bannière, et testeur gâchettes/haptique en direct.
   - Lissage batterie UI (`75 % ↔ 80 %`), import/export JSON assaini avec bornage de schéma & résumé anonymisé presse-papiers, `BackupManager` (espace libre `>= 5 Mo`, point de repli pré-restauration, rotation `3` backups max), `AsyncMutex`, écritures atomiques et quarantaine `.corrupt`.
   - Vérificateur GitHub Releases opt-in (`5 s`, `SHA-256`, hors-ligne strict), `3` tentatives d'écriture UF2 sur `RPI-RP2`, priorité titre ROM émulateurs (`RetroArch`, `PCSX2`, `Dolphin`, `DuckStation`, `PPSSPP`), nettoyage streaming (`Moonlight`, `Parsec`, `Steam Link`), gestion `ApplicationFrameHost.exe`, filtrage overlays GPU, `FocusRetentionTracker`, recherche tolérante Unicode/chiffres romains et correction coordonnées fenêtre hors-écran.
 
@@ -318,7 +318,13 @@ Ce fichier suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0
 
 ---
 
-[Unreleased]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Katkat95/DS5_Bridge/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/Katkat95/DS5_Bridge/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.4...v1.3.0
+[1.2.4]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.3...v1.2.4
+[1.2.3]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.2...v1.2.3
+[1.2.2]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/Katkat95/DS5_Bridge/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Katkat95/DS5_Bridge/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Katkat95/DS5_Bridge/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Katkat95/DS5_Bridge/releases/tag/v1.0.0
