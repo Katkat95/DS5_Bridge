@@ -636,8 +636,10 @@ describe('BridgeService', () => {
   });
 
   afterEach(async () => {
-    await Promise.allSettled(services.map((service) => service.stop()));
-    for (const tempDir of tempDirs) {
+    const activeServices = services.splice(0);
+    const activeTempDirs = tempDirs.splice(0);
+    await Promise.allSettled(activeServices.map((service) => service.stop()));
+    for (const tempDir of activeTempDirs) {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
