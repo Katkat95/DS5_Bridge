@@ -61,28 +61,6 @@
           "ds5-bridge_mark.ico",
           "ds5-bridge_mark.png"
         ]
-      },
-      {
-        "from": "native/AudioHelper/bin/publish/win-x64",
-        "to": "native/AudioHelper",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "firmware",
-        "to": "firmware",
-        "filter": [
-          "pico-universal-flash-nuke.uf2",
-          "pico-universal-flash-nuke.uf2.sha256"
-        ]
-      },
-      {
-        "from": "../tools/windows",
-        "to": "tools/windows",
-        "filter": [
-          "clean-ds5bridge-devices.ps1"
-        ]
       }
     ],
     "asar": true,
@@ -104,6 +82,30 @@
     "win": {
       "icon": "../assets/controllers/ds5-bridge_app-icon-tile.ico",
       "signExecutable": false,
+      "extraResources": [
+        {
+          "from": "native/AudioHelper/bin/publish/win-x64",
+          "to": "native/AudioHelper",
+          "filter": [
+            "**/*"
+          ]
+        },
+        {
+          "from": "firmware",
+          "to": "firmware",
+          "filter": [
+            "pico-universal-flash-nuke.uf2",
+            "pico-universal-flash-nuke.uf2.sha256"
+          ]
+        },
+        {
+          "from": "../tools/windows",
+          "to": "tools/windows",
+          "filter": [
+            "clean-ds5bridge-devices.ps1"
+          ]
+        }
+      ],
       "target": [
         {
           "target": "nsis",
@@ -114,6 +116,7 @@
       ]
     },
     "mac": {
+      "artifactName": "DS5-Bridge-Companion-Lite-${version}-${arch}.${ext}",
       "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
       "category": "public.app-category.utilities",
       "target": [
@@ -121,6 +124,7 @@
       ]
     },
     "linux": {
+      "artifactName": "DS5-Bridge-Companion-Lite-${version}-${arch}.${ext}",
       "icon": "../assets/controllers/ds5-bridge_app-icon-tile.png",
       "category": "Utility",
       "target": [

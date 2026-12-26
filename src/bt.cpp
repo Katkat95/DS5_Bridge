@@ -3911,6 +3911,8 @@ static void hci_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *p
             bt_acl_credits.reset();
             bt_output_cadence.reset();
             if (transition_action == ds5::bt::DisconnectTransitionAction::ImmediateBridgeOnlyAndFastReconnect) {
+                // Clear stale rejection backoff so the controller can reconnect immediately after range loss.
+                bt_reconnect_backoff.reset();
                 DS5_LOG("[HCI] Radio range loss (reason=0x%02X); fast reconnect armed\n", reason);
             }
             clear_outbound_inquiry_target();

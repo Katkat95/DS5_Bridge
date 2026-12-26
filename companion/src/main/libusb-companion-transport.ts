@@ -76,17 +76,29 @@ export interface LibUsbBridgeCandidate {
   outEndpoint: LibUsbEndpointLike;
 }
 
+const MISSING_LIBUSB_ERROR_MESSAGE =
+  'Companion Lite requires the optional "usb" (libusb) package on macOS/Linux. Install it in companion/ with "npm install --no-save usb" (on Linux, also copy tools/linux/99-ds5-bridge.rules to /etc/udev/rules.d/ and reload udev).';
+
 function defaultLoadLibUsb(): LibUsbModuleLike {
   // Loaded lazily so Windows builds and unit tests do not require node-usb.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const mod = require('usb') as { getDeviceList?: () => LibUsbDeviceLike[]; usb?: LibUsbModuleLike };
+  let mod: { getDeviceList?: () => LibUsbDeviceLike[]; usb?: LibUsbModuleLike };
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    mod = require('usb') as { getDeviceList?: () => LibUsbDeviceLike[]; usb?: LibUsbModuleLike };
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'MODULE_NOT_FOUND') {
+      throw new Error(MISSING_LIBUSB_ERROR_MESSAGE);
+    }
+    throw error;
+  }
   if (typeof mod.getDeviceList === 'function') {
     return mod as LibUsbModuleLike;
   }
   if (mod.usb && typeof mod.usb.getDeviceList === 'function') {
     return mod.usb;
   }
-  throw new Error('The optional "usb" (libusb) package is not available on this platform.');
+  throw new Error(MISSING_LIBUSB_ERROR_MESSAGE);
 }
 
 function isBulkOutEndpoint(endpoint: LibUsbEndpointLike): boolean {
