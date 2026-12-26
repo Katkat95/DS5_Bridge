@@ -15,7 +15,17 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist/renderer',
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('src/shared/game-presets')) {
+            return 'game-presets-catalog';
+          }
+          return undefined;
+        }
+      }
+    }
   },
   server: {
     fs: {

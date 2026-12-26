@@ -1,5 +1,3 @@
-import '@fontsource/montserrat/latin-500.css';
-import '@fontsource/montserrat/latin-700.css';
 import { BridgeMark } from './BridgeMark';
 import './shell-sidebar.css';
 

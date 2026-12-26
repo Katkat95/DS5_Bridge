@@ -23,9 +23,7 @@ function settingsSource(fileName: string): string {
 
 describe('renderer behavior guards', () => {
   it('self-hosts the Inter variable font and the Montserrat wordmark weights', () => {
-    expect(rendererEntrySource).toContain("import '@fontsource-variable/inter/standard.css';");
-    expect(rendererEntrySource).toContain("import '@fontsource/montserrat/latin-500.css';");
-    expect(rendererEntrySource).toContain("import '@fontsource/montserrat/latin-600.css';");
+    expect(rendererEntrySource).toContain("import './styles/fonts.css';");
     expect(stylesSource).toContain('font-family: "Inter Variable", Inter, ui-sans-serif');
   });
 
