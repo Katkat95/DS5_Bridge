@@ -89,8 +89,8 @@ Your controller pairs over Bluetooth directly to the RP2350 microcontroller rath
 
 1. **Flash the Firmware (`DS5-Bridge-Firmware-v<version>.uf2`)**
    - Download `DS5-Bridge-Firmware-v<version>.uf2` (Pico 2 W) or `DS5-Bridge-Firmware-Waveshare-v<version>.uf2` (Waveshare RP2350B-Plus-W) from the **GitHub Releases** page.
-   - Hold the **`BOOTSEL`** button on your Pico 2 W while plugging it into your PC via USB.
-   - Release **`BOOTSEL`** once a removable drive named **`RP2350`** appears, then copy the `.uf2` file onto it. The board reboots automatically.
+   - **First install (manual):** Hold the **`BOOTSEL`** button on your board (Pico 2 W or Waveshare RP2350B-Plus-W) while plugging it into your computer (Windows, macOS, or Linux) with a **data-capable USB cable**.
+   - Release **`BOOTSEL`** once the **`RP2350`** removable drive appears, then simply drag and drop the `.uf2` file onto it. The board flashes and reboots automatically. *(Later updates can also be done directly from the Windows Companion app in one click.)*
 
 2. **Pair Your DualSense to the Bridge**
    - Briefly press **`BOOTSEL`** once and wait ~1 second for the Bluetooth pairing window to open.
@@ -286,8 +286,8 @@ Votre manette s'appaire en Bluetooth directement au microcontrôleur RP2350 plut
 
 1. **Flasher le firmware (`DS5-Bridge-Firmware-v<version>.uf2`)**
    - Téléchargez `DS5-Bridge-Firmware-v<version>.uf2` (Pico 2 W) ou `DS5-Bridge-Firmware-Waveshare-v<version>.uf2` (Waveshare RP2350B-Plus-W) depuis **GitHub Releases**.
-   - Maintenez le bouton **`BOOTSEL`** de votre Pico 2 W tout en le branchant en USB au PC.
-   - Relâchez **`BOOTSEL`** dès qu'un lecteur amovible nommé **`RP2350`** apparaît, puis copiez-y le fichier `.uf2`. La carte redémarre automatiquement.
+   - **Première installation (manuelle) :** maintenez le bouton **`BOOTSEL`** de votre carte (Pico 2 W ou Waveshare RP2350B-Plus-W) tout en la branchant en USB à votre ordinateur (Windows, macOS ou Linux) avec un **câble USB compatible données**.
+   - Relâchez **`BOOTSEL`** dès que le lecteur amovible **`RP2350`** apparaît, puis glissez-déposez simplement le fichier `.uf2` dedans. La carte flashe et redémarre automatiquement. *(Les mises à jour suivantes peuvent aussi se faire en un clic depuis l'app Companion Windows.)*
 
 2. **Appairer votre DualSense au pont**
    - Appuyez brièvement une fois sur **`BOOTSEL`** et attendez ~1 seconde l'ouverture de la fenêtre d'appairage Bluetooth.
