@@ -210,6 +210,19 @@ import {
   normalizeHostPersonaMode,
   pathShowsOtherHostPersona
 } from './bridge-persona-helpers';
+import { PRESET_SETTINGS } from './bridge-presets';
+import {
+  compareFirmwareVersions,
+  firmwareUpdateAvailable as computeFirmwareUpdateAvailable,
+  isSupportedFirmwareVersion as checkSupportedFirmwareVersion
+} from './bridge-firmware-version';
+import { emptyDiagnostics, isDualSenseDevice } from './bridge-diagnostics-factory';
+import { parseShortcutEvent, type InputShortcutEvent } from './bridge-shortcut-events';
+import {
+  createWindowsDeviceCleanupLogPath,
+  resolveWindowsDeviceCleanupScriptPath,
+  runElevatedWindowsDeviceCleanup
+} from './bridge-windows-cleanup';
 import { LibUsbBridgeCensus, LibUsbCompanionTransport } from './libusb-companion-transport';
 import { WinUsbCompanionTransport } from './winusb-companion-transport';
 import { WakeOnLanService, wakeOnLanAckError, type WakeOnLanBridgeSession } from './wake-on-lan-service';
@@ -301,11 +314,6 @@ const MIC_VOLUME_STEP = 10;
 const LIGHTBAR_BRIGHTNESS_STEP = 10;
 const TRIGGER_EFFECT_STEP = 10;
 const AUDIO_REACTIVE_HAPTICS_SUPPRESS_CLASSIC_RUMBLE_MODE_FLAG = 0x80;
-const SONY_VENDOR_ID = 0x054c;
-const DUALSENSE_PRODUCT_IDS = new Set([0x0ce6, 0x0df2]);
-const WINDOWS_DEVICE_CLEANUP_RELATIVE_PATH = path.join('tools', 'windows', 'clean-ds5bridge-devices.ps1');
-const POWERSHELL_ERROR_OUTPUT_MAX_CHARS = 8192;
-const CLEANUP_LOG_EXCERPT_MAX_CHARS = 3000;
 type BridgeDiagnosticsWithoutAudioLog = Omit<
   BridgeDiagnostics,
   | 'audioDebugLogPath'
@@ -362,131 +370,14 @@ export type BridgeToast = {
   body: string;
 };
 
-const PRESET_SETTINGS: Record<Exclude<BridgePresetId, 'custom'>, Partial<CompanionSettings>> = {
-  balanced: {
-    selectedPresetId: 'balanced',
-    hapticsEnabled: true,
-    hapticsGainPercent: 100,
-    feedbackBoostEnabled: false,
-    classicRumbleEnabled: true,
-    classicRumbleGainPercent: 100,
-    speakerEnabled: true,
-    speakerVolumePercent: 100,
-    adaptiveTriggersEnabled: true,
-    triggerEffectIntensityPercent: 100,
-    lightbarEnabled: true,
-    lightbarColor: '#0000ff',
-    lightbarBrightnessPercent: 100,
-    lightbarOverrideEnabled: false,
-    muteButtonMode: 'normal',
-    muteKeyboardBehavior: 'tap'
-  },
-  quiet: {
-    selectedPresetId: 'quiet',
-    hapticsEnabled: false,
-    classicRumbleEnabled: false,
-    speakerEnabled: false,
-    adaptiveTriggersEnabled: false,
-    lightbarEnabled: true,
-    lightbarBrightnessPercent: 35,
-    lightbarOverrideEnabled: true,
-    muteButtonMode: 'quiet'
-  },
-  'no-speaker': {
-    selectedPresetId: 'no-speaker',
-    speakerEnabled: false
-  },
-  'no-haptics': {
-    selectedPresetId: 'no-haptics',
-    hapticsEnabled: false,
-    classicRumbleEnabled: false
-  },
-  'no-triggers': {
-    selectedPresetId: 'no-triggers',
-    adaptiveTriggersEnabled: false,
-    triggerEffectIntensityPercent: 0
-  },
-  'lights-off': {
-    selectedPresetId: 'lights-off',
-    lightbarEnabled: false,
-    lightbarOverrideEnabled: true
-  }
-};
-
-function isDualSenseDevice(device: HidDeviceSummary): boolean {
-  return device.vendorId === SONY_VENDOR_ID
-    && DUALSENSE_PRODUCT_IDS.has(device.productId ?? 0)
-    && /DualSense/i.test(device.product ?? '');
-}
-
-function parseFirmwareVersion(version: string): { major: number; minor: number; patch: number } | null {
-  const [major = 0, minor = 0, patch = 0] = version.split('.').map((part) => Number.parseInt(part, 10));
-  if (![major, minor, patch].every(Number.isFinite)) {
-    return null;
-  }
-  return { major, minor, patch };
-}
-
-function compareFirmwareVersions(left: string, right: string): number | null {
-  const leftVersion = parseFirmwareVersion(left);
-  const rightVersion = parseFirmwareVersion(right);
-  if (!leftVersion || !rightVersion) {
-    return null;
-  }
-  for (const part of ['major', 'minor', 'patch'] as const) {
-    const delta = leftVersion[part] - rightVersion[part];
-    if (delta !== 0) {
-      return delta;
-    }
-  }
-  return 0;
-}
-
 function isSupportedFirmwareVersion(version: string): boolean {
-  const comparison = compareFirmwareVersions(version, MIN_SUPPORTED_FIRMWARE_VERSION);
-  return comparison !== null && comparison >= 0;
+  return checkSupportedFirmwareVersion(version, MIN_SUPPORTED_FIRMWARE_VERSION);
 }
 
 function firmwareUpdateAvailable(
   version: string
 ): BridgeDiagnostics['firmwareUpdateAvailable'] {
-  const comparison = compareFirmwareVersions(version, BUNDLED_FIRMWARE_VERSION);
-  if (comparison === null || comparison >= 0) {
-    return null;
-  }
-  return {
-    currentVersion: version,
-    availableVersion: BUNDLED_FIRMWARE_VERSION
-  };
-}
-
-function emptyDiagnostics(rawDevices: HidDeviceSummary[]): BridgeDiagnostics {
-  return {
-    hidPath: null,
-    protocolVersion: null,
-    uptimeSeconds: null,
-    settingsRevision: null,
-    lastAck: null,
-    lastError: null,
-    firmwareUpdateAvailable: null,
-    lastPollAt: null,
-    rawDevices,
-    deviceIdentity: null,
-    firmwareLogDirectory: null,
-    firmwareLogPath: null,
-    firmwareLogEnabled: null,
-    firmwareLogDroppedBytes: 0,
-    firmwareLogLastError: null,
-    audioDebugLogPath: null,
-    audioDebugLogLines: [],
-    audioDebugDroppedCount: 0,
-    audioDebugStats: null,
-    triggerTraceLines: [],
-    triggerTraceDroppedCount: 0,
-    feedbackTraceLines: [],
-    feedbackTraceDroppedCount: 0,
-    audioStatus: null
-  };
+  return computeFirmwareUpdateAvailable(version, BUNDLED_FIRMWARE_VERSION);
 }
 
 function normalizeIdleDisconnectTimeoutMinutes(minutes: number): number {
@@ -500,159 +391,9 @@ function customSettingUpdate(update: Partial<CompanionSettings>): Partial<Compan
   return { ...update, selectedPresetId: 'custom' };
 }
 
-type InputShortcutEvent =
-  | { kind: 'shortcut'; event: ShortcutEvent }
-  | { kind: 'chord-function'; slot: number };
-
-function parseShortcutEvent(event: number): InputShortcutEvent | null {
-  if (event >= CHORD_FUNCTION_EVENT_BASE && event < CHORD_FUNCTION_EVENT_BASE + MAX_CHORD_ASSIGNMENTS) {
-    return {
-      kind: 'chord-function',
-      slot: event - CHORD_FUNCTION_EVENT_BASE
-    };
-  }
-  switch (event) {
-    case SHORTCUT_EVENT.CONTROLLER_VOLUME_DOWN:
-    case SHORTCUT_EVENT.CONTROLLER_VOLUME_UP:
-    case SHORTCUT_EVENT.SLEEP_CONTROLLER:
-    case SHORTCUT_EVENT.MIC_MUTE_ON:
-    case SHORTCUT_EVENT.MIC_MUTE_OFF:
-      return { kind: 'shortcut', event };
-    default:
-      return null;
-  }
-}
-
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, milliseconds);
-  });
-}
-
-function quotePowerShellString(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
-}
-
-function quoteWindowsCommandArgument(value: string): string {
-  if (!/[\s"]/.test(value)) {
-    return value;
-  }
-  return `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/g, '$&$&')}"`;
-}
-
-function createWindowsDeviceCleanupLogPath(): string {
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  return path.join(tmpdir(), `ds5-bridge-device-cleanup-${process.pid}-${stamp}.log`);
-}
-
-function createWindowsDeviceCleanupRunnerPath(): string {
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  return path.join(tmpdir(), `ds5-bridge-device-cleanup-runner-${process.pid}-${stamp}.ps1`);
-}
-
-function readCleanupLogExcerpt(logPath: string): string {
-  try {
-    if (!existsSync(logPath)) {
-      return '';
-    }
-    const text = readFileSync(logPath, 'utf8').trim();
-    if (text.length <= CLEANUP_LOG_EXCERPT_MAX_CHARS) {
-      return text;
-    }
-    return text.slice(-CLEANUP_LOG_EXCERPT_MAX_CHARS);
-  } catch {
-    return '';
-  }
-}
-
-function buildWindowsDeviceCleanupRunnerScript(scriptPath: string, logPath: string): string {
-  const quotedScriptPath = quotePowerShellString(scriptPath);
-  const quotedLogPath = quotePowerShellString(logPath);
-  return [
-    "$ErrorActionPreference = 'Stop'",
-    `$logPath = ${quotedLogPath}`,
-    `$scriptPath = ${quotedScriptPath}`,
-    'try {',
-    "  \"DS5 Bridge emergency cleanup started: $(Get-Date -Format o)\" | Out-File -LiteralPath $logPath -Encoding UTF8",
-    '  & $scriptPath -Apply -IncludeBluetooth -RepeatUntilClean -Force -Confirm:$false *>&1 | Tee-Object -FilePath $logPath -Append',
-    '  $exitCode = if ($null -eq $global:LASTEXITCODE) { 0 } else { $global:LASTEXITCODE }',
-    "  \"DS5 Bridge emergency cleanup exited: $exitCode\" | Out-File -LiteralPath $logPath -Encoding UTF8 -Append",
-    '  exit $exitCode',
-    '} catch {',
-    '  $message = if ($_.Exception) { $_.Exception.Message } else { $_ | Out-String }',
-    "  \"ERROR: $message\" | Out-File -LiteralPath $logPath -Encoding UTF8 -Append",
-    '  $_ | Out-String | Out-File -LiteralPath $logPath -Encoding UTF8 -Append',
-    '  exit 1',
-    '}'
-  ].join('\r\n');
-}
-
-function resolveWindowsDeviceCleanupScriptPath(): string {
-  const packagedCandidate = process.resourcesPath
-    ? path.join(process.resourcesPath, WINDOWS_DEVICE_CLEANUP_RELATIVE_PATH)
-    : null;
-  const candidates = [
-    packagedCandidate,
-    path.resolve(process.cwd(), WINDOWS_DEVICE_CLEANUP_RELATIVE_PATH),
-    path.resolve(process.cwd(), '..', WINDOWS_DEVICE_CLEANUP_RELATIVE_PATH),
-    path.resolve(__dirname, '..', '..', '..', WINDOWS_DEVICE_CLEANUP_RELATIVE_PATH),
-    path.resolve(__dirname, '..', '..', '..', '..', WINDOWS_DEVICE_CLEANUP_RELATIVE_PATH)
-  ].filter((candidate): candidate is string => Boolean(candidate));
-
-  const scriptPath = candidates.find((candidate) => existsSync(candidate));
-  if (!scriptPath) {
-    throw new Error('Windows device cleanup script is missing.');
-  }
-  return scriptPath;
-}
-
-async function runElevatedWindowsDeviceCleanup(scriptPath: string, logPath: string): Promise<void> {
-  const runnerPath = createWindowsDeviceCleanupRunnerPath();
-  writeFileSync(runnerPath, buildWindowsDeviceCleanupRunnerScript(scriptPath, logPath), 'utf8');
-  const cleanupArguments = [
-    '-NoProfile',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-File',
-    runnerPath
-  ].map(quoteWindowsCommandArgument).join(' ');
-  const command = [
-    "$ErrorActionPreference = 'Stop';",
-    `$process = Start-Process -FilePath ${quotePowerShellString('powershell.exe')} -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList ${quotePowerShellString(cleanupArguments)};`,
-    'exit $process.ExitCode'
-  ].join(' ');
-
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn('powershell.exe', [
-      '-NoProfile',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-Command',
-      command
-    ], {
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe']
-    });
-    let output = '';
-    const appendOutput = (chunk: Buffer) => {
-      output += chunk.toString('utf8');
-      if (output.length > POWERSHELL_ERROR_OUTPUT_MAX_CHARS) {
-        output = output.slice(-POWERSHELL_ERROR_OUTPUT_MAX_CHARS);
-      }
-    };
-    child.stdout.on('data', appendOutput);
-    child.stderr.on('data', appendOutput);
-    child.on('error', reject);
-    child.on('exit', (code) => {
-      if (code === 0) {
-        resolve();
-        return;
-      }
-      const logExcerpt = readCleanupLogExcerpt(logPath);
-      const details = logExcerpt || output.trim();
-      const suffix = details ? `\n\n${details}` : ` See log: ${logPath}. Runner: ${runnerPath}`;
-      reject(new Error(`Windows device cleanup failed.${suffix}`));
-    });
   });
 }
 
