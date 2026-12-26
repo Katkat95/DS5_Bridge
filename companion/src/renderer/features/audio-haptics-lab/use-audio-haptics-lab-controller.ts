@@ -41,11 +41,12 @@ export function useAudioHapticsLabController(runtime: AppRuntime, { active }: Au
   const sourceKey = audioHapticsSourceKey(source);
   const hapticsEnabled = Boolean(snapshot?.settings.hapticsEnabled);
   const enabled = Boolean(snapshot?.settings.audioReactiveHapticsEnabled);
-  const supported = Boolean(snapshot?.status?.firmwareFlags.audioReactiveHapticsControl);
+  const isWindows = !snapshot?.hostPlatform || snapshot.hostPlatform === 'win32';
+  const supported = isWindows && Boolean(snapshot?.status?.firmwareFlags.audioReactiveHapticsControl);
 
   useEffect(() => {
     const controllerAudioReady = connected && controllerConnected;
-    if (!active || !controllerAudioReady) {
+    if (!active || !controllerAudioReady || !isWindows) {
       setSessions([]);
       setSessionsLoading(false);
       return undefined;
@@ -86,7 +87,7 @@ export function useAudioHapticsLabController(runtime: AppRuntime, { active }: Au
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [active, sourceKey, connected, controllerConnected, windowVisible]);
+  }, [active, sourceKey, connected, controllerConnected, windowVisible, isWindows]);
 
   const sessionByKey = useMemo(() => {
     const byKey = new Map<string, AudioHapticsSession>();

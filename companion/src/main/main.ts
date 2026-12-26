@@ -561,7 +561,8 @@ function ensureSessionEndReceiverWindow(): void {
     transparent: false,
     webPreferences: {
       nodeIntegration: false,
-      contextIsolation: true
+      contextIsolation: true,
+      sandbox: true
     }
   });
   receiver.on('session-end', () => {
