@@ -215,7 +215,9 @@ jobs:
 
       - name: Install companion dependencies
         working-directory: companion
-        run: npm ci
+        run: |
+          npm ci
+          node node_modules/electron/install.js
 
       - name: Apply companion prerelease version
         if: env.RELEASE_BUILD_VERSION != ''
