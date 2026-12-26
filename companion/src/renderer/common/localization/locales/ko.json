@@ -209,6 +209,7 @@
     "Closing the window quits DS5 Bridge instead of keeping it in the tray. Chords, Audio Haptics and notifications stop until you open it again.": "창을 닫으면 DS5 Bridge가 트레이에 남지 않고 종료됩니다. 다시 열 때까지 조합키, 오디오 햅틱, 알림이 작동하지 않습니다.",
     "codec failure": "코덱 오류",
     "Color": "색상",
+    "Companion Lite setup": "Companion Lite 설정",
     "competitive fast path mode osd tray": "경쟁 모드 fast path osd 트레이",
     "Competitive Mode Feedback": "경쟁 모드 피드백",
     "Configure bridge behavior and defaults.": "브리지 동작과 기본값을 설정합니다.",

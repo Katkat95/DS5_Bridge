@@ -209,6 +209,7 @@
     "Closing the window quits DS5 Bridge instead of keeping it in the tray. Chords, Audio Haptics and notifications stop until you open it again.": "关闭窗口时退出 DS5 Bridge，而不是保留在托盘中。组合键、音频触觉反馈和通知会停止，直到再次打开应用。",
     "codec failure": "编解码器故障",
     "Color": "颜色",
+    "Companion Lite setup": "Companion Lite 设置",
     "competitive fast path mode osd tray": "竞技模式 fast path osd 托盘",
     "Competitive Mode Feedback": "竞技模式反馈",
     "Configure bridge behavior and defaults.": "配置桥接器行为和默认设置。",

@@ -209,6 +209,7 @@
     "Closing the window quits DS5 Bridge instead of keeping it in the tray. Chords, Audio Haptics and notifications stop until you open it again.": "Zamknięcie okna wyłącza DS5 Bridge zamiast zostawiać go w zasobniku. Skróty, dźwiękowe efekty dotykowe i powiadomienia przestają działać, dopóki nie otworzysz go ponownie.",
     "codec failure": "awaria kodeka",
     "Color": "Kolor",
+    "Companion Lite setup": "Konfiguracja Companion Lite",
     "competitive fast path mode osd tray": "tryb rywalizacji fast path osd zasobnik",
     "Competitive Mode Feedback": "Powiadomienia trybu rywalizacji",
     "Configure bridge behavior and defaults.": "Skonfiguruj zachowanie i ustawienia domyślne mostka.",

@@ -11,9 +11,14 @@ import {
   type DevicesModel
 } from './controller-devices';
 import type { ControllerDeviceForgetDialog, ControllerDeviceRenameDialog } from './ControllerDevicesPage';
+import {
+  detectCompanionLiteSetupIssue,
+  type CompanionLiteSetupIssue
+} from './companion-lite-setup';
 
 export interface DevicesController {
   readonly model: DevicesModel;
+  readonly liteSetupIssue: CompanionLiteSetupIssue | null;
   readonly openMenuKey: string | null;
   readonly renameDialog: ControllerDeviceRenameDialog | null;
   readonly forgetDialog: ControllerDeviceForgetDialog | null;
@@ -245,8 +250,14 @@ export function useDevicesController(runtime: AppRuntime): DevicesController {
     }
   }
 
+  const liteSetupIssue = useMemo(
+    () => detectCompanionLiteSetupIssue(snapshot?.hostPlatform, snapshot?.diagnostics.lastError),
+    [snapshot?.hostPlatform, snapshot?.diagnostics.lastError]
+  );
+
   return {
     model,
+    liteSetupIssue,
     openMenuKey,
     renameDialog,
     forgetDialog,

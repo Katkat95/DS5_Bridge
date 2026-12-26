@@ -209,6 +209,7 @@
     "Closing the window quits DS5 Bridge instead of keeping it in the tray. Chords, Audio Haptics and notifications stop until you open it again.": "Al cerrar la ventana, DS5 Bridge se cierra en lugar de quedarse en la bandeja. Las combinaciones, la respuesta háptica por audio y las notificaciones se detienen hasta que lo vuelvas a abrir.",
     "codec failure": "fallo del códec",
     "Color": "Color",
+    "Companion Lite setup": "Configuración de Companion Lite",
     "competitive fast path mode osd tray": "modo competitivo fast path osd bandeja",
     "Competitive Mode Feedback": "Aviso de modo competitivo",
     "Configure bridge behavior and defaults.": "Configura el comportamiento y los valores predeterminados del puente.",
