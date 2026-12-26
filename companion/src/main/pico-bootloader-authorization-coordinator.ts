@@ -26,7 +26,7 @@ import type {
 
 // Must match kAuthDomain in src/bootloader_maintenance.cpp.
 const AUTH_DOMAIN = Buffer.from('DS5BRIDGE-BOOT1\0', 'ascii');
-const CONFIRMATION_POLL_MS = 200;
+const CONFIRMATION_POLL_MS = 50;
 
 export interface PicoBootloaderAuthorizationCommandOptions {
   throwOnCommandError?: boolean;
