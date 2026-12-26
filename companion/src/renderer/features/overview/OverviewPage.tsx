@@ -33,6 +33,11 @@ import type { ShellNotificationFocusTarget } from '../shell/ShellNotifications';
 import type { SystemController } from '../system-controls/use-system-controller';
 import { overviewStatus } from './model';
 import { OverviewRangeRow } from './OverviewRangeRow';
+import {
+  batteryStatusTone,
+  estimateDualSenseBatteryMinutes,
+  formatBatteryEstimate
+} from './battery-estimate';
 import type { OverviewController } from './use-overview-controller';
 
 export interface OverviewPageProps {
@@ -132,11 +137,29 @@ export function OverviewPage({
         </div>
         <div className="overview-telemetry-item">
           <span className="overview-telemetry-label">Battery</span>
-          <strong className={`overview-status-pill ${snapshot.status?.batteryPercent !== null && snapshot.status?.batteryPercent !== undefined ? 'good' : 'idle'}`}>
-            {snapshot.status?.batteryPercent !== null && snapshot.status?.batteryPercent !== undefined
-              ? `${snapshot.status.batteryPercent}%`
-              : 'Waiting'}
-          </strong>
+          {(() => {
+            const batteryPercent = snapshot.status?.batteryPercent;
+            const rawPowerState = snapshot.status?.rawPowerState;
+            const tone = batteryStatusTone(batteryPercent, rawPowerState);
+            const estimateMinutes = estimateDualSenseBatteryMinutes(
+              batteryPercent,
+              snapshot.settings,
+              snapshot.status
+            );
+            const batteryText = batteryPercent !== null && batteryPercent !== undefined
+              ? estimateMinutes !== null
+                ? `${batteryPercent}% · ${formatBatteryEstimate(estimateMinutes)}`
+                : `${batteryPercent}%`
+              : 'Waiting';
+            const title = estimateMinutes !== null
+              ? `Estimated runtime from active settings: ${formatBatteryEstimate(estimateMinutes)}`
+              : undefined;
+            return (
+              <strong className={`overview-status-pill ${tone}`} title={title} data-l10n={estimateMinutes !== null ? 'off' : undefined}>
+                {batteryText}
+              </strong>
+            );
+          })()}
         </div>
         <div className="overview-telemetry-item">
           <span className="overview-telemetry-label">Hardware Profile</span>
