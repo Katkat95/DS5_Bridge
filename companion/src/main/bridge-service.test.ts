@@ -4140,6 +4140,24 @@ describe('BridgeService', () => {
     }
   });
 
+  it('emits controller disconnected toast when a transport error occurs while connected', async () => {
+    const service = serviceFixture();
+    const device = new MockHidDevice();
+    device.status = statusReport({ controllerConnected: true });
+    const toasts: Array<{ title: string; body: string }> = [];
+    service.on('toast', (toast) => toasts.push(toast));
+    await service.setNotifyControllerConnection(true);
+    await service.setNotifyLowBattery(false);
+    hidMock.state.devicesList = [companionDeviceInfo()];
+    hidMock.state.openDevices.set('companion-path', device);
+
+    await poll(service);
+    expect(toasts).toEqual([]);
+
+    device.emit('error', new Error('WinUSB bridge GET_REPORT failed: device detached'));
+    expect(toasts.map((toast) => toast.body)).toEqual(['Controller disconnected']);
+  });
+
   it('emits controller toasts when the companion interface disappears and returns', async () => {
     const service = serviceFixture();
     const device = new MockHidDevice();

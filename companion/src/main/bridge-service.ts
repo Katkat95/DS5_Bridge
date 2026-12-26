@@ -6150,6 +6150,9 @@ export class BridgeService extends EventEmitter {
     }
 
     const isIncompatible = error instanceof ProtocolError && error.code === 'bad-version';
+    if (isBridgeTransportError(error)) {
+      this.noteControllerUnavailableForToasts();
+    }
     this.snapshot = {
       ...this.snapshot,
       state: isIncompatible ? 'incompatible' : this.snapshot.state === 'no-bridge' ? 'no-bridge' : 'error',
