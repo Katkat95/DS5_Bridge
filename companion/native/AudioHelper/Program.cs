@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Concentus;
 using Concentus.Enums;
 using Concentus.Structs;
 using HidSharp;
@@ -566,7 +567,7 @@ static class AudioHelperTestHaptics
 sealed class AudioHelper : IDisposable
 {
     private readonly HelperOptions options;
-    private readonly OpusEncoder encoder;
+    private readonly IOpusEncoder encoder;
     private readonly object sync = new();
     private readonly byte[] opusScratch = new byte[1275];
     private readonly short[] speakerPcm = new short[AudioConstants.OpusFrameSamples * 2];
@@ -716,12 +717,10 @@ sealed class AudioHelper : IDisposable
         acousticDelayBuffer.SetDelayMs(options.HapticsDelayMs);
         RaiseSchedulingPriority();
         timerResolutionRaised = TryBeginTimerResolution(1);
-        encoder = new OpusEncoder(AudioConstants.TargetSampleRate, 2, OpusApplication.OPUS_APPLICATION_AUDIO)
-        {
-            Bitrate = 160000,
-            Complexity = 0,
-            UseVBR = false
-        };
+        encoder = OpusCodecFactory.CreateEncoder(AudioConstants.TargetSampleRate, 2, OpusApplication.OPUS_APPLICATION_AUDIO);
+        encoder.Bitrate = 160000;
+        encoder.Complexity = 0;
+        encoder.UseVBR = false;
         frameDump = FrameDumpWriter.TryCreate(options.FrameDumpPath, options.FrameDumpFrameLimit);
         var reportsDisabled = (options.HapticsOnly && !options.StdoutOnly)
             || options.CaptureDumpOnly
@@ -2382,7 +2381,12 @@ sealed class AudioHelper : IDisposable
     private void EmitReport(bool hasHaptics)
     {
         ResampleSpeakerBlock();
-        var encodedBytes = encoder.Encode(speakerPcm, 0, AudioConstants.OpusFrameSamples, opusScratch, 0, AudioConstants.OpusPacketBytes);
+        var encodedBytes = encoder.Encode(
+            speakerPcm.AsSpan(0, AudioConstants.OpusFrameSamples * 2),
+            AudioConstants.OpusFrameSamples,
+            opusScratch.AsSpan(0, AudioConstants.OpusPacketBytes),
+            AudioConstants.OpusPacketBytes
+        );
         if (AudioConstants.DiagnosticsEnabled)
         {
             encodedReports++;
