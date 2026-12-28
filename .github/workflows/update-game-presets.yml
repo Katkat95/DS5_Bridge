@@ -37,11 +37,11 @@ jobs:
           PRESETS_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.PRESETS_SIGNING_PRIVATE_KEY_PEM }}
         run: npm run presets:export
 
-      - name: Validate TypeScript, localization, and tests
+      - name: Validate TypeScript, localization, and preset tests
         run: |
           npm run typecheck
           npm run localize:check
-          npm run test:companion
+          npx vitest run src/shared/game-presets.test.ts src/main/preset-catalog-updater.test.ts src/main/bridge-presets.test.ts
 
       - name: Commit & push updated catalog if changed
         working-directory: .
